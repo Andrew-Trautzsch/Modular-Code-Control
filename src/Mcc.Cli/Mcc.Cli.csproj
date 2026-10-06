@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Mcc.Core\Mcc.Core.csproj" />
+    <ProjectReference Include="..\Mcc.Runner\Mcc.Runner.csproj" />
+    <ProjectReference Include="..\Mcc.Adapters\Mcc.Adapters.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- Installable as a .NET tool: `dotnet tool install` gives you the `mcc` command. -->
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>mcc</ToolCommandName>
+    <PackageId>Mcc.Cli</PackageId>
+  </PropertyGroup>
+
+</Project>

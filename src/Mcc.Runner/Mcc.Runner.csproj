@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Mcc.Core\Mcc.Core.csproj" />
+    <ProjectReference Include="..\Mcc.Adapters\Mcc.Adapters.csproj" />
+  </ItemGroup>
+</Project>

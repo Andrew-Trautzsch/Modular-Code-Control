@@ -1,0 +1,606 @@
+# Modular Code Control — Project Context for Agents
+
+> Read this whole file before writing code. It is the source of truth for what this project is, how it is structured, and how to work on it. If something here conflicts with a request, ask the developer before proceeding. Sections marked **DECISION NEEDED** are not settled. Do not lock them in without confirmation. Settled decisions are recorded as ADRs in `docs/adr/`.
+
+---
+
+## 1. What this project is
+
+Modular Code Control (MCC) is a capstone project by Andrew Trautzsch. It is a modular system for running AI agent "tools" anywhere in the development workflow, then measuring and improving those tools over time.
+
+It has three parts:
+
+1. **Tools**: user-authored, versioned instruction packages that tell an AI coding agent how to do one task (review a diff for security issues, write missing tests, check migrations, plan a ticket, and so on).
+2. **Pipeline**: a thin runner that executes an ordered set of tools (an *instance*), either automatically in a repository (on a PR or pre-merge) or ad hoc from a CLI during normal development.
+3. **Dashboard**: a web app that monitors every deployed instance, lets users edit instances and tools visually (drag and drop), and tracks per-tool analytics that drive a controlled improvement loop.
+
+### The core idea (why this is novel)
+
+Running agents in CI already exists (GitHub Agentic Workflows, CodeRabbit, Agent HQ). What does not exist is **treating each agent tool as a measurable, versioned artifact**:
+
+- Every finding a tool produces is **tracked after the run** to see whether it was right (outcome labels).
+- Metrics are computed **per tool version**, not per pipeline or per session.
+- Tool changes go through **regression testing** and **shadow mode** before release.
+- The system can **propose tool revisions** (an AI drafts them, a human approves).
+- The pipeline can **choose which tools to run** per change based on historical performance.
+
+The analytics and improvement loop is the heart of the project. Keep that in mind when making trade-offs: anything that breaks traceability (unversioned tools, unstructured output, missing telemetry) undermines the main contribution.
+
+### Motivation (for context, not code)
+
+- The developer's company has roughly 100 repositories with no shared stack or standards. Code quality varies repo to repo.
+- Bugs compound: features get built on top of shipped defects.
+- AI agents copy existing patterns, including flawed ones, so existing code quality shapes future code quality.
+- One fixed rule set does not fit every project and goes stale. The system should adapt per project and prove its checks work.
+- The company currently uses **CodeRabbit** for AI PR review. It is the main external baseline.
+
+---
+
+## 2. Glossary
+
+| Term | Meaning |
+|---|---|
+| **Tool** | A versioned instruction package for one agent task. Has a manifest, instructions, and a declared output schema. |
+| **Tool version** | A semver-tagged snapshot of a tool, identified by `(tool_id, version, content_hash)`. Every result is attributed to exactly one tool version. |
+| **Content hash** | A hash of a tool's files at run time. Distinguishes two snapshots that share a version string (e.g. an edit without a version bump). |
+| **Instance** | A configured pipeline: an ordered set of tools, triggers, conditions, permissions. Defined in a config file. |
+| **Mode** | How an instance runs. `repo` (repo-scoped, event-triggered, e.g. on PRs) or `local` (free use, invoked from CLI). |
+| **Run** | One execution of an instance. Contains one or more tool runs. |
+| **Tool run** | One execution of one tool version inside a run. |
+| **Finding** | A structured result from a review-type tool (file, lines, severity, category, confidence, message). |
+| **Outcome signal** | An observed event after a run that indicates whether a finding was right (code changed, comment dismissed, later hotfix, etc.). |
+| **Outcome label** | The derived judgment on a finding: `likely_correct`, `likely_noise`, or `unresolved`. |
+| **Adapter** | The layer that lets the pipeline drive a specific agent runtime (Claude Code, Copilot CLI, direct API). |
+| **Approved output** | A write action (post comment, open PR, set status) that the pipeline performs on the agent's behalf, only if the tool declares it. Agents never write directly. |
+| **Benchmark** | Controlled dataset of known defects (seeded mutations + historical bugs) used to measure catch rate exactly. |
+| **Shadow mode** | Running a candidate tool version silently alongside the live version on real traffic. Its output is recorded, never shown to developers. |
+| **Promotion** | Making a candidate tool version the live version after it passes regression testing and shadow comparison. |
+| **Drift** | A statistically meaningful change in a tool's metrics over time (e.g. after a model update). |
+
+---
+
+## 3. Architecture overview
+
+```
+            ┌──────────────────────────────────────────────┐
+            │                 Tool library                 │
+            │  files now (tools/<id>/), dashboard DB later │
+            └──────────────┬───────────────────────────────┘
+                           │ loaded via IToolSource; id + version + hash recorded
+                           ▼
+ trigger ──►  ┌────────────────────────┐    adapter     ┌────────────────┐
+ (PR, push,   │   Pipeline runner      │ ─────────────► │ Agent runtime  │
+  CLI call)   │  (instance config)     │ ◄───────────── │ (Claude Code,  │
+              └──────────┬─────────────┘  structured    │  Copilot CLI…) │
+                         │                output        └────────────────┘
+                         │ approved outputs (comments, statuses)
+                         │ telemetry events
+                         ▼
+              ┌────────────────────────┐      ┌───────────────────────┐
+              │   Dashboard API + DB   │ ◄─── │ Outcome tracker       │
+              │ runs, findings, tools, │      │ (GitHub webhooks +    │
+              │ metrics, experiments   │      │  git history analysis)│
+              └──────────┬─────────────┘      └───────────────────────┘
+                         │
+                         ▼
+              ┌────────────────────────┐
+              │ Dashboard UI (React)   │
+              │ monitor · editor ·     │──► edits produce new tool versions /
+              │ analytics · proposals  │    instance configs (PR or CLI sync)
+              └────────────────────────┘
+```
+
+Design principles:
+
+1. **The pipeline stays thin.** Behavior lives in tools. If you are tempted to add task-specific logic to the runner, it probably belongs in a tool.
+2. **Schemas are the contract.** Tool manifests, instance configs, findings, and telemetry events are defined once in `Mcc.Core` and validated everywhere.
+3. **Everything is attributable.** Every finding links to a run, tool run, tool version (id + version + content hash), instance, mode, adapter, and model.
+4. **Agents are read-only.** Writes go through approved outputs executed by the pipeline.
+5. **Same definition, every context.** An instance behaves the same in `repo` and `local` mode so results are comparable.
+
+---
+
+## 4. Tech stack
+
+Decided 2026-10-05. See `docs/adr/0001-tech-stack.md`.
+
+| Area | Choice | Notes |
+|---|---|---|
+| Backend, runner, CLI | **.NET 10 (C#)** | LTS. One solution (`MCC.slnx`) holds all .NET projects. |
+| Shared schemas | **`Mcc.Core`** class library | C# records; the single source of truth for manifests, configs, findings, telemetry. |
+| YAML | YamlDotNet | Tool manifests and instance configs. |
+| Output validation | JsonSchema.Net | Validates agent output against each tool's `output.schema.json`. |
+| Version ranges | Semver (NuGet) | Resolves `^1.2.0`-style pins. |
+| CLI | Spectre.Console.Cli, shipped as a .NET tool (`mcc`) | |
+| Tests | xUnit v3 on Microsoft Testing Platform | `dotnet test --solution MCC.slnx` |
+| Package versions | Central package management (`Directory.Packages.props`) | All NuGet versions pinned in one file. |
+| API (week 8+) | ASP.NET Core Web API + EF Core | PostgreSQL in production, SQLite for local dev. |
+| Dashboard UI (week 10+) | React + TypeScript (Vite), React Flow, Recharts | TS types generated from the API's OpenAPI spec so C# stays the source of truth. Uses npm. |
+| GitHub integration (week 8+) | GitHub Action that installs and runs `mcc` | GitHub App / webhook receiver later for outcome tracking. |
+| Benchmark mining (week 9+) | **DECISION NEEDED:** C# or Python (PyDriller) for SZZ | Isolated in `benchmark/` either way. |
+
+---
+
+## 5. Repository layout
+
+```
+Modular Code Control/
+├── MCC.slnx                 # .NET solution
+├── global.json              # pins .NET SDK, opts into Microsoft Testing Platform
+├── Directory.Build.props    # shared build settings for every project
+├── Directory.Packages.props # all NuGet package versions
+├── src/
+│   ├── Mcc.Core/            # schemas + types: tool manifest, instance config, finding, telemetry, taxonomy, fingerprint
+│   ├── Mcc.Runner/          # pipeline engine: load tools, evaluate conditions, run stages, emit telemetry
+│   ├── Mcc.Adapters/        # IAgentAdapter + one implementation per agent runtime (+ a mock for tests)
+│   ├── Mcc.Cli/             # `mcc` command-line client (local/free-use mode)
+│   ├── Mcc.GitHub/          # (week 8) GitHub Action entrypoint, approved-output executors
+│   ├── Mcc.Api/             # (week 8) dashboard API + DB access
+│   └── Mcc.Outcomes/        # (week 12) outcome tracker: webhook handlers, git history analysis, labels
+├── tests/                   # one xUnit project per src project (Mcc.<Name>.Tests)
+├── web/dashboard/           # (week 10) React UI
+├── tools/                   # first-party tools and templates (reviewer, gate, fixer, generator)
+├── benchmark/               # (week 9) mutation injector, SZZ miner, datasets manifest, eval harness, baselines
+├── docs/adr/                # architecture decision records
+└── PROJECT_CONTEXT.md       # this file
+```
+
+---
+
+## 6. Tools
+
+### 6.1 Tool package format
+
+A tool is a directory. It follows the **Agent Skills** convention (`SKILL.md` with YAML frontmatter) so tools stay portable and can be used in interactive agent sessions, plus an MCC manifest for what MCC needs.
+
+```
+tools/security-review/
+├── tool.yaml          # MCC manifest (required)
+├── SKILL.md           # Agent instructions (required; Agent Skills frontmatter: name, description)
+├── output.schema.json # JSON Schema for structured output (required for reviewer/gate)
+└── scripts/           # Optional helper scripts the agent may run
+```
+
+**Versioning (see `docs/adr/0002-tool-storage-and-versioning.md`):** for now there is one directory per tool holding its current version. The version is the `version` field in `tool.yaml`. Full version history, candidate/live status, and promotion move to the dashboard database later. Until then, attribution relies on:
+
+- recording `tool_id`, `version`, and `content_hash` on every tool run, and
+- emitting a `tool.snapshot` telemetry event (full tool content) the first time each content hash is seen, so the DB can reconstruct every version that ever ran.
+
+The runner loads tools through an `IToolSource` interface (file-based now, DB/API-backed later) so the storage change does not touch the runner.
+
+### 6.2 Manifest (`tool.yaml`)
+
+```yaml
+id: security-review
+version: 1.2.0              # semver; bump on every change
+type: reviewer              # reviewer | gate | fixer | generator
+description: Reviews a diff for common security issues (injection, secrets, authz gaps).
+inputs:
+  - diff                    # diff | files | ticket | repo_summary
+applies_to:                 # used by adaptive selection; optional
+  languages: [typescript, python, csharp]
+  paths: ["**/*"]
+  risk_tags: [auth, input-handling, secrets]
+output:
+  schema: output.schema.json
+  kind: findings            # findings | verdict | patch | artifact
+permissions:
+  read: [repo]              # agents are read-only by default
+  outputs:                  # approved outputs the PIPELINE may perform with this tool's results
+    - pr_review_comment
+budget:
+  max_turns: 20
+  timeout_seconds: 300
+```
+
+### 6.3 Tool types
+
+| Type | Purpose | Output kind |
+|---|---|---|
+| `reviewer` | Inspect changes, report findings | `findings` |
+| `gate` | Pass/fail check (can block merge) | `verdict` (+ optional findings) |
+| `fixer` | Propose code changes | `patch` |
+| `generator` | Produce artifacts (tests, docs, plans) | `artifact` or `patch` |
+
+Provide a template for each type in `tools/_templates/`.
+
+### 6.4 Finding schema (output of reviewer/gate tools)
+
+```json
+{
+  "findings": [
+    {
+      "file": "src/api/users.ts",
+      "line_start": 42,
+      "line_end": 47,
+      "severity": "high",
+      "category": "security.injection",
+      "confidence": 0.8,
+      "title": "Unparameterized SQL query",
+      "message": "User input is concatenated into a SQL string...",
+      "suggested_fix": "Use a parameterized query..."
+    }
+  ]
+}
+```
+
+The runner adds: `finding_id`, `run_id`, `tool_run_id`, `tool_id`, `tool_version`, `tool_content_hash`, `commit_sha`, and a **fingerprint** (hash of file + normalized code snippet + category). The fingerprint is used to match findings across commits and across tools.
+
+Open details to settle when implementing `Mcc.Core`:
+- Line numbers refer to the **head commit** of the diff. Define how findings outside diff hunks are handled (GitHub only accepts review comments on diff lines).
+- Fingerprint normalization (whitespace, path separators, line-number jitter) must be specified and the algorithm versioned (`fingerprint_version`).
+
+Severity: `info | low | medium | high | critical`. Category: dotted taxonomy (`security.*`, `correctness.*`, `performance.*`, `maintainability.*`, `style.*`, `testing.*`). Top-level families are a closed set; sub-categories are free text. Define the taxonomy in `Mcc.Core`.
+
+If a tool returns output that fails schema validation, the tool run is marked `invalid_output`, recorded in telemetry, and its output is not posted.
+
+---
+
+## 7. Pipeline
+
+### 7.1 Instance config
+
+Lives in the target repo (e.g. `.mcc/instances/pr-review.yaml`) or in the user's local config for free use.
+
+```yaml
+name: pr-review
+modes: [repo, local]
+triggers:
+  repo:
+    - pull_request: [opened, synchronize]
+  local:
+    - manual
+adapter: claude-code         # claude-code | copilot-cli | api
+model: default               # adapter-specific; recorded in telemetry
+selection: all               # all | adaptive   (see §10.6)
+stages:
+  - name: review
+    parallel: true
+    tools:
+      - id: security-review
+        version: "^1.2.0"    # pin or range; resolved version is recorded
+      - id: migration-check
+        version: "1.0.0"
+        when:
+          paths_changed: ["**/migrations/**"]
+  - name: gate
+    tools:
+      - id: release-gate
+        version: "2.x"
+outputs:
+  - pr_review_comment
+  - commit_status
+budget:
+  max_cost_usd: 2.00          # checked between tool runs, only where the adapter reports usage
+shadow:                       # optional; see §10.5
+  - live: security-review@1.2.0
+    candidate: security-review@1.3.0-rc.1
+```
+
+While tools are file-based (one current version per tool), a version range only checks compatibility with the available version. Real range resolution across many versions arrives with the DB-backed tool source.
+
+### 7.2 Modes
+
+- **`repo` mode**: triggered by repository events. First implementation: a GitHub Action that runs `mcc run <instance> --mode repo` with PR context. Posts approved outputs via the GitHub API.
+- **`local` mode**: `mcc run <instance> [--ticket <id>] [--diff <ref>]`. Prints findings to the terminal (and optionally applies patches with user confirmation). Still sends telemetry to the dashboard (configurable endpoint + token). Must work offline by buffering telemetry and flushing later. Until the API exists (week 8), telemetry is written to a local JSONL file.
+
+Agent sessions are **headless first** (the runner drives the agent and receives structured output). **Interactive** use, where a developer invokes a tool as a skill inside their own agent session and findings are submitted back to MCC (e.g. `mcc submit` or an MCP server) for validation and telemetry, is planned after headless works.
+
+### 7.3 Run lifecycle
+
+1. Load and validate instance config.
+2. Resolve tool versions (record exact resolved versions and content hashes).
+3. Build context (diff, changed files, ticket, repo metadata: languages, size).
+4. Apply selection (all, or adaptive) and `when` conditions. Record which tools were skipped and why.
+5. For each stage, run tools (parallel if configured) through the adapter.
+6. Validate each tool's output against its schema.
+7. Assign IDs and fingerprints; dedupe exact duplicates within a tool.
+8. Execute approved outputs (only those declared by both the tool and the instance).
+9. Run shadow candidates (if configured) with the same context; record their output, never post it.
+10. Emit telemetry for every step.
+
+### 7.4 Adapter interface
+
+Shape of `IAgentAdapter` in `Mcc.Adapters` (illustrative):
+
+```csharp
+public interface IAgentAdapter
+{
+    string Name { get; }                          // "claude-code" | "copilot-cli" | "api" | "mock"
+    Task<AgentResult> RunAsync(AgentRequest request, CancellationToken ct);
+}
+
+public sealed record AgentRequest(
+    string Instructions,                          // SKILL.md contents + rendered context
+    string WorkDir,
+    JsonDocument? OutputSchema,                   // JSON Schema the agent must satisfy
+    IReadOnlyList<string> ReadPermissions,        // never write
+    int? MaxTurns,
+    int? TimeoutSeconds);
+
+public sealed record AgentResult(
+    string RawOutput,
+    JsonElement? Parsed,                          // validated by the runner, not the adapter
+    AgentUsage? Usage,                            // optional
+    string? Model,
+    long DurationMs,
+    AgentExitStatus ExitStatus);                  // Ok | Timeout | Error
+
+public sealed record AgentUsage(long? InputTokens, long? OutputTokens, decimal? CostUsd);
+```
+
+Notes:
+- **Usage is optional.** Some runtimes report token usage and cost per run (Claude Code's headless JSON output does, verify the field names). Others, such as Copilot CLI, bill by premium requests and may not expose tokens. Never make a feature depend on usage being present.
+- First adapter: **Claude Code headless** (`claude -p --output-format json`) using an API key, because it reports usage. Read-only must be **enforced** via the tool allowlist (Read, Grep, Glob; no Bash, Edit, Write).
+- A **mock adapter** returning fixture output is used for deterministic runner tests.
+
+### 7.5 Security rules (non-negotiable)
+
+- Agents get read-only access. All writes go through approved outputs executed by the pipeline.
+- Treat PR text, code, comments, and ticket content as **untrusted input** (prompt injection risk). Pass it to the agent as clearly delimited data. Never let tool output trigger actions not declared in the manifest and instance.
+- Scope GitHub tokens to the minimum permissions needed.
+- Never log secrets. Redact obvious secrets from telemetry payloads.
+- Company code must only be sent to model providers the company has approved. **DECISION NEEDED:** which providers are approved. Until decided, use synthetic repositories only.
+- The dashboard is self-hosted. No telemetry goes to third-party analytics services.
+
+---
+
+## 8. Telemetry
+
+All events go to the dashboard API (`POST /api/events`, batched). Until the API exists, they go to a local JSONL file through the same sink interface. Every event includes `event_id`, `timestamp`, `instance_id`, `run_id`, `mode`, `repo` (if any), `commit_sha` (if any), `mcc_version`.
+
+| Event | Key fields |
+|---|---|
+| `run.started` | trigger, actor, adapter, model, resolved tool versions + content hashes |
+| `tool.snapshot` | tool_id, version, content_hash, full manifest + SKILL.md + output schema. Emitted once per content hash. |
+| `tool.skipped` | tool_id, version, reason (`condition`, `adaptive`, `budget`) |
+| `tool.completed` | tool_run_id, tool_id, version, content_hash, duration_ms, exit_status, usage (optional), valid_output (bool), is_shadow (bool) |
+| `finding.created` | full finding record (see §6.4) + is_shadow |
+| `output.executed` | output type, target (e.g. PR comment ID), linked finding IDs |
+| `run.completed` | status, total duration, total usage (optional) |
+
+The PR comment ID ↔ finding ID mapping in `output.executed` is essential: outcome tracking depends on it.
+
+---
+
+## 9. Dashboard
+
+### 9.1 Features
+
+1. **Instance monitor**: list every instance (repo pipelines and local sessions), status, recent runs, run detail (tool runs, findings, outputs, skipped tools, usage where available).
+2. **Tool library**: browse tools and versions, view manifest and instructions, version history and diffs.
+3. **Editor**:
+   - Tool editor: edit SKILL.md and manifest; saving creates a new **candidate** version (never mutates a published one).
+   - Instance editor: drag tools from the library into stages, reorder, set conditions, pin versions. Saving produces a new instance config, delivered as a PR to the repo (repo mode) or synced to the CLI (local mode).
+4. **Analytics**: per-tool-version metrics over time (§10.2), filters by repo, instance, mode, adapter, model, date range. Comparison view between two versions.
+5. **Experiments**: regression test results and shadow comparisons for candidate versions, with a promote/reject action.
+6. **Proposals**: AI-drafted tool revisions awaiting human approval, with their regression results.
+7. **Alerts**: drift alerts and invalid-output spikes.
+
+### 9.2 Core data model (starting point)
+
+```
+instances(id, name, repo, modes, config_yaml, created_at)
+instance_versions(id, instance_id, config_yaml, created_at, created_by)
+tools(id, name, type)
+tool_versions(id, tool_id, version, content_hash, status[candidate|live|retired], manifest, instructions, output_schema, created_at, created_by, source[human|proposal|imported])
+runs(id, instance_id, instance_version_id, mode, trigger, repo, commit_sha, pr_number, adapter, model, mcc_version, started_at, completed_at, status)
+tool_runs(id, run_id, tool_version_id, is_shadow, duration_ms, exit_status, valid_output, input_tokens, output_tokens, cost_usd)
+findings(id, tool_run_id, file, line_start, line_end, severity, category, confidence, title, message, fingerprint, fingerprint_version, posted_comment_id)
+outcome_signals(id, finding_id, type, observed_at, details_json)
+finding_labels(finding_id, label[likely_correct|likely_noise|unresolved], derived_at, rule_version)
+benchmark_cases(id, source[seeded|szz], repo, commit_sha, file, line_start, line_end, defect_type, split[dev|heldout])
+benchmark_results(id, case_id, tool_version_id, run_id, detected, matching_finding_id)
+experiments(id, live_tool_version_id, candidate_tool_version_id, type[regression|shadow], status, summary_json)
+proposals(id, tool_id, base_version_id, candidate_version_id, rationale, status, reviewed_by)
+manual_labels(finding_id, label, labeled_by, labeled_at)   # for label-reliability checks
+```
+
+`tool_versions` is unique on `(tool_id, content_hash)`; importing `tool.snapshot` events populates it with `source = imported`.
+
+---
+
+## 10. Analytics and improvement loop (core contribution)
+
+### 10.1 Outcome tracking
+
+For each finding, collect signals after the run:
+
+| Signal | How to detect | Points toward |
+|---|---|---|
+| `addressed_before_merge` | A later commit on the same PR modifies lines overlapping the finding (map lines through intermediate diffs) | correct |
+| `comment_resolved_with_change` | Review thread resolved and the code changed | correct |
+| `comment_dismissed` | Thread resolved/dismissed with no related code change, or a negative reaction | noise |
+| `fixed_after_merge` | Within a window W (default 30 days) after merge, a commit whose message or linked issue indicates a fix/revert/hotfix modifies the finding's lines | correct |
+| `local_accepted` / `local_rejected` | In local mode, the user applies or declines a suggested fix in the CLI | correct / noise |
+
+Initial labeling rules (versioned as `rule_version` so they can evolve):
+
+- `likely_correct` if any correct-leaning signal is present.
+- `likely_noise` if `comment_dismissed` or `local_rejected` and no correct-leaning signal by the end of window W.
+- `unresolved` otherwise.
+
+Labels are **indirect and noisy**. A manual labeling UI (or script) must let the developer label a random sample so agreement can be measured (target: at least 80%).
+
+### 10.2 Metrics (computed per tool version)
+
+| Metric | Definition | Data source |
+|---|---|---|
+| **Catch rate** | Detected benchmark defects ÷ total benchmark defects. "Detected" = a finding overlaps the defect's line range (± a small tolerance) | Benchmark |
+| **False-positive rate (benchmark)** | Findings that match no seeded defect ÷ total findings, **after subtracting findings that also appear on the unmutated version of the same code** (real pre-existing issues are not false positives) | Benchmark |
+| **Live precision (proxy)** | likely_correct ÷ (likely_correct + likely_noise) | Outcome labels |
+| **Acceptance rate** | Findings with a code change (addressed/accepted) ÷ total findings | Outcome signals |
+| **Marginal contribution** | likely_correct findings from this tool that no other tool in the same run reported (match by fingerprint or overlapping lines + category family) | Outcome labels + cross-tool matching |
+| **Cost per useful finding** | Total cost ÷ likely_correct findings. **Only where the adapter reports usage**; otherwise display "n/a" | Telemetry |
+| **Invalid output rate** | Tool runs with schema-invalid output ÷ total tool runs | Telemetry |
+| **Duration** | p50 / p90 tool run time | Telemetry |
+
+Always show sample sizes next to metrics. Do not show a metric as meaningful with too few data points.
+
+### 10.3 Benchmark
+
+Two sources:
+
+1. **Seeded defects (mutation testing).** Fork or copy company repos and inject known defects with mutation operators. Each mutation is a benchmark case with exact location and type. Starter operators:
+   - off-by-one (`<` ↔ `<=`, index ± 1)
+   - removed null/undefined check
+   - inverted condition
+   - removed error handling (swallow exception, drop `await`, ignore return value)
+   - hardcoded secret inserted
+   - SQL/string concatenation replacing parameterization
+   - removed input validation
+   - wrong variable used (swap two same-typed identifiers in scope)
+   Mutations should compile/parse where feasible so they look realistic.
+2. **Historical defects (SZZ algorithm).** Mine each repo's history for bug-fixing commits (message keywords, linked issues, reverts), then trace the changed lines back (blame) to the commit that introduced them. The introducing commit's diff becomes a case: "would a tool have flagged this?"
+
+Split cases into **dev** (used during improvement) and **held-out** (never used during improvement; only for final evaluation). This prevents the improvement loop from overfitting to the benchmark.
+
+Run each configuration multiple times (model output is nondeterministic) and report mean and variance.
+
+### 10.4 Regression testing (gate for any tool change)
+
+When a candidate tool version is created (by hand or by proposal):
+
+1. Run it on the dev benchmark split.
+2. Replay it on a sample of recorded past runs (same context inputs) and compare its findings to the live version's labeled findings.
+3. Report gains (new correct catches) and losses (previously correct findings no longer reported, new noise).
+4. Candidate fails if catch rate drops or false-positive rate rises beyond configurable tolerances.
+
+### 10.5 Shadow mode
+
+- A candidate version runs alongside the live version on real traffic (`is_shadow = true`). Its output is recorded but never posted.
+- Shadow findings can't receive direct developer signals (they were never shown), so compare them by matching against the **live** version's labeled findings and later fixes (`fixed_after_merge`) on the same code.
+- Promotion rule (configurable): candidate passed regression testing **and** over the shadow window it matches or beats the live version on precision proxy without losing correct catches beyond tolerance.
+- Promotion is a human action in the dashboard. Record who promoted and why.
+
+### 10.6 Adaptive tool selection
+
+Goal: run fewer tools per change while matching or beating the catch rate of running every tool.
+
+- v1 (rules): use `applies_to` in manifests (languages, paths, risk tags) + `when` conditions.
+- v2 (data-driven): bucket changes by features (languages, files touched, diff size, risk areas like auth or migrations) and use each tool version's historical precision/catch rate in that bucket to decide whether to run it. Gates marked `always_run` are never skipped.
+- Every skip is recorded in telemetry with a reason, so selection itself can be evaluated.
+
+### 10.7 AI-proposed revisions
+
+- A "tool improver" job takes a tool version, a sample of its `likely_noise` findings, and benchmark defects it missed.
+- It drafts a revised SKILL.md (and manifest changes if needed) as a new **candidate** version, with a written rationale.
+- The candidate automatically goes through regression testing (§10.4).
+- A human approves or rejects it in the dashboard. Nothing is promoted automatically.
+- The improver itself can be implemented as an MCC tool of type `generator`.
+
+### 10.8 Drift detection
+
+- Track rolling metrics per tool version (precision proxy, acceptance rate, invalid output rate).
+- Alert when a metric moves beyond a configurable threshold compared to its trailing baseline.
+- Annotate alerts with likely causes from telemetry: model/adapter version changes, repo stack changes.
+
+---
+
+## 11. Evaluation plan
+
+**Data sources:** seeded benchmark, SZZ historical set, live deployment on a subset of company repos plus local-mode usage.
+
+**Baselines:**
+
+1. **No tooling**: code as it was manually reviewed and shipped.
+2. **CodeRabbit**: current production tool. Run it on the same benchmark cases (e.g. open PRs containing the seeded defects in a fork where CodeRabbit is enabled) and normalize its comments into the finding format for comparison.
+3. **Static pipeline (ablation)**: MCC with the same starting tools but **no improvement loop**. Isolates the value of the loop.
+
+**Success criteria (proposed targets, may be refined after initial measurements):**
+
+| Criterion | Measure | Target |
+|---|---|---|
+| Detection | Catch rate on seeded and historical sets | At or above CodeRabbit |
+| Precision | False-positive rate on the same sets | No higher than CodeRabbit |
+| Improvement loop | Change in precision across revision cycles | Improves over 3 or more cycles, recall loss under 5% |
+| Adaptive selection | Tools run per change and catch rate, versus running every tool | Fewer tools per change with equal or higher catch rate |
+| Analytics validity | Detection of a deliberately weakened tool version | Caught by regression testing or shadow mode before promotion |
+| Label reliability | Agreement of outcome labels with manual review on a sample | At least 80% |
+| Portability | Repositories with different stacks running the pipeline | 3 repositories with different stacks, in both repo-scoped and free-use modes, with no core changes |
+
+Build the evaluation harness so each criterion can be re-run with one command and produces a report (markdown or JSON) under `benchmark/reports/`.
+
+---
+
+## 12. Scope
+
+**In scope:** tool format + templates + starter tools; pipeline runner; CLI; GitHub integration; telemetry; outcome tracking; dashboard (monitor, library, editor, analytics, experiments, proposals, alerts); benchmark tooling; evaluation harness.
+
+**Evaluation focus:** code quality and review on GitHub repositories. Tools may do anything, but evaluation targets review-type tools.
+
+**Out of scope:** other VCS platforms (keep the design adapter-friendly, don't implement); training or fine-tuning models; multi-tenant SaaS features (billing, org management beyond basic auth).
+
+---
+
+## 13. Milestones
+
+Week numbers follow the course schedule (proposal in week 5, 2026-09-25; final delivery in week 15). **DECISION NEEDED:** confirm the semester length.
+
+| Weeks | Milestone | Done when |
+|---|---|---|
+| 6–7 | **Foundations** | `Mcc.Core` schemas exist with tests; runner executes a 2-tool instance locally through one adapter (plus mock); `mcc run` prints validated findings; telemetry written to local JSONL; templates for all 4 tool types and 2 starter reviewer tools exist |
+| 8–9 | **Integration and data** | GitHub Action runs an instance on a PR and posts approved comments; telemetry reaches the dashboard API and is stored; mutation injector produces cases for at least one repo; SZZ miner produces cases for at least one repo |
+| 10–11 | **Dashboard** | Instance monitor, run detail, tool library (DB-backed versions), tool editor (creates candidate versions), drag-and-drop instance editor (outputs config); pilot on initial repos |
+| 12–13 | **Analytics and improvement** | Outcome tracker labels findings; per-tool metrics page; regression testing; shadow mode; AI-proposed revisions with approval flow; adaptive selection v1; drift alerts |
+| 14 | **Evaluation** | All baselines run; held-out results; label reliability check; report per success criterion |
+| 15 | **Final delivery** | Final report, presentation, demo |
+
+Build order matters: **telemetry and structured findings come first**, because every analytics feature depends on recorded, attributable data.
+
+### Foundations plan (weeks 6–7)
+
+1. Scaffold: solution, projects, xUnit, ADRs. *(done)*
+2. `Mcc.Core`: schemas, taxonomy, fingerprint, tests.
+3. Tool loading: `IToolSource` (file-based), manifest validation, version check, content hash.
+4. Adapters: `IAgentAdapter`, `MockAdapter`, `ClaudeCodeAdapter` (headless, read-only allowlist).
+5. Runner: context from git diff, `when` conditions, stages, output validation, IDs + fingerprints, JSONL telemetry.
+6. CLI: `mcc run`, `mcc validate`, `mcc tools list`.
+7. Tools: templates for 4 types + 2 starter reviewers (security, correctness).
+8. End-to-end: mock-adapter test on a synthetic repo, then one real Claude Code run.
+
+---
+
+## 14. How to work on this project (instructions for agents)
+
+1. **Start from the schemas.** `Mcc.Core` defines tool manifest, instance config, finding, and telemetry types. Other projects reference it; don't redefine types elsewhere. The React UI gets types generated from the API's OpenAPI spec.
+2. **Keep the runner thin.** Task-specific logic goes in tools, not the runner.
+3. **Never lose attribution.** Every tool run records tool id, version, and content hash. Once tools are DB-backed, published versions are never mutated; edits create new candidate versions.
+4. **Record everything needed for attribution.** If you add a code path that produces findings or runs tools, it must emit telemetry.
+5. **Treat usage/cost as optional** everywhere (UI shows "n/a" when missing).
+6. **Security first:** agents read-only; writes only via approved outputs; treat repo/PR content as untrusted; no secrets in logs or fixtures.
+7. **No real company code in committed fixtures or tests.** Use synthetic sample repos for tests. Real repos are used only through the benchmark tooling at runtime.
+8. **Write tests** for schemas, runner logic, label derivation rules, metric calculations, and mutation operators. Metric code must have tests with hand-computed expected values.
+9. **Small, reviewable changes.** One concern per PR/commit; explain design choices in the description.
+10. **Record decisions** as short ADRs in `docs/adr/` (context, decision, consequences).
+11. **Ask before:** choosing or changing the stack, adding infrastructure (queues, external services), adding a new adapter, changing schemas in breaking ways, or sending code to any model provider.
+12. **Build and test** with `dotnet build MCC.slnx` and `dotnet test --solution MCC.slnx`. Add NuGet versions to `Directory.Packages.props`, not individual project files.
+
+---
+
+## 15. Open decisions
+
+- [x] Confirm tech stack (§4). React + .NET 10. ADR-0001.
+- [x] First adapter: Claude Code headless with an API key. Interactive mode later.
+- [x] Tool storage: file-based now, DB later; attribution by id + version + content hash. ADR-0002.
+- [ ] Which model providers the company approves for sending code (synthetic repos only until decided).
+- [ ] GitHub Action only, or GitHub App for webhooks (outcome tracking needs PR comment/thread events; an App or a webhook receiver will likely be required by weeks 12–13).
+- [ ] Dashboard hosting and authentication approach.
+- [ ] Which repos are used for the pilot, benchmark, and the 3-stack portability check.
+- [ ] How CodeRabbit is run on benchmark cases (forked repos with it enabled vs. historical comments).
+- [ ] Outcome window W (default 30 days) and promotion tolerances.
+- [ ] Semester length (milestone weeks).
+- [ ] Benchmark mining language (C# vs Python/PyDriller).
+
+---
+
+## 16. Related work (for reference)
+
+- **CodeRabbit**: AI PR review service; the company's current tool and the main baseline.
+- **GitHub Agentic Workflows**: natural-language Markdown workflows compiled to GitHub Actions and run by coding agents, read-only by default with "safe outputs". Closest analogue to the pipeline; the approved-outputs model here follows the same idea. (Technical preview Feb 2026, public preview Jun 2026.)
+- **GitHub Agent HQ**: mission control, control plane, and usage metrics for agents. Measures agents and sessions, not per-tool correctness.
+- **Agent Skills**: open format for reusable agent instructions; MCC tools stay compatible with it.
+- **Langfuse / LangSmith**: LLM observability (traces, tokens, latency).
+- **DSPy / TextGrad**: automatic prompt optimization against a metric; relevant to AI-proposed revisions.
+- **Mutation testing** (Jia & Harman, 2011): basis for seeded defects.
+- **SZZ algorithm** (Śliwerski, Zimmermann & Zeller, 2005): basis for the historical defect set.

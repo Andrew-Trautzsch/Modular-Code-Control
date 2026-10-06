@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Mcc.Adapters/Mcc.Adapters.csproj" />
+    <Project Path="src/Mcc.Cli/Mcc.Cli.csproj" />
+    <Project Path="src/Mcc.Core/Mcc.Core.csproj" />
+    <Project Path="src/Mcc.Runner/Mcc.Runner.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Mcc.Core.Tests/Mcc.Core.Tests.csproj" />
+    <Project Path="tests/Mcc.Runner.Tests/Mcc.Runner.Tests.csproj" />
+  </Folder>
+</Solution>

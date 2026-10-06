@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Mcc.Runner\Mcc.Runner.csproj" />
+    <ProjectReference Include="..\..\src\Mcc.Core\Mcc.Core.csproj" />
+  </ItemGroup>
+</Project>
