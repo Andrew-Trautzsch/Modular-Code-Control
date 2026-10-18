@@ -14,6 +14,12 @@ dotnet test --solution MCC.slnx
 dotnet run --project src/Mcc.Cli
 ```
 
+One test calls the real Claude Code and uses your logged-in account. It is skipped by default; run it explicitly with:
+
+```sh
+dotnet test --project tests/Mcc.Adapters.Tests -- --explicit only
+```
+
 ## Layout
 
 | Path | Contents |

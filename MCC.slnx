@@ -6,6 +6,7 @@
     <Project Path="src/Mcc.Runner/Mcc.Runner.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Mcc.Adapters.Tests/Mcc.Adapters.Tests.csproj" />
     <Project Path="tests/Mcc.Core.Tests/Mcc.Core.Tests.csproj" />
     <Project Path="tests/Mcc.Runner.Tests/Mcc.Runner.Tests.csproj" />
   </Folder>

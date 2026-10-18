@@ -1,0 +1,153 @@
+{
+  "duration_api_ms": 4469,
+  "stop_reason": "tool_use",
+  "session_id": "123c2ca4-f436-48bb-949b-ee11b7c89349",
+  "total_cost_usd": 0.049452,
+  "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 5447,
+    "cache_read_input_tokens": 5264,
+    "output_tokens": 234,
+    "output_tokens_details": {
+      "thinking_tokens": 0
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 5447,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 100,
+        "cache_read_input_tokens": 5264,
+        "cache_creation_input_tokens": 183,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 183
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "modelUsage": {
+    "claude-haiku-5-5": {
+      "inputTokens": 1187,
+      "outputTokens": 17,
+      "cacheReadInputTokens": 0,
+      "cacheCreationInputTokens": 0,
+      "webSearchRequests": 0,
+      "costUSD": 0.0001272,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 0,
+      "canonicalModel": "claude-haiku-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    },
+    "claude-opus-5-5": {
+      "inputTokens": 4,
+      "outputTokens": 234,
+      "cacheReadInputTokens": 5264,
+      "cacheCreationInputTokens": 5447,
+      "webSearchRequests": 0,
+      "costUSD": 0.0493248,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 0,
+      "canonicalModel": "claude-opus-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": [],
+  "terminal_reason": "completed",
+  "fast_mode_state": "off",
+  "fast_mode_disabled_reason": "preference",
+  "subagent_stats": {
+    "spawned": 0,
+    "requested": {
+      "background": 0,
+      "foreground": 0,
+      "unset": 0
+    },
+    "started_in_background": 0,
+    "max_depth": 0,
+    "spawned_by_subagents": 0,
+    "completed": 0,
+    "failed": 0,
+    "killed": {
+      "parent": 0,
+      "user": 0,
+      "system": 0
+    },
+    "refused": {
+      "depth_limit": 0,
+      "concurrency_limit": 0,
+      "budget": 0
+    },
+    "by_type": {}
+  },
+  "safety_stops": 0,
+  "is_error": false,
+  "num_turns": 3,
+  "subtype": "success",
+  "api_error_status": null,
+  "result": "{\"findings\":[{\"file\":\"calc.py\",\"line_start\":2,\"title\":\"add() subtracts instead of adding: returns a - b, should be a + b\"}]}",
+  "structured_output": {
+    "findings": [
+      {
+        "file": "calc.py",
+        "line_start": 2,
+        "title": "add() subtracts instead of adding: returns a - b, should be a + b"
+      }
+    ]
+  },
+  "ttft_ms": 2156,
+  "type": "result",
+  "duration_ms": 3973,
+  "uuid": "1acfc320-78a4-4e94-8120-fe5990a72ff2",
+  "ttft_stream_ms": 1328,
+  "time_to_request_ms": 245,
+  "time_to_request_phases_ms": {
+    "other": 11,
+    "system_prompt": 7,
+    "resume_other": 0,
+    "process_user_input": 2,
+    "input_attachments": 4,
+    "input_hooks": 1,
+    "tool_pool_refresh": 1,
+    "init_message": 4,
+    "engine_pickup": 3,
+    "message_prep": 1,
+    "model_config_wait": 205,
+    "autocompact": 0,
+    "query_setup": 0,
+    "model_gates": 0,
+    "tool_schema_build": 2,
+    "message_normalization": 0,
+    "client_creation": 2,
+    "request_build": 2
+  },
+  "turn_start_resume_kind": "none",
+  "process_turn_index": 0,
+  "time_to_request_loop_lag_ms": 4,
+  "time_to_request_cpu_ms": 234,
+  "time_to_request_major_faults": 13589,
+  "input_attachments_detail": {
+    "slowest_producer": "model",
+    "slowest_producer_ms": 2,
+    "cpu_ms": 0,
+    "major_faults": 649
+  },
+  "first_content_frame_ms": 1328,
+  "queued_turn_count": 0,
+  "result_index": 0
+}

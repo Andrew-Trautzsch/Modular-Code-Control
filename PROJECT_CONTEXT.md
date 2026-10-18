@@ -168,6 +168,14 @@ tools/security-review/
 
 The runner loads tools through an `IToolSource` interface (file-based now, DB/API-backed later) so the storage change does not touch the runner.
 
+Loading rules (`FileToolSource`, step 3):
+- Tool folders live under one root (e.g. `tools/`). Folders starting with `_` or `.` (like `_templates`) are skipped.
+- Tool ids are lowercase letters, digits, and single hyphens (no underscores: they double as the Agent Skills `name`). The folder name, `tool.yaml` `id`, and `SKILL.md` `name` must all match.
+- `SKILL.md` must have frontmatter with `name` and `description` (max 1024 chars) and a non-empty body. Other Agent Skills frontmatter keys are allowed.
+- The declared output schema must exist and be a valid JSON Schema object.
+- **Content hash v1:** SHA-256 over every file in the folder, sorted by path, as `path \n length \n content \n` after a `mcc-tool-v1\n` header. Text files have their UTF-8 BOM removed and CRLF converted to LF first; files with a NUL byte count as binary and are hashed as-is. Hidden files/folders (`.` prefix), `Thumbs.db`, and `desktop.ini` are excluded.
+- All problems in a tool are reported together, prefixed with the file (e.g. `tool.yaml:output.kind`).
+
 ### 6.2 Manifest (`tool.yaml`)
 
 ```yaml
@@ -224,15 +232,18 @@ Provide a template for each type in `tools/_templates/`.
 }
 ```
 
-The runner adds: `finding_id`, `run_id`, `tool_run_id`, `tool_id`, `tool_version`, `tool_content_hash`, `commit_sha`, and a **fingerprint** (hash of file + normalized code snippet + category). The fingerprint is used to match findings across commits and across tools.
+`file`, `line_start`, `severity`, `category`, `confidence`, `title`, and `message` are required; `line_end` defaults to `line_start`; `suggested_fix` is optional. Unknown extra fields are ignored. Gates return `{ "verdict": "pass" | "fail", "reason": "...", "findings": [...] }`.
 
-Open details to settle when implementing `Mcc.Core`:
-- Line numbers refer to the **head commit** of the diff. Define how findings outside diff hunks are handled (GitHub only accepts review comments on diff lines).
-- Fingerprint normalization (whitespace, path separators, line-number jitter) must be specified and the algorithm versioned (`fingerprint_version`).
+The runner adds: `finding_id`, `run_id`, `tool_run_id`, `tool_id`, `tool_version`, `tool_content_hash`, `commit_sha`, `category_family`, `in_diff`, `is_shadow`, and a **fingerprint** with its `fingerprint_version`.
 
-Severity: `info | low | medium | high | critical`. Category: dotted taxonomy (`security.*`, `correctness.*`, `performance.*`, `maintainability.*`, `style.*`, `testing.*`). Top-level families are a closed set; sub-categories are free text. Define the taxonomy in `Mcc.Core`.
+Rules (decided 2026-10-18, implemented in `Mcc.Core/Findings`):
+- **Line numbers** refer to the **head commit** being reviewed (stored as `commit_sha`).
+- **Findings outside the diff** are kept and marked `in_diff: false`. They can't be posted as inline PR comments, so in repo mode they go into a `pr_summary_comment`.
+- **Fingerprint v1** = SHA-256 of `v1`, the file path (trimmed, forward slashes, no leading `./`, case kept), the category **family** (not the sub-category, so tools that name sub-categories differently still match), and the flagged code read from the file at the head commit (each line trimmed, whitespace runs collapsed, blank lines dropped). Fields are joined with the ASCII unit separator (0x1F). Line numbers are excluded so the fingerprint survives code moving. Different line ranges around the same bug, or a renamed file, give different fingerprints; analytics fall back to overlapping lines + category family. Any algorithm change bumps `fingerprint_version`.
 
-If a tool returns output that fails schema validation, the tool run is marked `invalid_output`, recorded in telemetry, and its output is not posted.
+Severity: `info | low | medium | high | critical`. Category: dotted taxonomy (`security.*`, `correctness.*`, `performance.*`, `maintainability.*`, `style.*`, `testing.*`). Top-level families are a closed set; sub-categories are free text (lowercase words separated by `.`, `-`, or `_`). Categories are normalized to lowercase.
+
+If a tool returns output that fails validation (MCC's finding contract above, plus the tool's own `output.schema.json`), the tool run is marked `invalid_output`, recorded in telemetry with the validation errors, and its output is not posted. One bad finding invalidates the whole output.
 
 ---
 
@@ -247,10 +258,10 @@ name: pr-review
 modes: [repo, local]
 triggers:
   repo:
-    - pull_request: [opened, synchronize]
-  local:
-    - manual
-adapter: claude-code         # claude-code | copilot-cli | api
+    pull_request: [opened, synchronize]   # opened | synchronize | reopened | ready_for_review
+    push: [main]                          # optional branch patterns
+  local: [manual]
+adapter: claude-code         # claude-code | copilot-cli | api | mock
 model: default               # adapter-specific; recorded in telemetry
 selection: all               # all | adaptive   (see §10.6)
 stages:
@@ -267,7 +278,7 @@ stages:
     tools:
       - id: release-gate
         version: "2.x"
-outputs:
+outputs:                      # pr_review_comment | pr_summary_comment | commit_status
   - pr_review_comment
   - commit_status
 budget:
@@ -276,6 +287,8 @@ shadow:                       # optional; see §10.5
   - live: security-review@1.2.0
     candidate: security-review@1.3.0-rc.1
 ```
+
+YAML keys and enum values are snake_case. Unknown keys are errors (so typos are caught). Tool versions are required on every stage tool; use `"*"` to accept any version. Defaults: `model: default`, `selection: all`, `parallel: false`.
 
 While tools are file-based (one current version per tool), a version range only checks compatibility with the available version. Real range resolution across many versions arrives with the DB-backed tool source.
 
@@ -301,38 +314,50 @@ Agent sessions are **headless first** (the runner drives the agent and receives 
 
 ### 7.4 Adapter interface
 
-Shape of `IAgentAdapter` in `Mcc.Adapters` (illustrative):
+`IAgentAdapter` in `Mcc.Adapters` (step 4):
 
 ```csharp
 public interface IAgentAdapter
 {
-    string Name { get; }                          // "claude-code" | "copilot-cli" | "api" | "mock"
-    Task<AgentResult> RunAsync(AgentRequest request, CancellationToken ct);
+    string Name { get; }                          // "claude-code" | "mock" (later: "copilot-cli", "api")
+    Task<AgentResult> RunAsync(AgentRequest request, CancellationToken ct);  // run failures come back as results
 }
 
-public sealed record AgentRequest(
-    string Instructions,                          // SKILL.md contents + rendered context
-    string WorkDir,
-    JsonDocument? OutputSchema,                   // JSON Schema the agent must satisfy
-    IReadOnlyList<string> ReadPermissions,        // never write
-    int? MaxTurns,
-    int? TimeoutSeconds);
+public sealed record AgentRequest
+{
+    string ToolId;             // for logs and the mock
+    string Instructions;       // TRUSTED: SKILL.md + MCC framing -> system prompt
+    string Input;              // UNTRUSTED: diff, files, ticket -> user message (stdin), never mixed into Instructions
+    string WorkingDirectory;   // repo checkout; read-only
+    string? OutputSchema;      // JSON Schema text
+    string? Model;             // null/"default" = adapter default
+    int? MaxTurns;
+    TimeSpan? Timeout;
+}
 
-public sealed record AgentResult(
-    string RawOutput,
-    JsonElement? Parsed,                          // validated by the runner, not the adapter
-    AgentUsage? Usage,                            // optional
-    string? Model,
-    long DurationMs,
-    AgentExitStatus ExitStatus);                  // Ok | Timeout | Error
-
-public sealed record AgentUsage(long? InputTokens, long? OutputTokens, decimal? CostUsd);
+public sealed record AgentResult
+{
+    ToolExitStatus ExitStatus; // ok | timeout | error
+    string RawOutput;          // the answer text (structured JSON when a schema was used)
+    JsonElement? Output;       // parsed JSON, NOT yet validated: the runner validates
+    Usage? Usage;              // optional
+    string? Model;             // model that did the work
+    long DurationMs;           // wall clock, measured by the adapter
+    string? Error;
+}
 ```
 
 Notes:
-- **Usage is optional.** Some runtimes report token usage and cost per run (Claude Code's headless JSON output does, verify the field names). Others, such as Copilot CLI, bill by premium requests and may not expose tokens. Never make a feature depend on usage being present.
-- First adapter: **Claude Code headless** (`claude -p --output-format json`) using an API key, because it reports usage. Read-only must be **enforced** via the tool allowlist (Read, Grep, Glob; no Bash, Edit, Write).
-- A **mock adapter** returning fixture output is used for deterministic runner tests.
+- **Usage is optional.** Some runtimes report token usage and cost per run. Others, such as Copilot CLI, bill by premium requests and may not expose tokens. Never make a feature depend on usage being present.
+- **Mock adapter** (`mock`): canned responses per tool id, including timeouts, failures, and non-JSON output; can load `<tool-id>.json` files from a directory. Used for deterministic runner tests and offline demos.
+- **Claude Code adapter** (`claude-code`), verified against Claude Code 2.1.303:
+  - Command: `claude -p --output-format json --tools Read,Grep,Glob --restricted --strict-mcp-config --disallowedTools "mcp__*" --permission-mode dontAsk --disable-slash-commands --no-session-persistence --append-system-prompt-file <instructions> [--max-turns N] [--model M] [--json-schema <schema>]`, input on stdin.
+  - **Read-only is enforced**, not requested: `--tools` removes every other built-in tool (no Bash, Edit, Write, WebFetch); `--restricted` confines file access to the working directory and ignores user/project/local settings, so hooks in a reviewed repo's `.claude/settings.json` don't run; MCP servers are disabled.
+  - `--json-schema` makes Claude Code validate the final answer itself and return it as `structured_output`, which should reduce invalid output. The runner still validates.
+  - Auth: whatever Claude Code is logged into. Currently the developer's **subscription login**; an API key or `claude setup-token` token (`CLAUDE_CODE_OAUTH_TOKEN`, passed via adapter options) later without code changes. Never `--bare`, which ignores subscription logins.
+  - Usage: tokens summed across every model in `modelUsage` (Claude Code also calls a small model for housekeeping), including cached input; cost from `total_cost_usd`, which is Claude Code's estimate (list price on a subscription). Model = the one with the most output tokens.
+  - Executable: found on PATH, else `~/.local/bin` (the native installer's default, not always on PATH).
+  - A live test (`dotnet test --project tests/Mcc.Adapters.Tests -- --explicit only`) makes one real call; it never runs with the normal suite. A real response is kept as a parser fixture.
 
 ### 7.5 Security rules (non-negotiable)
 
@@ -349,15 +374,19 @@ Notes:
 
 All events go to the dashboard API (`POST /api/events`, batched). Until the API exists, they go to a local JSONL file through the same sink interface. Every event includes `event_id`, `timestamp`, `instance_id`, `run_id`, `mode`, `repo` (if any), `commit_sha` (if any), `mcc_version`.
 
+Events are JSON with snake_case fields and a `type` field naming the event. `tool` below is `{ tool_id, version, content_hash }`. Defined in `Mcc.Core/Telemetry`.
+
 | Event | Key fields |
 |---|---|
-| `run.started` | trigger, actor, adapter, model, resolved tool versions + content hashes |
-| `tool.snapshot` | tool_id, version, content_hash, full manifest + SKILL.md + output schema. Emitted once per content hash. |
-| `tool.skipped` | tool_id, version, reason (`condition`, `adaptive`, `budget`) |
-| `tool.completed` | tool_run_id, tool_id, version, content_hash, duration_ms, exit_status, usage (optional), valid_output (bool), is_shadow (bool) |
-| `finding.created` | full finding record (see §6.4) + is_shadow |
-| `output.executed` | output type, target (e.g. PR comment ID), linked finding IDs |
-| `run.completed` | status, total duration, total usage (optional) |
+| `run.started` | trigger, actor, adapter, model, resolved_tools |
+| `tool.snapshot` | tool, manifest (raw tool.yaml), instructions (raw SKILL.md), output_schema. Emitted once per content hash. |
+| `tool.skipped` | tool, stage, reason (`condition`, `adaptive`, `budget`), detail |
+| `tool.completed` | tool_run_id, tool, stage, duration_ms, exit_status (`ok`, `timeout`, `error`), model, usage (optional), valid_output, validation_errors, finding_count, is_shadow |
+| `finding.created` | full finding record (see §6.4), including is_shadow |
+| `output.executed` | output_type, target (e.g. PR comment ID), finding_ids |
+| `run.completed` | status (`succeeded`, `partial`, `failed`), duration_ms, usage (optional), error |
+
+Usage totals only include a field (tokens, cost) if every tool run reported it; otherwise the total is unknown rather than an undercount.
 
 The PR comment ID ↔ finding ID mapping in `output.executed` is essential: outcome tracking depends on it.
 
@@ -551,9 +580,9 @@ Build order matters: **telemetry and structured findings come first**, because e
 ### Foundations plan (weeks 6–7)
 
 1. Scaffold: solution, projects, xUnit, ADRs. *(done)*
-2. `Mcc.Core`: schemas, taxonomy, fingerprint, tests.
-3. Tool loading: `IToolSource` (file-based), manifest validation, version check, content hash.
-4. Adapters: `IAgentAdapter`, `MockAdapter`, `ClaudeCodeAdapter` (headless, read-only allowlist).
+2. `Mcc.Core`: schemas, taxonomy, fingerprint, tests. *(done)*
+3. Tool loading: `IToolSource` (file-based), manifest validation, version check, content hash. *(done)*
+4. Adapters: `IAgentAdapter`, `MockAdapter`, `ClaudeCodeAdapter` (headless, read-only allowlist). *(done)*
 5. Runner: context from git diff, `when` conditions, stages, output validation, IDs + fingerprints, JSONL telemetry.
 6. CLI: `mcc run`, `mcc validate`, `mcc tools list`.
 7. Tools: templates for 4 types + 2 starter reviewers (security, correctness).
@@ -581,7 +610,8 @@ Build order matters: **telemetry and structured findings come first**, because e
 ## 15. Open decisions
 
 - [x] Confirm tech stack (§4). React + .NET 10. ADR-0001.
-- [x] First adapter: Claude Code headless with an API key. Interactive mode later.
+- [x] First adapter: Claude Code headless, using the developer's subscription login for now (API key later if needed). Interactive mode later.
+- [x] Finding line numbers, out-of-diff handling, and fingerprint v1 (§6.4).
 - [x] Tool storage: file-based now, DB later; attribution by id + version + content hash. ADR-0002.
 - [ ] Which model providers the company approves for sending code (synthetic repos only until decided).
 - [ ] GitHub Action only, or GitHub App for webhooks (outcome tracking needs PR comment/thread events; an App or a webhook receiver will likely be required by weeks 12–13).

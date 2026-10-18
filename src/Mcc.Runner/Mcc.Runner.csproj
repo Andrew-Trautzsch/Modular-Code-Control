@@ -3,4 +3,7 @@
     <ProjectReference Include="..\Mcc.Core\Mcc.Core.csproj" />
     <ProjectReference Include="..\Mcc.Adapters\Mcc.Adapters.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="JsonSchema.Net" />
+  </ItemGroup>
 </Project>
