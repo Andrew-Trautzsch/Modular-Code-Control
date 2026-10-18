@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Mcc.Cli\Mcc.Cli.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Spectre.Console.Testing" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Shared helpers for throwaway git repos and tool folders. -->
+    <Compile Include="..\Mcc.Runner.Tests\TempGitRepo.cs" Link="Helpers\TempGitRepo.cs" />
+    <Compile Include="..\Mcc.Runner.Tests\TempToolLibrary.cs" Link="Helpers\TempToolLibrary.cs" />
+  </ItemGroup>
+</Project>

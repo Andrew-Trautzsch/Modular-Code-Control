@@ -1,4 +1,20 @@
-using Mcc.Core;
+using Mcc.Cli;
+using Spectre.Console;
 
-// Placeholder entry point; real commands (run, validate, tools list) arrive in step 6.
-Console.WriteLine($"mcc {MccInfo.Version}");
+// Ctrl+C cancels the run cleanly: running agents are stopped instead of left behind.
+using var cts = new CancellationTokenSource();
+Console.CancelKeyPress += (_, e) =>
+{
+    e.Cancel = true;
+    cts.Cancel();
+};
+
+try
+{
+    return await MccApp.Create(AnsiConsole.Console).RunAsync(args, cts.Token);
+}
+catch (OperationCanceledException) when (cts.IsCancellationRequested)
+{
+    AnsiConsole.MarkupLine("[yellow]Cancelled.[/]");
+    return 130;
+}

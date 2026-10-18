@@ -2,4 +2,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Mcc.Core\Mcc.Core.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Mcc.Adapters.Tests" />
+  </ItemGroup>
 </Project>

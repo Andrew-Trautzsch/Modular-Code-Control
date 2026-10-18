@@ -1,0 +1,19 @@
+# Gate template. Copy this folder to tools/<your-tool-id>/ and replace every TODO.
+# A gate returns pass or fail (plus optional findings) and can block a merge through a commit status.
+id: example-gate                # TODO: must match the folder name and SKILL.md name
+version: 0.1.0
+type: gate
+description: TODO one sentence on what must be true for this gate to pass.
+inputs:
+  - diff
+output:
+  schema: output.schema.json
+  kind: verdict
+permissions:
+  read: [repo]
+  outputs:
+    - commit_status
+    - pr_summary_comment
+budget:
+  max_turns: 20
+  timeout_seconds: 600

@@ -1,0 +1,23 @@
+# Default review pipeline: the two starter reviewers in parallel.
+#   mcc run pr-review              # uncommitted changes
+#   mcc run pr-review --diff main  # everything since branching from main
+name: pr-review
+modes: [repo, local]
+triggers:
+  repo:
+    pull_request: [opened, synchronize, reopened]
+  local: [manual]
+adapter: claude-code
+model: default                  # Claude Code's default model; set e.g. "sonnet" to use less of the plan's usage
+selection: all
+stages:
+  - name: review
+    parallel: true
+    tools:
+      - id: security-review
+        version: "^1.0.0"
+      - id: correctness-review
+        version: "^1.0.0"
+outputs:
+  - pr_review_comment
+  - pr_summary_comment

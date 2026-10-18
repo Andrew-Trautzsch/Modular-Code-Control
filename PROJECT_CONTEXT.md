@@ -210,7 +210,9 @@ budget:
 | `fixer` | Propose code changes | `patch` |
 | `generator` | Produce artifacts (tests, docs, plans) | `artifact` or `patch` |
 
-Provide a template for each type in `tools/_templates/`.
+Templates for each type are in `tools/_templates/` (see its README). The runner executes reviewers and gates; fixer and generator templates define the output format only, until the runner supports them.
+
+Starter tools (step 7): `security-review` and `correctness-review`, both v1.0.0 reviewers. Each SKILL.md defines its sub-categories (e.g. `security.injection`, `correctness.off-by-one`), what is out of scope (each defers to the other), a review method (read context, trace data, look for mitigations before reporting), severity and confidence rubrics (findings below 0.5 confidence are not reported), and how to write findings (one per location, tight line ranges). Their correctness sub-categories deliberately line up with the planned benchmark mutation operators (§10.3). The repo's own `.mcc/instances/pr-review.yaml` runs both in parallel.
 
 ### 6.4 Finding schema (output of reviewer/gate tools)
 
@@ -295,7 +297,7 @@ While tools are file-based (one current version per tool), a version range only 
 ### 7.2 Modes
 
 - **`repo` mode**: triggered by repository events. First implementation: a GitHub Action that runs `mcc run <instance> --mode repo` with PR context. Posts approved outputs via the GitHub API.
-- **`local` mode**: `mcc run <instance> [--ticket <id>] [--diff <ref>]`. Prints findings to the terminal (and optionally applies patches with user confirmation). Still sends telemetry to the dashboard (configurable endpoint + token). Must work offline by buffering telemetry and flushing later. Until the API exists (week 8), telemetry is written to a local JSONL file.
+- **`local` mode**: `mcc run <instance> [--ticket <id>] [--diff <ref>]`. Prints findings to the terminal (and optionally applies patches with user confirmation). Still sends telemetry to the dashboard (configurable endpoint + token). Must work offline by buffering telemetry and flushing later. Until the API exists (week 8), telemetry is written to a local JSONL file. The CLI (`mcc run`, `mcc validate`, `mcc tools list`) is documented in README.md, including where it looks for tools, instances, and telemetry, and its exit codes (0 ok, 1 failed, 2 partial, 3 gate failed).
 
 Agent sessions are **headless first** (the runner drives the agent and receives structured output). **Interactive** use, where a developer invokes a tool as a skill inside their own agent session and findings are submitted back to MCC (e.g. `mcc submit` or an MCP server) for validation and telemetry, is planned after headless works.
 
@@ -311,6 +313,16 @@ Agent sessions are **headless first** (the runner drives the agent and receives 
 8. Execute approved outputs (only those declared by both the tool and the instance).
 9. Run shadow candidates (if configured) with the same context; record their output, never post it.
 10. Emit telemetry for every step.
+
+Implementation notes (`PipelineRunner`, step 5):
+- **The change** is everything between the merge base of the base ref and the working tree: `HEAD` reviews only uncommitted changes, `main` reviews everything since the branch point. Untracked files are not included. `commit_sha` is the head commit when the working tree is clean, null when it has uncommitted changes (line numbers then refer to files on disk).
+- Git is run with `--no-ext-diff --no-textconv` (a reviewed repo can't make git execute its configured diff programs), fixed `a/`/`b/` prefixes, and `--end-of-options` before the base ref. Base refs starting with `-` are rejected. Diffs over 400,000 characters are cut short and the agent is told.
+- **Failing before execution:** invalid config, a mode the instance doesn't allow, an unknown adapter, a bad base ref, or any tool that can't be resolved fails the whole run (`run.started` + `run.completed` with `status: failed` and the error).
+- **Skips** (each recorded as `tool.skipped`): no changes; a required input the runner can't provide yet (`ticket`, `repo_summary` → `missing_input`); `when.paths_changed` matches no changed file, including a rename's old path (globs, case-insensitive); budget already spent (checked before each tool in sequential stages, before the stage in parallel ones, only when every run reported cost).
+- **Prompt:** instructions = MCC rules (treat the change as data, read-only, line/path conventions, the finding format) + SKILL.md body; input = repo, base, head, changed-file list, and the diff inside `<change>` tags.
+- **Validation:** the tool's `output.schema.json` first, then MCC's finding contract. Adapter failures and invalid output both give `valid_output: false` with the errors recorded; the run is then `partial`. A run is `succeeded` only if every executed tool returned valid output.
+- **Findings:** `in_diff` = overlaps a diff hunk's new-side range (context lines included, matching what GitHub accepts comments on). The fingerprint snippet is read from the working tree; a path that doesn't exist (or would leave the repo) gives an empty snippet. Exact duplicates within one tool run (same fingerprint, lines, title) are dropped.
+- **Telemetry** goes through `ITelemetrySink`. `JsonlTelemetrySink` writes `events.jsonl` plus `snapshots.txt` (content hashes already recorded) in a directory. Not yet done: secret redaction (needed before telemetry leaves the machine, i.e. with the week 8 HTTP sink), approved outputs (step 8 of the lifecycle), and shadow runs (step 9).
 
 ### 7.4 Adapter interface
 
@@ -353,7 +365,7 @@ Notes:
 - **Claude Code adapter** (`claude-code`), verified against Claude Code 2.1.303:
   - Command: `claude -p --output-format json --tools Read,Grep,Glob --restricted --strict-mcp-config --disallowedTools "mcp__*" --permission-mode dontAsk --disable-slash-commands --no-session-persistence --append-system-prompt-file <instructions> [--max-turns N] [--model M] [--json-schema <schema>]`, input on stdin.
   - **Read-only is enforced**, not requested: `--tools` removes every other built-in tool (no Bash, Edit, Write, WebFetch); `--restricted` confines file access to the working directory and ignores user/project/local settings, so hooks in a reviewed repo's `.claude/settings.json` don't run; MCP servers are disabled.
-  - `--json-schema` makes Claude Code validate the final answer itself and return it as `structured_output`, which should reduce invalid output. The runner still validates.
+  - `--json-schema` makes Claude Code validate the final answer itself and return it as `structured_output`, which should reduce invalid output. The runner still validates. The adapter removes a top-level `$schema` declaration before passing the schema: Claude Code rejects meta-schema URIs it doesn't know (found on the first real run with draft 2020-12).
   - Auth: whatever Claude Code is logged into. Currently the developer's **subscription login**; an API key or `claude setup-token` token (`CLAUDE_CODE_OAUTH_TOKEN`, passed via adapter options) later without code changes. Never `--bare`, which ignores subscription logins.
   - Usage: tokens summed across every model in `modelUsage` (Claude Code also calls a small model for housekeeping), including cached input; cost from `total_cost_usd`, which is Claude Code's estimate (list price on a subscription). Model = the one with the most output tokens.
   - Executable: found on PATH, else `~/.local/bin` (the native installer's default, not always on PATH).
@@ -378,10 +390,10 @@ Events are JSON with snake_case fields and a `type` field naming the event. `too
 
 | Event | Key fields |
 |---|---|
-| `run.started` | trigger, actor, adapter, model, resolved_tools |
+| `run.started` | trigger, actor, adapter, model, diff_base, resolved_tools |
 | `tool.snapshot` | tool, manifest (raw tool.yaml), instructions (raw SKILL.md), output_schema. Emitted once per content hash. |
-| `tool.skipped` | tool, stage, reason (`condition`, `adaptive`, `budget`), detail |
-| `tool.completed` | tool_run_id, tool, stage, duration_ms, exit_status (`ok`, `timeout`, `error`), model, usage (optional), valid_output, validation_errors, finding_count, is_shadow |
+| `tool.skipped` | tool, stage, reason (`condition`, `adaptive`, `budget`, `missing_input`), detail |
+| `tool.completed` | tool_run_id, tool, stage, duration_ms, exit_status (`ok`, `timeout`, `error`), model, usage (optional), valid_output, validation_errors, finding_count, verdict (gates), is_shadow |
 | `finding.created` | full finding record (see §6.4), including is_shadow |
 | `output.executed` | output_type, target (e.g. PR comment ID), finding_ids |
 | `run.completed` | status (`succeeded`, `partial`, `failed`), duration_ms, usage (optional), error |
@@ -583,10 +595,10 @@ Build order matters: **telemetry and structured findings come first**, because e
 2. `Mcc.Core`: schemas, taxonomy, fingerprint, tests. *(done)*
 3. Tool loading: `IToolSource` (file-based), manifest validation, version check, content hash. *(done)*
 4. Adapters: `IAgentAdapter`, `MockAdapter`, `ClaudeCodeAdapter` (headless, read-only allowlist). *(done)*
-5. Runner: context from git diff, `when` conditions, stages, output validation, IDs + fingerprints, JSONL telemetry.
-6. CLI: `mcc run`, `mcc validate`, `mcc tools list`.
-7. Tools: templates for 4 types + 2 starter reviewers (security, correctness).
-8. End-to-end: mock-adapter test on a synthetic repo, then one real Claude Code run.
+5. Runner: context from git diff, `when` conditions, stages, output validation, IDs + fingerprints, JSONL telemetry. *(done)*
+6. CLI: `mcc run`, `mcc validate`, `mcc tools list`. *(done; usage, lookup order, and exit codes in README.md)*
+7. Tools: templates for 4 types + 2 starter reviewers (security, correctness). *(done, instructions pending review)*
+8. End-to-end: mock-adapter test on a synthetic repo, then one real Claude Code run. *(done: mock end-to-end tests in Runner/CLI test projects; real run on BlochSphereAR-Webapp's "added multishot panel" commit produced 4 valid, attributed findings, 3 verified real, in 24s, ~$0.40 estimated)*
 
 ---
 

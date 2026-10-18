@@ -1,0 +1,21 @@
+id: security-review
+version: 1.0.0
+type: reviewer
+description: Reviews a change for security vulnerabilities such as injection, exposed secrets, missing authorization, and unsafe input handling.
+inputs:
+  - diff
+applies_to:
+  languages: []                 # any language
+  paths: ["**/*"]
+  risk_tags: [auth, input-handling, secrets, crypto, data-access]
+output:
+  schema: output.schema.json
+  kind: findings
+permissions:
+  read: [repo]
+  outputs:
+    - pr_review_comment
+    - pr_summary_comment
+budget:
+  max_turns: 30
+  timeout_seconds: 900

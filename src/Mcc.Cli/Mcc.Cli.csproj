@@ -6,6 +6,11 @@
     <ProjectReference Include="..\Mcc.Adapters\Mcc.Adapters.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <PackageReference Include="Spectre.Console" />
+    <PackageReference Include="Spectre.Console.Cli" />
+  </ItemGroup>
+
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <!-- Installable as a .NET tool: `dotnet tool install` gives you the `mcc` command. -->

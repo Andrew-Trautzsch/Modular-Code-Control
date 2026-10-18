@@ -103,4 +103,23 @@ public class ClaudeCodeArgumentsTests
 
         Assert.Equal("""{"type":"object","required":["findings"]}""", ValueAfter(args, "--json-schema"));
     }
+
+    [Fact]
+    public void Meta_schema_declaration_is_removed_because_claude_code_rejects_unknown_ones()
+    {
+        // Found in the first real run: Claude Code failed with "no schema with key or ref .../2020-12/schema".
+        const string schema = """
+            {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "type": "object",
+              "properties": { "note": { "type": "string", "description": "mentions $schema in text" } }
+            }
+            """;
+
+        var passed = ValueAfter(ClaudeCodeArguments.Build(Request(schema: schema), "i.md"), "--json-schema");
+
+        Assert.DoesNotContain("\"$schema\"", passed, StringComparison.Ordinal);
+        Assert.Contains("\"type\":\"object\"", passed, StringComparison.Ordinal);
+        Assert.Contains("mentions $schema in text", passed, StringComparison.Ordinal);
+    }
 }

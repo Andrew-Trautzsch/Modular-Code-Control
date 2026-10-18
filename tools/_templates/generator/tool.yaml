@@ -1,0 +1,17 @@
+# Generator template. Copy this folder to tools/<your-tool-id>/ and replace every TODO.
+# Note: the runner does not execute generators yet (only reviewers and gates). The format is ready for when it does.
+id: example-generator           # TODO: must match the folder name and SKILL.md name
+version: 0.1.0
+type: generator
+description: TODO one sentence on what this generator produces.
+inputs:
+  - diff
+output:
+  schema: output.schema.json
+  kind: artifact
+permissions:
+  read: [repo]
+  outputs: []
+budget:
+  max_turns: 30
+  timeout_seconds: 900

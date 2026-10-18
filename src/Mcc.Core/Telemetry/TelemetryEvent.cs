@@ -48,6 +48,9 @@ public sealed record RunStarted : TelemetryEvent
 
     public string? Model { get; init; }
 
+    /// <summary>What the change was compared against, e.g. <c>main</c> or <c>HEAD</c>.</summary>
+    public string? DiffBase { get; init; }
+
     /// <summary>Exact tool snapshots this run will use.</summary>
     public required IReadOnlyList<ToolVersionRef> ResolvedTools { get; init; }
 }
@@ -79,6 +82,9 @@ public enum SkipReason
 
     /// <summary>The instance's cost budget was used up.</summary>
     Budget,
+
+    /// <summary>The tool needs an input this run can't provide (e.g. a ticket).</summary>
+    MissingInput,
 }
 
 public sealed record ToolSkipped : TelemetryEvent
@@ -116,6 +122,9 @@ public sealed record ToolCompleted : TelemetryEvent
     public IReadOnlyList<string> ValidationErrors { get; init; } = [];
 
     public int FindingCount { get; init; }
+
+    /// <summary>A gate's pass/fail result. Null for other tool types or invalid output.</summary>
+    public Verdict? Verdict { get; init; }
 
     public bool IsShadow { get; init; }
 }

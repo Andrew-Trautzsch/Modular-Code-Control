@@ -1,4 +1,4 @@
-using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace Mcc.Adapters.ClaudeCode;
 
@@ -47,15 +47,25 @@ public static class ClaudeCodeArguments
         if (!string.IsNullOrWhiteSpace(request.OutputSchema))
         {
             // Claude Code validates the final answer against the schema and returns it as structured_output.
-            args.AddRange(["--json-schema", Compact(request.OutputSchema)]);
+            args.AddRange(["--json-schema", ForClaudeCode(request.OutputSchema)]);
         }
 
         return args;
     }
 
-    private static string Compact(string json)
+    /// <summary>
+    /// Compacts the schema and drops a top-level <c>$schema</c> declaration: Claude Code's validator rejects
+    /// meta-schema URIs it doesn't know (e.g. draft 2020-12), while the keywords tools use work without it.
+    /// The tool's file keeps the declaration for editors and MCC's own validation.
+    /// </summary>
+    internal static string ForClaudeCode(string schema)
     {
-        using var doc = JsonDocument.Parse(json);
-        return JsonSerializer.Serialize(doc.RootElement);
+        var node = JsonNode.Parse(schema);
+        if (node is JsonObject obj)
+        {
+            obj.Remove("$schema");
+        }
+
+        return node?.ToJsonString() ?? "null";
     }
 }

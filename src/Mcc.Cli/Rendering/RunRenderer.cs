@@ -1,0 +1,108 @@
+using System.Globalization;
+using Mcc.Core;
+using Mcc.Core.Findings;
+using Mcc.Core.Telemetry;
+using Mcc.Runner.Execution;
+using Spectre.Console;
+
+namespace Mcc.Cli.Rendering;
+
+/// <summary>
+/// Prints a run for people. All text that came from an agent or a repository is escaped, so it can't inject
+/// console markup.
+/// </summary>
+internal static class RunRenderer
+{
+    public static string SeverityStyle(Severity severity) => severity switch
+    {
+        Severity.Critical => "bold white on red",
+        Severity.High => "red",
+        Severity.Medium => "yellow",
+        Severity.Low => "blue",
+        _ => "grey",
+    };
+
+    public static void ToolCompleted(IAnsiConsole console, ToolCompleted e)
+    {
+        var name = Markup.Escape(e.Tool.ToolId);
+        var time = Seconds(e.DurationMs);
+        if (e.ExitStatus == ToolExitStatus.Ok && e.ValidOutput)
+        {
+            var verdict = e.Verdict is { } v ? $" · verdict [{(v == Verdict.Pass ? "green" : "red")}]{v.ToString().ToLowerInvariant()}[/]" : "";
+            console.MarkupLine($"  [green]✓[/] {name} [grey]{e.FindingCount} finding{(e.FindingCount == 1 ? "" : "s")} · {time}[/]{verdict}");
+        }
+        else
+        {
+            var what = e.ExitStatus == ToolExitStatus.Ok ? "invalid output" : e.ExitStatus.ToString().ToLowerInvariant();
+            console.MarkupLine($"  [red]✗ {name} {what}[/] [grey]{time}[/]");
+            foreach (var error in e.ValidationErrors.Take(3))
+            {
+                console.MarkupLine($"      [red]{Markup.Escape(error)}[/]");
+            }
+        }
+    }
+
+    public static void ToolSkipped(IAnsiConsole console, ToolSkipped e) =>
+        console.MarkupLine($"  [grey]– {Markup.Escape(e.Tool.ToolId)} skipped: {Markup.Escape(e.Detail ?? e.Reason.ToString())}[/]");
+
+    public static void Header(IAnsiConsole console, string instance, RunResult result)
+    {
+        if (result.Change is not { } change)
+        {
+            return;
+        }
+
+        var head = change.HeadSha[..Math.Min(7, change.HeadSha.Length)] + (change.CommitSha is null ? " + uncommitted" : "");
+        var files = change.ChangedFiles.Count;
+        console.MarkupLine($"[bold]{Markup.Escape(instance)}[/] [grey]· {Markup.Escape(change.BaseRef)} → {Markup.Escape(head)} · {files} file{(files == 1 ? "" : "s")} changed[/]");
+    }
+
+    public static void Findings(IAnsiConsole console, IReadOnlyList<Finding> findings)
+    {
+        if (findings.Count == 0)
+        {
+            console.MarkupLine("[green]No findings.[/]");
+            return;
+        }
+
+        foreach (var file in findings.GroupBy(f => f.File).OrderBy(g => g.Key, StringComparer.Ordinal))
+        {
+            console.MarkupLine($"[bold underline]{Markup.Escape(file.Key)}[/]");
+            foreach (var f in file.OrderBy(f => f.LineStart).ThenByDescending(f => f.Severity))
+            {
+                var lines = f.LineEnd > f.LineStart ? $"L{f.LineStart}-{f.LineEnd}" : $"L{f.LineStart}";
+                var outside = f.InDiff ? "" : " [grey](outside diff)[/]";
+                console.MarkupLine(
+                    $"  [{SeverityStyle(f.Severity)}]{f.Severity.ToString().ToUpperInvariant(),-8}[/] {lines,-9} " +
+                    $"[bold]{Markup.Escape(f.Title)}[/]{outside}");
+                console.MarkupLine($"           [grey]{Markup.Escape(f.Category)} · {Markup.Escape(f.ToolId)} · confidence {f.Confidence.ToString("0.00", CultureInfo.InvariantCulture)}[/]");
+                console.MarkupLine($"           {Markup.Escape(f.Message)}");
+                if (!string.IsNullOrWhiteSpace(f.SuggestedFix))
+                {
+                    console.MarkupLine($"           [green]Fix:[/] {Markup.Escape(f.SuggestedFix)}");
+                }
+            }
+
+            console.WriteLine();
+        }
+    }
+
+    public static void Summary(IAnsiConsole console, RunResult result, string telemetryPath)
+    {
+        var bySeverity = result.Findings.GroupBy(f => f.Severity).OrderByDescending(g => g.Key)
+            .Select(g => $"{g.Count()} {g.Key.ToString().ToLowerInvariant()}");
+        var findings = result.Findings.Count == 0 ? "no findings" : $"{result.Findings.Count} finding{(result.Findings.Count == 1 ? "" : "s")} ({string.Join(", ", bySeverity)})";
+        var cost = result.Usage?.CostUsd is { } c ? $" · ~${c.ToString("0.00", CultureInfo.InvariantCulture)} est." : "";
+        var status = result.Status switch
+        {
+            RunStatus.Succeeded => "[green]succeeded[/]",
+            RunStatus.Partial => "[yellow]partial[/]",
+            _ => "[red]failed[/]",
+        };
+
+        console.MarkupLine($"Run {status}: {findings} · {result.ToolRuns.Count} ran, {result.Skipped.Count} skipped · {Seconds(result.DurationMs)}{cost}");
+        console.MarkupLine($"[grey]Run {result.RunId} · telemetry: {Markup.Escape(telemetryPath)}[/]");
+    }
+
+    private static string Seconds(long ms) => (ms / 1000.0).ToString("0.0", CultureInfo.InvariantCulture) + "s";
+}

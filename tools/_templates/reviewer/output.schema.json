@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MCC findings",
+  "description": "Findings reported by a reviewer tool. Mirrors MCC's finding contract (PROJECT_CONTEXT.md section 6.4).",
+  "type": "object",
+  "required": ["findings"],
+  "additionalProperties": false,
+  "properties": {
+    "findings": {
+      "type": "array",
+      "description": "One entry per distinct problem. Empty when nothing is found.",
+      "items": {
+        "type": "object",
+        "required": ["file", "line_start", "severity", "category", "confidence", "title", "message"],
+        "additionalProperties": false,
+        "properties": {
+          "file": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Path relative to the repository root, with forward slashes."
+          },
+          "line_start": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "First line of the problem in the current version of the file."
+          },
+          "line_end": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Last line of the problem. Omit for a single line."
+          },
+          "severity": {
+            "type": "string",
+            "enum": ["info", "low", "medium", "high", "critical"]
+          },
+          "category": {
+            "type": "string",
+            "pattern": "^(security|correctness|performance|maintainability|style|testing)(\\.[a-z0-9]+(?:[-_.][a-z0-9]+)*)?$",
+            "description": "Family, optionally followed by a sub-category, e.g. security.injection."
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "How sure the tool is that this is a real problem."
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "description": "What is wrong, why it matters, and the evidence."
+          },
+          "suggested_fix": {
+            "type": "string",
+            "description": "A concrete fix. Optional."
+          }
+        }
+      }
+    }
+  }
+}

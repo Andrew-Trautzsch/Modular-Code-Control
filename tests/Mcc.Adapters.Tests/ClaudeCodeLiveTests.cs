@@ -9,8 +9,10 @@ namespace Mcc.Adapters.Tests;
 /// </summary>
 public class ClaudeCodeLiveTests
 {
+    // Declares a meta-schema like real tool schemas do, so the live test covers how the adapter passes it on.
     private const string Schema = """
         {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
           "required": ["findings"],
           "properties": {

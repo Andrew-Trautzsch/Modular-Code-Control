@@ -1,0 +1,21 @@
+id: correctness-review
+version: 1.0.0
+type: reviewer
+description: Reviews a change for bugs that make code behave incorrectly, such as logic errors, off-by-one mistakes, missing null checks, and mishandled errors.
+inputs:
+  - diff
+applies_to:
+  languages: []                 # any language
+  paths: ["**/*"]
+  risk_tags: []
+output:
+  schema: output.schema.json
+  kind: findings
+permissions:
+  read: [repo]
+  outputs:
+    - pr_review_comment
+    - pr_summary_comment
+budget:
+  max_turns: 30
+  timeout_seconds: 900
