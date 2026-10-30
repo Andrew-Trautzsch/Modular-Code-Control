@@ -17,7 +17,7 @@ public class CommonSettings : CommandSettings
     public string? Tools { get; init; }
 
     [CommandOption("--mock-responses <DIR>")]
-    [Description("For instances using the mock adapter: directory of <tool-id>.json responses. Defaults to $MCC_MOCK_RESPONSES.")]
+    [Description("For instances using the mock adapter: directory of <tool-id>.json responses. Defaults to $MCC_MOCK_RESPONSES, then <repo>/.mcc/mock.")]
     public string? MockResponses { get; init; }
 
     public string StartDirectory => Path.GetFullPath(Repo ?? Directory.GetCurrentDirectory());
@@ -30,7 +30,9 @@ public class CommonSettings : CommandSettings
     /// <summary>Every adapter the CLI can run: Claude Code, and the mock for offline runs and demos.</summary>
     public AdapterRegistry Adapters()
     {
-        var mockDir = MockResponses ?? Environment.GetEnvironmentVariable(Locations.MockResponsesVariable);
+        var mockDir = MockResponses
+            ?? Environment.GetEnvironmentVariable(Locations.MockResponsesVariable)
+            ?? (RepositoryRoot is { } root ? Path.Combine(root, ".mcc", "mock") : null);
         var mock = !string.IsNullOrWhiteSpace(mockDir) && Directory.Exists(mockDir) ? MockAdapter.FromDirectory(mockDir) : new MockAdapter();
         return new AdapterRegistry(new ClaudeCodeAdapter(), mock);
     }

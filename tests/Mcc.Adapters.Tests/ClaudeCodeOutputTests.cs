@@ -110,6 +110,14 @@ public class ClaudeCodeOutputTests
     }
 
     [Fact]
+    public void Cost_float_noise_is_rounded_off()
+    {
+        const string json = """{ "type": "result", "subtype": "success", "is_error": false, "result": "{}", "total_cost_usd": 0.15971990000000003 }""";
+
+        Assert.Equal(0.159720m, ClaudeCodeOutput.Parse(json, "", 0, 0).Usage!.CostUsd);
+    }
+
+    [Fact]
     public void Missing_usage_fields_mean_no_usage()
     {
         const string json = """{ "type": "result", "subtype": "success", "is_error": false, "result": "{}" }""";

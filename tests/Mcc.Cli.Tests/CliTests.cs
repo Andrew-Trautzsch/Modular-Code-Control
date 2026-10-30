@@ -85,6 +85,17 @@ public sealed class CliTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_failed_telemetry_upload_does_not_fail_the_run()
+    {
+        var (exitCode, output) = await RunAsync(RunArgs("--api-url", "http://127.0.0.1:9/", "--api-token", "t"));
+
+        Assert.Equal(ExitCodes.Ok, exitCode);
+        Assert.Contains("Run succeeded", output, StringComparison.Ordinal);
+        Assert.Contains("Telemetry not uploaded", output, StringComparison.Ordinal);
+        Assert.Contains("mcc telemetry flush", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Run_json_output_is_machine_readable()
     {
         var (exitCode, output) = await RunAsync(RunArgs("--json"));

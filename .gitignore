@@ -480,3 +480,6 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# Local dev environment (dev-start.ps1 / dev-stop.ps1): API process ID and logs
+.dev/

@@ -114,10 +114,10 @@ Decided 2026-10-05. See `docs/adr/0001-tech-stack.md`.
 | CLI | Spectre.Console.Cli, shipped as a .NET tool (`mcc`) | |
 | Tests | xUnit v3 on Microsoft Testing Platform | `dotnet test --solution MCC.slnx` |
 | Package versions | Central package management (`Directory.Packages.props`) | All NuGet versions pinned in one file. |
-| API (week 8+) | ASP.NET Core Web API + EF Core | PostgreSQL in production, SQLite for local dev. |
+| API (week 8+) | ASP.NET Core Web API + EF Core (Npgsql) | **PostgreSQL** everywhere; local dev via `docker compose up -d`; DB tests use Testcontainers. ADR-0004. |
 | Dashboard UI (week 10+) | React + TypeScript (Vite), React Flow, Recharts | TS types generated from the API's OpenAPI spec so C# stays the source of truth. Uses npm. |
 | GitHub integration (week 8+) | GitHub Action that installs and runs `mcc` | GitHub App / webhook receiver later for outcome tracking. |
-| Benchmark mining (week 9+) | **DECISION NEEDED:** C# or Python (PyDriller) for SZZ | Isolated in `benchmark/` either way. |
+| Benchmark tooling (week 9+) | **Python**: PyDriller (SZZ), tree-sitter (mutations in C#, JS/TS, Java) | Isolated in `benchmark/`; shares only the case format with .NET. ADR-0003. |
 
 ---
 
@@ -376,7 +376,7 @@ Notes:
 - Agents get read-only access. All writes go through approved outputs executed by the pipeline.
 - Treat PR text, code, comments, and ticket content as **untrusted input** (prompt injection risk). Pass it to the agent as clearly delimited data. Never let tool output trigger actions not declared in the manifest and instance.
 - Scope GitHub tokens to the minimum permissions needed.
-- Never log secrets. Redact obvious secrets from telemetry payloads.
+- Never log secrets. Redact obvious secrets from telemetry payloads. (Implemented in `Mcc.Core/Telemetry/SecretRedactor.cs`: private keys, Anthropic/OpenAI/GitHub/AWS/Google/Slack/Stripe tokens, JWTs, URL credentials, and secret-named assignments. Best effort: it catches well-known formats, not every secret.)
 - Company code must only be sent to model providers the company has approved. **DECISION NEEDED:** which providers are approved. Until decided, use synthetic repositories only.
 - The dashboard is self-hosted. No telemetry goes to third-party analytics services.
 
@@ -602,6 +602,27 @@ Build order matters: **telemetry and structured findings come first**, because e
 
 ---
 
+### Integration and data plan (weeks 8–9)
+
+Order: telemetry and API first (everything reports into it), then GitHub, then benchmark data. If time runs short, cut SZZ to a basic version rather than the GitHub Action, which the pilot needs.
+
+**A. Dashboard API and telemetry**
+1. API scaffold: `Mcc.Api` (ASP.NET Core, EF Core + Npgsql), `docker-compose.yml` for PostgreSQL, tables for instances, runs, tool versions, tool runs, skipped tools, findings, outputs, and a raw event log; initial migration; health endpoint. *(done: enums stored as the same snake_case text as telemetry; tool-version rows can exist before their snapshot content arrives; `(name, repo)` unique per instance with NULLS NOT DISTINCT for local instances)*
+2. Event ingestion: `POST /api/events` (batched, idempotent by `event_id`, API-token auth) projects events into the tables; `tool.snapshot` creates tool-version rows. Read endpoints for runs and run detail. *(done: each event stored and projected in its own transaction; within a batch, each run's events are processed in dependency order; across batches, events for a run that hasn't started (or findings before their tool.completed) are rejected with what to send first, and can be resent; concurrent requests creating the same instance/tool row retry once automatically; `/api/tools` added. Verified by loading the real BlochSphereAR telemetry: 14 events accepted, then 14 duplicates on resend.)*
+3. Upload from `mcc`: HTTP telemetry sink with the local JSONL as an offline buffer, `mcc telemetry flush`, `mcc telemetry import` (artifacts), secret redaction before anything leaves the machine. *(done: redaction happens when events are written, before any sink, and again before upload, so even files from elsewhere can't leak; `TelemetryUploader` keeps a per-API byte offset in `upload-state.json`, saved after each 1000-event batch, skips a half-written last line, records API rejections in `upload-rejected.jsonl` instead of blocking; `mcc run` uploads automatically when `MCC_API_URL`/`MCC_API_TOKEN` are set and never fails the run over it; `mcc telemetry status|flush|import`. Verified against the local API.)*
+
+**B. GitHub integration**
+4. Approved outputs in the runner (lifecycle step 8): execute outputs declared by both tool and instance; record `output.executed` with the comment ↔ finding mapping.
+5. `Mcc.GitHub`: inline review comments for in-diff findings, one summary comment for the rest, commit status for gates; hidden finding-ID marker per comment; no re-posting of already-posted fingerprints on later pushes.
+6. GitHub Action: `action.yml` + example workflow; installs .NET, `mcc`, Claude Code; least-privilege permissions; no `pull_request_target`; uploads telemetry as an artifact. Proven on BlochSphereAR-Webapp.
+
+**C. Benchmark data (Python, `benchmark/`)**
+7. Case format (JSON lines): source (seeded/szz), repo, commit, file, lines, defect type, dev/held-out split.
+8. Mutation injector: off-by-one, removed null check, inverted condition, swallowed error, dropped `await`, inserted secret, string-built SQL, swapped variables; C#, JS/TS, Java via tree-sitter; mutated code must still parse. Cases for at least one repo.
+9. SZZ miner (PyDriller): bug-fix commits by keywords, linked issues, reverts; trace to introducing commits; cases for at least one repo.
+
+Running tools on the benchmark and scoring them is the evaluation harness (weeks 12–14), not this milestone.
+
 ## 14. How to work on this project (instructions for agents)
 
 1. **Start from the schemas.** `Mcc.Core` defines tool manifest, instance config, finding, and telemetry types. Other projects reference it; don't redefine types elsewhere. The React UI gets types generated from the API's OpenAPI spec.
@@ -628,11 +649,15 @@ Build order matters: **telemetry and structured findings come first**, because e
 - [ ] Which model providers the company approves for sending code (synthetic repos only until decided).
 - [ ] GitHub Action only, or GitHub App for webhooks (outcome tracking needs PR comment/thread events; an App or a webhook receiver will likely be required by weeks 12–13).
 - [ ] Dashboard hosting and authentication approach.
-- [ ] Which repos are used for the pilot, benchmark, and the 3-stack portability check.
+- [ ] Which repos are used for the pilot, benchmark, and the 3-stack portability check. (Decided so far: BlochSphereAR-Webapp, the developer's own React repo, is the GitHub Action test repo and the first mutation/SZZ repo. C# and Java repos still needed.)
 - [ ] How CodeRabbit is run on benchmark cases (forked repos with it enabled vs. historical comments).
 - [ ] Outcome window W (default 30 days) and promotion tolerances.
 - [ ] Semester length (milestone weeks).
-- [ ] Benchmark mining language (C# vs Python/PyDriller).
+- [x] Benchmark tooling language: Python. ADR-0003.
+- [x] Database: PostgreSQL from the start. ADR-0004.
+- [x] CI telemetry: workflow artifact + `mcc telemetry import` until the dashboard is hosted. ADR-0005 (revisit before the pilot).
+- [x] Claude auth in CI: the developer's subscription via a `claude setup-token` token stored as a repo secret.
+- [x] Company stacks to target: .NET (C#), React (JS/TS), Java.
 
 ---
 

@@ -82,7 +82,8 @@ public static partial class ClaudeCodeOutput
     /// </summary>
     private static Usage? ReadUsage(JsonElement root)
     {
-        decimal? cost = root.TryGetProperty("total_cost_usd", out var c) && c.ValueKind == JsonValueKind.Number ? c.GetDecimal() : null;
+        // Claude Code prints cost as a JavaScript double (e.g. 0.15971990000000003); round off the float noise.
+        decimal? cost = root.TryGetProperty("total_cost_usd", out var c) && c.ValueKind == JsonValueKind.Number ? Math.Round(c.GetDecimal(), 6) : null;
 
         long? input = null;
         long? output = null;

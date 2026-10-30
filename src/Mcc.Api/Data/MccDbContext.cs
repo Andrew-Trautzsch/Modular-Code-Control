@@ -1,0 +1,128 @@
+using System.Text.Json;
+using Mcc.Core;
+using Mcc.Core.Findings;
+using Mcc.Core.Telemetry;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+
+namespace Mcc.Api.Data;
+
+public sealed class MccDbContext(DbContextOptions<MccDbContext> options) : DbContext(options)
+{
+    public DbSet<InstanceRecord> Instances => Set<InstanceRecord>();
+
+    public DbSet<ToolRecord> Tools => Set<ToolRecord>();
+
+    public DbSet<ToolVersionRecord> ToolVersions => Set<ToolVersionRecord>();
+
+    public DbSet<RunRecord> Runs => Set<RunRecord>();
+
+    public DbSet<ToolRunRecord> ToolRuns => Set<ToolRunRecord>();
+
+    public DbSet<ToolSkipRecord> ToolSkips => Set<ToolSkipRecord>();
+
+    public DbSet<FindingRecord> Findings => Set<FindingRecord>();
+
+    public DbSet<OutputRecord> Outputs => Set<OutputRecord>();
+
+    public DbSet<EventRecord> Events => Set<EventRecord>();
+
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        // Enums are stored as the same snake_case text used in telemetry JSON ("pr_review_comment", "succeeded"),
+        // so the database is readable and matches the event payloads.
+        Snake<RunMode>(configurationBuilder);
+        Snake<RunStatus>(configurationBuilder);
+        Snake<ToolExitStatus>(configurationBuilder);
+        Snake<Verdict>(configurationBuilder);
+        Snake<SkipReason>(configurationBuilder);
+        Snake<Severity>(configurationBuilder);
+        Snake<CategoryFamily>(configurationBuilder);
+        Snake<ApprovedOutput>(configurationBuilder);
+        Snake<ToolVersionStatus>(configurationBuilder);
+        Snake<ToolVersionSource>(configurationBuilder);
+    }
+
+    protected override void OnModelCreating(ModelBuilder model)
+    {
+        model.Entity<InstanceRecord>(e =>
+        {
+            // One instance per (name, repo); local-only instances have no repo, and two of those with the same
+            // name are the same instance (NULLS NOT DISTINCT).
+            e.HasIndex(i => new { i.Name, i.Repo }).IsUnique().AreNullsDistinct(false);
+        });
+
+        model.Entity<ToolRecord>(e => e.Property(t => t.Id).HasMaxLength(Identifiers.MaxSlugLength));
+
+        model.Entity<ToolVersionRecord>(e =>
+        {
+            e.HasIndex(v => new { v.ToolId, v.ContentHash }).IsUnique();
+            e.HasOne(v => v.Tool).WithMany(t => t.Versions).HasForeignKey(v => v.ToolId);
+            e.Property(v => v.ContentHash).HasMaxLength(64);
+        });
+
+        model.Entity<RunRecord>(e =>
+        {
+            e.Property(r => r.Id).ValueGeneratedNever();
+            e.HasOne(r => r.Instance).WithMany(i => i.Runs).HasForeignKey(r => r.InstanceId);
+            e.HasIndex(r => r.StartedAt);
+            e.HasIndex(r => r.Repo);
+        });
+
+        model.Entity<ToolRunRecord>(e =>
+        {
+            e.Property(t => t.Id).ValueGeneratedNever();
+            e.HasOne(t => t.Run).WithMany(r => r.ToolRuns).HasForeignKey(t => t.RunId);
+            e.HasOne(t => t.ToolVersion).WithMany().HasForeignKey(t => t.ToolVersionId);
+        });
+
+        model.Entity<ToolSkipRecord>(e =>
+        {
+            e.Property(s => s.Id).ValueGeneratedNever();
+            e.HasOne<RunRecord>().WithMany(r => r.Skips).HasForeignKey(s => s.RunId);
+            e.HasOne(s => s.ToolVersion).WithMany().HasForeignKey(s => s.ToolVersionId);
+        });
+
+        model.Entity<FindingRecord>(e =>
+        {
+            e.Property(f => f.Id).ValueGeneratedNever();
+            e.HasOne<RunRecord>().WithMany(r => r.Findings).HasForeignKey(f => f.RunId);
+            e.HasOne(f => f.ToolRun).WithMany().HasForeignKey(f => f.ToolRunId);
+            e.HasOne(f => f.ToolVersion).WithMany().HasForeignKey(f => f.ToolVersionId);
+            e.HasIndex(f => f.Fingerprint);
+            e.HasIndex(f => new { f.ToolVersionId, f.CreatedAt });
+            e.Property(f => f.Fingerprint).HasMaxLength(64);
+        });
+
+        model.Entity<OutputRecord>(e =>
+        {
+            e.Property(o => o.Id).ValueGeneratedNever();
+            e.HasOne<RunRecord>().WithMany(r => r.Outputs).HasForeignKey(o => o.RunId);
+        });
+
+        model.Entity<EventRecord>(e =>
+        {
+            e.HasKey(ev => ev.EventId);
+            e.Property(ev => ev.EventId).ValueGeneratedNever();
+            e.Property(ev => ev.Payload).HasColumnType("jsonb");
+            e.HasIndex(ev => ev.RunId);
+            e.HasIndex(ev => ev.Type);
+        });
+    }
+
+    private static void Snake<TEnum>(ModelConfigurationBuilder builder) where TEnum : struct, Enum =>
+        builder.Properties<TEnum>().HaveConversion<SnakeCaseEnumConverter<TEnum>>().HaveMaxLength(40);
+}
+
+/// <summary>Stores an enum as its snake_case name, e.g. <c>RunStatus.Succeeded</c> as <c>succeeded</c>.</summary>
+public sealed class SnakeCaseEnumConverter<TEnum>() : ValueConverter<TEnum, string>(
+    value => JsonNamingPolicy.SnakeCaseLower.ConvertName(value.ToString()),
+    text => Parse(text))
+    where TEnum : struct, Enum
+{
+    private static readonly Dictionary<string, TEnum> ByName =
+        Enum.GetValues<TEnum>().ToDictionary(v => JsonNamingPolicy.SnakeCaseLower.ConvertName(v.ToString()));
+
+    private static TEnum Parse(string text) =>
+        ByName.TryGetValue(text, out var value) ? value : throw new InvalidOperationException($"'{text}' is not a valid {typeof(TEnum).Name}");
+}

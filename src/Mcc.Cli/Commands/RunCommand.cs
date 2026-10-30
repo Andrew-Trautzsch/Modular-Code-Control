@@ -34,6 +34,14 @@ public sealed class RunSettings : CommonSettings
     [Description("Where to write telemetry. Defaults to $MCC_TELEMETRY_DIR, then ~/.mcc/telemetry.")]
     public string? Telemetry { get; init; }
 
+    [CommandOption("--api-url <URL>")]
+    [Description("Dashboard API to upload telemetry to after the run. Defaults to $MCC_API_URL; without one, telemetry stays local.")]
+    public string? ApiUrl { get; init; }
+
+    [CommandOption("--api-token <TOKEN>")]
+    [Description("API token. Prefer $MCC_API_TOKEN, which keeps the token out of shell history.")]
+    public string? ApiToken { get; init; }
+
     [CommandOption("--json")]
     [Description("Print the result as JSON instead of text.")]
     public bool Json { get; init; }
@@ -84,6 +92,7 @@ public sealed class RunCommand(IAnsiConsole console) : AsyncCommand<RunSettings>
         {
             result = await new PipelineRunner(new FileToolSource(toolsDir), settings.Adapters(), fileSink).RunAsync(request, cancellationToken);
             WriteJson(result);
+            await UploadAsync(settings, telemetryDir, quiet: true, cancellationToken);
             return ExitCode(result);
         }
 
@@ -119,6 +128,7 @@ public sealed class RunCommand(IAnsiConsole console) : AsyncCommand<RunSettings>
         {
             console.MarkupLine($"[red]Run failed:[/] {Markup.Escape(result.Error ?? "unknown error")}");
             console.MarkupLine($"[grey]Run {result.RunId} · telemetry: {Markup.Escape(fileSink.EventsPath)}[/]");
+            await UploadAsync(settings, telemetryDir, quiet: false, cancellationToken);
             return ExitCodes.Failed;
         }
 
@@ -126,7 +136,36 @@ public sealed class RunCommand(IAnsiConsole console) : AsyncCommand<RunSettings>
         console.WriteLine();
         RunRenderer.Findings(console, result.Findings);
         RunRenderer.Summary(console, result, fileSink.EventsPath);
+        await UploadAsync(settings, telemetryDir, quiet: false, cancellationToken);
         return ExitCode(result);
+    }
+
+    /// <summary>
+    /// Uploads this run's telemetry (and anything left over from earlier runs) when an API is configured. Never
+    /// changes the run's outcome: if the upload fails, the events stay in the local buffer for <c>mcc telemetry flush</c>.
+    /// </summary>
+    private async Task UploadAsync(RunSettings settings, string telemetryDir, bool quiet, CancellationToken cancellationToken)
+    {
+        var api = ApiConnection.Resolve(settings.ApiUrl, settings.ApiToken, out var error);
+        if (api is null)
+        {
+            if (error is not null && !quiet)
+            {
+                console.MarkupLine($"[yellow]Telemetry not uploaded: {Markup.Escape(error)}[/]");
+            }
+
+            return;
+        }
+
+        var upload = await api.Uploader().FlushAsync(telemetryDir, cancellationToken);
+        if (quiet)
+        {
+            return;
+        }
+
+        console.MarkupLine(upload.Succeeded
+            ? $"[grey]Telemetry uploaded to {Markup.Escape(api.Url.ToString())}: {upload.Accepted} new event{(upload.Accepted == 1 ? "" : "s")}.[/]"
+            : $"[yellow]Telemetry not uploaded: {Markup.Escape(upload.Error!)}. It's kept locally; run `mcc telemetry flush` later.[/]");
     }
 
     private static int ExitCode(RunResult result) => result.Status switch

@@ -26,6 +26,14 @@ public static class MccApp
                 tools.SetDescription("Work with tools.");
                 tools.AddCommand<ToolsListCommand>("list");
             });
+            config.AddBranch("telemetry", telemetry =>
+            {
+                telemetry.SetDescription("Upload telemetry to the dashboard API.");
+                telemetry.AddCommand<TelemetryStatusCommand>("status");
+                telemetry.AddCommand<TelemetryFlushCommand>("flush");
+                telemetry.AddCommand<TelemetryImportCommand>("import")
+                    .WithExample("telemetry", "import", "./mcc-telemetry.zip");
+            });
         });
 
         return app;

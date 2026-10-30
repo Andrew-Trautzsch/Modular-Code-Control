@@ -356,6 +356,21 @@ public sealed class PipelineRunnerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Secrets_quoted_in_findings_are_redacted_in_telemetry_but_not_for_the_developer()
+    {
+        var key = "AKIA" + "IOSFODNN7EXAMPLE";
+        _mock.Respond("security-review", MockResponse.Json(Findings(Finding(15, "security.secrets", $"Hardcoded AWS key {key}"))));
+
+        var result = await RunAsync();
+
+        // The person running mcc sees the real finding; nothing written to telemetry contains the key.
+        Assert.Contains(key, result.Findings.Single(f => f.ToolId == "security-review").Title, StringComparison.Ordinal);
+        var recorded = _telemetry.Events.OfType<FindingCreated>().Single(e => e.Finding.ToolId == "security-review").Finding;
+        Assert.Equal("Hardcoded AWS key [REDACTED:aws-key]", recorded.Title);
+        Assert.Equal(result.Findings.Single(f => f.ToolId == "security-review").Fingerprint, recorded.Fingerprint);
+    }
+
+    [Fact]
     public async Task Finding_in_a_file_the_agent_made_up_still_gets_a_fingerprint()
     {
         _mock.Respond("correctness-review", MockResponse.Json(Findings(Finding(3, "correctness", "Ghost", file: "src/ghost.cs"))));

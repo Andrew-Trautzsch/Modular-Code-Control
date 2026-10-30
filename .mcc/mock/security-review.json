@@ -1,0 +1,14 @@
+{
+  "findings": [
+    {
+      "file": "README.md",
+      "line_start": 1,
+      "severity": "medium",
+      "category": "security.config",
+      "confidence": 0.8,
+      "title": "Example finding from the mock adapter",
+      "message": "This finding is canned (.mcc/mock/security-review.json), not a real review. It shows how findings are printed, recorded in telemetry, and uploaded.",
+      "suggested_fix": "Nothing to fix: run the pr-review instance for a real review."
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+# Free demo pipeline: same tools as pr-review, but the mock adapter returns canned answers from .mcc/mock/
+# instead of calling Claude. Useful for trying mcc, telemetry upload, and the API without using any plan usage.
+#   (make any uncommitted change first, e.g. add a line to README.md)
+#   mcc run demo-mock
+name: demo-mock
+modes: [local]
+adapter: mock
+stages:
+  - name: review
+    parallel: true
+    tools:
+      - id: security-review
+        version: "^1.0.0"
+      - id: correctness-review
+        version: "^1.0.0"

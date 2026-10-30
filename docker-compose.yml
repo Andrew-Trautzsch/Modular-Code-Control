@@ -1,0 +1,24 @@
+# Local PostgreSQL for the MCC API. Development only: the credentials below are not secrets.
+#   docker compose up -d     start (data persists in the mcc-postgres volume)
+#   docker compose down      stop (add -v to delete the data)
+services:
+  postgres:
+    image: postgres:18
+    container_name: mcc-postgres
+    environment:
+      POSTGRES_DB: mcc
+      POSTGRES_USER: mcc
+      POSTGRES_PASSWORD: mcc_dev
+    ports:
+      - "5432:5432"
+    volumes:
+      # PostgreSQL 18+ images keep data under /var/lib/postgresql/<version>/, so mount the parent.
+      - mcc-postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mcc -d mcc"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  mcc-postgres:
