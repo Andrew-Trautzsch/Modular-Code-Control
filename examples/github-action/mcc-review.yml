@@ -1,0 +1,37 @@
+# Copy to .github/workflows/mcc-review.yml in the repository to review.
+# Needs a repository secret CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`).
+name: MCC review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+# Least privilege: read the code, write review comments and commit statuses. Nothing else.
+permissions:
+  contents: read
+  pull-requests: write
+  statuses: write
+
+# A newer push to the same PR cancels the review of the older commit.
+concurrency:
+  group: mcc-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The PR's own head commit (not the default merge commit), so comment line numbers match the PR.
+          ref: ${{ github.event.pull_request.head.sha }}
+          # Full history, so MCC can diff against the base branch.
+          fetch-depth: 0
+          # Don't leave a GitHub token in .git/config, where the agent (which can read files) could see it.
+          persist-credentials: false
+
+      - uses: Andrew-Trautzsch/Modular-Code-Control@main
+        with:
+          claude-oauth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

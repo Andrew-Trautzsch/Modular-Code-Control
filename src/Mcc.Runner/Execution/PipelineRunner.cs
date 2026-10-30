@@ -8,6 +8,7 @@ using Mcc.Core.Telemetry;
 using Mcc.Core.Tools;
 using Mcc.Runner.Context;
 using Mcc.Runner.Git;
+using Mcc.Runner.Outputs;
 using Mcc.Runner.Telemetry;
 using Mcc.Runner.Tools;
 
@@ -15,10 +16,11 @@ namespace Mcc.Runner.Execution;
 
 /// <summary>
 /// Runs an instance: reads the change from git, resolves tools, applies <c>when</c> conditions, runs stages through
-/// the adapter, validates output, attributes findings, and records telemetry for every step. Behavior lives in the
-/// tools; this class only orchestrates.
+/// the adapter, validates output, attributes findings, publishes approved outputs (repo mode only), and records
+/// telemetry for every step. Behavior lives in the tools; this class only orchestrates.
 /// </summary>
-public sealed class PipelineRunner(IToolSource tools, AdapterRegistry adapters, ITelemetrySink telemetry)
+/// <param name="publisher">Where approved outputs go (e.g. GitHub). Without one, outputs are planned but not published.</param>
+public sealed class PipelineRunner(IToolSource tools, AdapterRegistry adapters, ITelemetrySink telemetry, IOutputPublisher? publisher = null)
 {
     /// <summary>Tool inputs the runner can currently provide. <c>ticket</c> and <c>repo_summary</c> come later.</summary>
     private static readonly HashSet<ToolInput> SupportedInputs = [ToolInput.Diff, ToolInput.Files];
@@ -154,10 +156,24 @@ public sealed class PipelineRunner(IToolSource tools, AdapterRegistry adapters, 
             findings.AddRange(outcomes.SelectMany(o => o.Findings));
         }
 
+        // 8. Approved outputs: only what both the tool and the instance allow, and only in repo mode.
+        var toolsByHash = resolved.Values.ToDictionary(t => t.ContentHash);
+        var plan = OutputPlanner.Plan(instance.Outputs, toolRuns.Select(r => (r, toolsByHash[r.Tool.ContentHash])), findings);
+        var published = PublishResult.Empty;
+        if (request.Mode == RunMode.Repo && publisher is not null && !plan.IsEmpty)
+        {
+            published = await PublishAsync(publisher, new PublishRequest(runId, instance.Name, change, plan), cancellationToken);
+            foreach (var output in published.Executed)
+            {
+                await events.OutputExecutedAsync(output, cancellationToken);
+            }
+        }
+
         // 10. Wrap up.
         var usage = Usage.Sum([.. toolRuns.Select(r => r.Usage)]);
-        var status = toolRuns.All(r => r.Succeeded) ? RunStatus.Succeeded : RunStatus.Partial;
-        await events.RunCompletedAsync(status, stopwatch.ElapsedMilliseconds, usage, null, cancellationToken);
+        var status = toolRuns.All(r => r.Succeeded) && published.Errors.Count == 0 ? RunStatus.Succeeded : RunStatus.Partial;
+        var error = published.Errors.Count > 0 ? $"some outputs were not published: {string.Join("; ", published.Errors)}" : null;
+        await events.RunCompletedAsync(status, stopwatch.ElapsedMilliseconds, usage, error, cancellationToken);
 
         return new RunResult
         {
@@ -167,6 +183,9 @@ public sealed class PipelineRunner(IToolSource tools, AdapterRegistry adapters, 
             ToolRuns = toolRuns,
             Skipped = skipped,
             Findings = findings,
+            OutputPlan = plan,
+            Outputs = published.Executed,
+            OutputErrors = published.Errors,
             Usage = usage,
             DurationMs = stopwatch.ElapsedMilliseconds,
         };
@@ -177,6 +196,19 @@ public sealed class PipelineRunner(IToolSource tools, AdapterRegistry adapters, 
                 resolvedTools ?? [], cancellationToken);
             await events.RunCompletedAsync(RunStatus.Failed, stopwatch.ElapsedMilliseconds, null, error, cancellationToken);
             return new RunResult { RunId = runId, Status = RunStatus.Failed, Error = error, Change = context, DurationMs = stopwatch.ElapsedMilliseconds };
+        }
+    }
+
+    /// <summary>A publisher that throws (a bug, an outage) loses that run's outputs but never the run's telemetry.</summary>
+    private static async Task<PublishResult> PublishAsync(IOutputPublisher publisher, PublishRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await publisher.PublishAsync(request, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return new PublishResult([], [$"publishing failed: {ex.Message}"]);
         }
     }
 
@@ -216,6 +248,7 @@ public sealed class PipelineRunner(IToolSource tools, AdapterRegistry adapters, 
             Errors = validated.Errors,
             FindingCount = findings.Count,
             Verdict = validated.Verdict,
+            VerdictReason = validated.Reason,
             Usage = agentResult.Usage,
             Model = agentResult.Model,
             DurationMs = agentResult.DurationMs,

@@ -295,16 +295,16 @@ public sealed class EventIngestor(MccDbContext db, TimeProvider time)
         await db.Runs.FindAsync([runId], ct)
         ?? throw new IngestException($"run {runId} not found; send its run.started event first");
 
+    // Shared rows (instances, tools, tool versions) are created with INSERT ... ON CONFLICT DO NOTHING: when two
+    // requests create the same row at once, PostgreSQL makes the second wait for the first and then skip, instead of
+    // failing. The row is then loaded and tracked as usual.
+
     private async Task<InstanceRecord> EnsureInstanceAsync(string name, string? repo, DateTimeOffset seenAt, CancellationToken ct)
     {
-        var instance = await db.Instances.SingleOrDefaultAsync(i => i.Name == name && i.Repo == repo, ct);
-        if (instance is null)
-        {
-            instance = new InstanceRecord { Name = name, Repo = repo, FirstSeenAt = seenAt };
-            db.Instances.Add(instance);
-        }
-
-        return instance;
+        await db.Database.ExecuteSqlInterpolatedAsync(
+            $"INSERT INTO instances (id, name, repo, first_seen_at) VALUES ({Guid.CreateVersion7()}, {name}, {repo}, {seenAt}) ON CONFLICT (name, repo) DO NOTHING",
+            ct);
+        return await db.Instances.SingleAsync(i => i.Name == name && i.Repo == repo, ct);
     }
 
     /// <summary>
@@ -313,21 +313,24 @@ public sealed class EventIngestor(MccDbContext db, TimeProvider time)
     /// </summary>
     private async Task<ToolVersionRecord> EnsureToolVersionAsync(ToolVersionRef tool, DateTimeOffset seenAt, CancellationToken ct)
     {
-        var version = db.ToolVersions.Local.SingleOrDefault(v => v.ToolId == tool.ToolId && v.ContentHash == tool.ContentHash)
-            ?? await db.ToolVersions.SingleOrDefaultAsync(v => v.ToolId == tool.ToolId && v.ContentHash == tool.ContentHash, ct);
-        if (version is not null)
+        var local = db.ToolVersions.Local.SingleOrDefault(v => v.ToolId == tool.ToolId && v.ContentHash == tool.ContentHash);
+        if (local is not null)
         {
-            return version;
+            return local;
         }
 
-        if (db.Tools.Local.All(t => t.Id != tool.ToolId) && !await db.Tools.AnyAsync(t => t.Id == tool.ToolId, ct))
-        {
-            db.Tools.Add(new ToolRecord { Id = tool.ToolId, FirstSeenAt = seenAt });
-        }
+        await db.Database.ExecuteSqlInterpolatedAsync(
+            $"INSERT INTO tools (id, first_seen_at) VALUES ({tool.ToolId}, {seenAt}) ON CONFLICT (id) DO NOTHING", ct);
 
-        version = new ToolVersionRecord { ToolId = tool.ToolId, Version = tool.Version, ContentHash = tool.ContentHash, FirstSeenAt = seenAt };
-        db.ToolVersions.Add(version);
-        return version;
+        var status = JsonNamingPolicy.SnakeCaseLower.ConvertName(nameof(ToolVersionStatus.Live));
+        var source = JsonNamingPolicy.SnakeCaseLower.ConvertName(nameof(ToolVersionSource.Imported));
+        await db.Database.ExecuteSqlInterpolatedAsync(
+            $@"INSERT INTO tool_versions (id, tool_id, version, content_hash, status, source, first_seen_at)
+               VALUES ({Guid.CreateVersion7()}, {tool.ToolId}, {tool.Version}, {tool.ContentHash}, {status}, {source}, {seenAt})
+               ON CONFLICT (tool_id, content_hash) DO NOTHING",
+            ct);
+
+        return await db.ToolVersions.SingleAsync(v => v.ToolId == tool.ToolId && v.ContentHash == tool.ContentHash, ct);
     }
 
     private static string TypeName(TelemetryEvent evt) => evt switch

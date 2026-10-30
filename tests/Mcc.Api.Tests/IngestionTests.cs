@@ -190,16 +190,18 @@ public sealed class IngestionTests(ApiFixture api)
     [Fact]
     public async Task Concurrent_uploads_that_create_the_same_rows_all_succeed()
     {
-        // All four runs need the same new instance row; whichever request loses the race retries and finds it.
+        // All eight runs need the same new instance row and the same three new tool rows at the same moment.
         var repo = "acme/race-" + Guid.NewGuid().ToString("N")[..8];
-        var samples = Enumerable.Range(0, 4).Select(_ => new SampleRun(repo)).ToList();
+        var prefix = "race" + Guid.NewGuid().ToString("N")[..6] + "-";
+        var samples = Enumerable.Range(0, 8).Select(_ => new SampleRun(repo, prefix)).ToList();
 
         var results = await Task.WhenAll(samples.Select(s => PostAsync(s.Events)));
 
         Assert.All(results, r => Assert.Empty(r.Body.GetProperty("rejected").EnumerateArray()));
         await using var db = api.CreateDbContext();
         Assert.Equal(1, await db.Instances.CountAsync(i => i.Repo == repo, Ct));
-        Assert.Equal(4, await db.Runs.CountAsync(r => r.Repo == repo, Ct));
+        Assert.Equal(8, await db.Runs.CountAsync(r => r.Repo == repo, Ct));
+        Assert.Equal(3, await db.Tools.CountAsync(t => t.Id.StartsWith(prefix), Ct));
     }
 
     [Theory]

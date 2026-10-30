@@ -82,7 +82,7 @@ dotnet tool update --global Mcc.Cli --add-source ./artifacts
 
 | Command | What it does |
 |---|---|
-| `mcc run <instance> [--diff <ref>]` | Runs an instance on the current change and prints findings. `--diff HEAD` (default) reviews uncommitted changes; `--diff main` reviews everything since the branch point. `--json` prints machine-readable output. |
+| `mcc run <instance> [--diff <ref>]` | Runs an instance on the current change and prints findings. `--diff HEAD` (default) reviews uncommitted changes; `--diff main` reviews everything since the branch point. `--json` prints machine-readable output. With `--mode repo` inside GitHub Actions, posts the instance's approved outputs (PR comments, commit statuses) to the pull request; `--dry-run` shows what it would post instead. |
 | `mcc validate` | Checks every tool, and every instance in `.mcc/instances/` (that its tools exist at the pinned versions and its adapter is available). |
 | `mcc tools list` | Lists tools with version, type, and content hash. |
 | `mcc telemetry status` | Shows the local telemetry buffer, the API connection, and how many events are waiting to upload. |
@@ -118,6 +118,18 @@ $env:MCC_API_TOKEN = "mcc-dev-token"
 | 3 | A gate tool returned `fail` |
 | 130 | Cancelled with Ctrl+C |
 
+## GitHub Action
+
+[action.yml](action.yml) runs an MCC instance on every pull request and posts its findings: inline comments on changed lines, one summary comment for findings elsewhere, and commit statuses for gates. Telemetry is saved as a workflow artifact (`mcc-telemetry-*`); load it with `mcc telemetry import <file.zip>`.
+
+To add it to a repository:
+
+1. Copy [examples/github-action/mcc-review.yml](examples/github-action/mcc-review.yml) to `.github/workflows/mcc-review.yml` and [examples/github-action/pr-review.yaml](examples/github-action/pr-review.yaml) to `.mcc/instances/pr-review.yaml`.
+2. Run `claude setup-token` and save the token as the repository secret `CLAUDE_CODE_OAUTH_TOKEN` (reviews then use that Claude subscription's usage). An `anthropic-api-key` input works too.
+3. Because this repository is private, the reviewed repository must be private and owned by the same account, and this repository needs Settings → Actions → General → Access → "Accessible from repositories owned by the user".
+
+The workflow checks out the PR's head commit (so comment lines match), with full history (to diff against the base branch) and without leaving a token in `.git/config` (the agent can read files). Inputs: `instance` (default `pr-review`), `tools`, `fail-on-partial`, `github-token`. The check fails when MCC can't run or a gate fails; a tool that errors only produces a warning unless `fail-on-partial: true`.
+
 ## Layout
 
 | Path | Contents |
@@ -127,7 +139,9 @@ $env:MCC_API_TOKEN = "mcc-dev-token"
 | `src/Mcc.Adapters` | Agent runtime adapters (Claude Code, mock) |
 | `src/Mcc.Cli` | The `mcc` command-line client |
 | `src/Mcc.Api` | Dashboard API and database (EF Core + PostgreSQL) |
+| `src/Mcc.GitHub` | Posts approved outputs to GitHub pull requests |
 | `tools/` | First-party tools and templates |
+| `action.yml`, `examples/github-action/` | The GitHub Action and the files to add to a reviewed repository |
 | `.mcc/instances/` | This repo's own pipeline configs |
 | `tests/` | xUnit test projects |
 | `docs/adr/` | Architecture decision records |

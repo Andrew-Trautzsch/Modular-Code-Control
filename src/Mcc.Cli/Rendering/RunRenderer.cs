@@ -104,5 +104,27 @@ internal static class RunRenderer
         console.MarkupLine($"[grey]Run {result.RunId} · telemetry: {Markup.Escape(telemetryPath)}[/]");
     }
 
+    /// <summary>In repo mode: what was published, or what would be, and anything that failed.</summary>
+    /// <param name="previewOnly">True when nothing was going to be published (no GitHub context, or --dry-run).</param>
+    public static void Outputs(IAnsiConsole console, RunResult result, bool previewOnly)
+    {
+        var plan = result.OutputPlan;
+        if (result.Outputs.Count > 0)
+        {
+            var byType = result.Outputs.GroupBy(o => o.Type).Select(g => $"{g.Count()} {g.Key.ToString().ToLowerInvariant()}");
+            console.MarkupLine($"Published: {Markup.Escape(string.Join(", ", byType))}");
+        }
+        else if (!plan.IsEmpty)
+        {
+            console.MarkupLine($"[grey]{(previewOnly ? "Would publish" : "Planned")}: {plan.InlineComments.Count} inline comment(s), " +
+                $"{plan.SummaryFindings.Count} finding(s) in a summary comment, {plan.Statuses.Count} commit status(es).[/]");
+        }
+
+        foreach (var error in result.OutputErrors)
+        {
+            console.MarkupLine($"[red]Not published: {Markup.Escape(error)}[/]");
+        }
+    }
+
     private static string Seconds(long ms) => (ms / 1000.0).ToString("0.0", CultureInfo.InvariantCulture) + "s";
 }

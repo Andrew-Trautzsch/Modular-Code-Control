@@ -123,3 +123,18 @@ public class ClaudeCodeArgumentsTests
         Assert.Contains("mentions $schema in text", passed, StringComparison.Ordinal);
     }
 }
+
+public class ClaudeCodeEnvironmentTests
+{
+    [Fact]
+    public void Github_and_mcc_tokens_are_hidden_from_the_agent_but_claude_credentials_are_kept()
+    {
+        var env = new ClaudeCodeOptions { Environment = new Dictionary<string, string> { ["CLAUDE_CODE_OAUTH_TOKEN"] = "x" } }.ProcessEnvironment();
+
+        Assert.Null(env["GITHUB_TOKEN"]);
+        Assert.Null(env["MCC_API_TOKEN"]);
+        Assert.Null(env["ACTIONS_RUNTIME_TOKEN"]);
+        Assert.Equal("x", env["CLAUDE_CODE_OAUTH_TOKEN"]);
+        Assert.False(env.ContainsKey("ANTHROPIC_API_KEY")); // not touched: inherited if set
+    }
+}

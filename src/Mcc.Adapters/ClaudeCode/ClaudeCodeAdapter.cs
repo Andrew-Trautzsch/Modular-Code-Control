@@ -41,7 +41,7 @@ public sealed class ClaudeCodeAdapter(ClaudeCodeOptions? options = null) : IAgen
                 request.Input,
                 request.WorkingDirectory,
                 request.Timeout ?? _options.DefaultTimeout,
-                _options.Environment,
+                _options.ProcessEnvironment(),
                 cancellationToken);
 
             if (result.TimedOut)

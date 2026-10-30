@@ -77,9 +77,28 @@ public class ProcessRunnerTests
         var (file, args) = Shell("echo %MCC_TEST_VAR%", "echo $MCC_TEST_VAR");
 
         var result = await ProcessRunner.RunAsync(file, args, "", Path.GetTempPath(), Generous,
-            new Dictionary<string, string> { ["MCC_TEST_VAR"] = "value-123" }, Ct);
+            new Dictionary<string, string?> { ["MCC_TEST_VAR"] = "value-123" }, Ct);
 
         Assert.Contains("value-123", result.StandardOutput, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Removes_environment_variables_set_to_null()
+    {
+        Environment.SetEnvironmentVariable("MCC_TEST_SECRET", "leaked");
+        try
+        {
+            var (file, args) = Shell("echo [%MCC_TEST_SECRET%]", "echo [$MCC_TEST_SECRET]");
+
+            var result = await ProcessRunner.RunAsync(file, args, "", Path.GetTempPath(), Generous,
+                new Dictionary<string, string?> { ["MCC_TEST_SECRET"] = null }, Ct);
+
+            Assert.DoesNotContain("leaked", result.StandardOutput, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("MCC_TEST_SECRET", null);
+        }
     }
 
     [Fact]

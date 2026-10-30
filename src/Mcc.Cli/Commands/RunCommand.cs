@@ -6,7 +6,9 @@ using Mcc.Core.Findings;
 using Mcc.Core.Instances;
 using Mcc.Core.Serialization;
 using Mcc.Core.Telemetry;
+using Mcc.GitHub;
 using Mcc.Runner.Execution;
+using Mcc.Runner.Outputs;
 using Mcc.Runner.Telemetry;
 using Mcc.Runner.Tools;
 using Spectre.Console;
@@ -42,6 +44,10 @@ public sealed class RunSettings : CommonSettings
     [Description("API token. Prefer $MCC_API_TOKEN, which keeps the token out of shell history.")]
     public string? ApiToken { get; init; }
 
+    [CommandOption("--dry-run")]
+    [Description("In repo mode: show what would be posted to the pull request without posting it.")]
+    public bool DryRun { get; init; }
+
     [CommandOption("--json")]
     [Description("Print the result as JSON instead of text.")]
     public bool Json { get; init; }
@@ -54,6 +60,7 @@ public sealed class RunSettings : CommonSettings
 public sealed class RunCommand(IAnsiConsole console) : AsyncCommand<RunSettings>
 {
     private static readonly JsonSerializerOptions IndentedJson = new(MccJson.Options) { WriteIndented = true };
+    private static readonly HttpClient GitHubHttp = new() { Timeout = TimeSpan.FromSeconds(60) };
 
     public override async Task<int> ExecuteAsync(CommandContext context, RunSettings settings, CancellationToken cancellationToken)
     {
@@ -86,11 +93,27 @@ public sealed class RunCommand(IAnsiConsole console) : AsyncCommand<RunSettings>
             Actor = Environment.UserName,
         };
 
+        // Repo mode publishes to the pull request GitHub Actions is running for; anywhere else it only previews.
+        IOutputPublisher? publisher = null;
+        string? notPublishing = null;
+        if (request.Mode == RunMode.Repo && settings.DryRun)
+        {
+            notPublishing = "--dry-run";
+        }
+        else if (request.Mode == RunMode.Repo)
+        {
+            var pr = PullRequestContext.FromEnvironment(Environment.GetEnvironmentVariable, out notPublishing);
+            if (pr is not null)
+            {
+                publisher = new GitHubPublisher(GitHubHttp, pr);
+            }
+        }
+
         // Run
         RunResult result;
         if (settings.Json)
         {
-            result = await new PipelineRunner(new FileToolSource(toolsDir), settings.Adapters(), fileSink).RunAsync(request, cancellationToken);
+            result = await new PipelineRunner(new FileToolSource(toolsDir), settings.Adapters(), fileSink, publisher).RunAsync(request, cancellationToken);
             WriteJson(result);
             await UploadAsync(settings, telemetryDir, quiet: true, cancellationToken);
             return ExitCode(result);
@@ -120,7 +143,7 @@ public sealed class RunCommand(IAnsiConsole console) : AsyncCommand<RunSettings>
                 }
             });
 
-            return await new PipelineRunner(new FileToolSource(toolsDir), settings.Adapters(), sink).RunAsync(request, cancellationToken);
+            return await new PipelineRunner(new FileToolSource(toolsDir), settings.Adapters(), sink, publisher).RunAsync(request, cancellationToken);
         });
 
         console.WriteLine();
@@ -135,6 +158,16 @@ public sealed class RunCommand(IAnsiConsole console) : AsyncCommand<RunSettings>
         RunRenderer.Header(console, parsed.Value.Name, result);
         console.WriteLine();
         RunRenderer.Findings(console, result.Findings);
+        if (request.Mode == RunMode.Repo)
+        {
+            if (notPublishing is not null)
+            {
+                console.MarkupLine($"[grey]Not publishing to GitHub: {Markup.Escape(notPublishing)}[/]");
+            }
+
+            RunRenderer.Outputs(console, result, previewOnly: publisher is null);
+        }
+
         RunRenderer.Summary(console, result, fileSink.EventsPath);
         await UploadAsync(settings, telemetryDir, quiet: false, cancellationToken);
         return ExitCode(result);
@@ -191,6 +224,14 @@ public sealed class RunCommand(IAnsiConsole console) : AsyncCommand<RunSettings>
             result.Findings,
             result.ToolRuns,
             result.Skipped,
+            OutputPlan = new
+            {
+                InlineComments = result.OutputPlan.InlineComments.Select(f => f.FindingId),
+                SummaryFindings = result.OutputPlan.SummaryFindings.Select(f => f.FindingId),
+                result.OutputPlan.Statuses,
+            },
+            result.Outputs,
+            result.OutputErrors,
             result.Usage,
             result.DurationMs,
         };

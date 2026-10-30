@@ -5,6 +5,7 @@ using Mcc.Core.Findings;
 using Mcc.Core.Instances;
 using Mcc.Core.Telemetry;
 using Mcc.Runner.Execution;
+using Mcc.Runner.Outputs;
 using Mcc.Runner.Telemetry;
 using Mcc.Runner.Tools;
 
@@ -368,6 +369,124 @@ public sealed class PipelineRunnerTests : IAsyncLifetime
         var recorded = _telemetry.Events.OfType<FindingCreated>().Single(e => e.Finding.ToolId == "security-review").Finding;
         Assert.Equal("Hardcoded AWS key [REDACTED:aws-key]", recorded.Title);
         Assert.Equal(result.Findings.Single(f => f.ToolId == "security-review").Fingerprint, recorded.Fingerprint);
+    }
+
+    /// <summary>A publisher that records what it was asked to publish and reports one output per finding.</summary>
+    private sealed class RecordingPublisher : IOutputPublisher
+    {
+        public List<PublishRequest> Requests { get; } = [];
+
+        public string? FailWith { get; init; }
+
+        public bool Throw { get; init; }
+
+        public Task<PublishResult> PublishAsync(PublishRequest request, CancellationToken cancellationToken = default)
+        {
+            if (Throw)
+            {
+                throw new HttpRequestException("GitHub is down");
+            }
+
+            Requests.Add(request);
+            var executed = request.Plan.InlineComments
+                .Select((f, i) => new ExecutedOutput(ApprovedOutput.PrReviewComment, $"comment-{i}", [f.FindingId]))
+                .ToList();
+            if (request.Plan.SummaryFindings.Count > 0)
+            {
+                executed.Add(new ExecutedOutput(ApprovedOutput.PrSummaryComment, "summary-1", [.. request.Plan.SummaryFindings.Select(f => f.FindingId)]));
+            }
+
+            return Task.FromResult(new PublishResult(executed, FailWith is null ? [] : [FailWith]));
+        }
+    }
+
+    private static InstanceConfig RepoConfig(string outputs = "[pr_review_comment, pr_summary_comment]") =>
+        Config(Instance.Replace("modes: [local]", "modes: [repo, local]", StringComparison.Ordinal) + $"\noutputs: {outputs}\n");
+
+    private Task<RunResult> RunWithPublisherAsync(IOutputPublisher publisher, InstanceConfig config, RunMode mode) =>
+        new PipelineRunner(new FileToolSource(_tools.Root), new AdapterRegistry(_mock), _telemetry, publisher)
+            .RunAsync(new RunRequest { Instance = config, RepositoryPath = _repo.Root, Mode = mode }, Ct);
+
+    [Fact]
+    public async Task Repo_mode_publishes_allowed_outputs_and_records_each_one()
+    {
+        // The test tools declare only pr_review_comment (TempToolLibrary), so the out-of-diff finding isn't posted.
+        var publisher = new RecordingPublisher();
+
+        var result = await RunWithPublisherAsync(publisher, RepoConfig(), RunMode.Repo);
+
+        Assert.Equal(RunStatus.Succeeded, result.Status);
+        var request = Assert.Single(publisher.Requests);
+        var inline = Assert.Single(request.Plan.InlineComments);
+        Assert.Equal("security-review", inline.ToolId);
+        Assert.Empty(request.Plan.SummaryFindings);
+        Assert.Equal(result.RunId, request.RunId);
+        Assert.Equal("pr-review", request.InstanceName);
+
+        var recorded = Assert.Single(_telemetry.Events.OfType<OutputExecuted>());
+        Assert.Equal(ApprovedOutput.PrReviewComment, recorded.OutputType);
+        Assert.Equal("comment-0", recorded.Target);
+        Assert.Equal([inline.FindingId], recorded.FindingIds);
+        Assert.IsType<RunCompleted>(_telemetry.Events[^1]); // outputs are recorded before the run completes
+        var output = Assert.Single(result.Outputs);
+        Assert.Equal(("comment-0", inline.FindingId), (output.Target, Assert.Single(output.FindingIds)));
+    }
+
+    [Fact]
+    public async Task Local_mode_never_publishes()
+    {
+        var publisher = new RecordingPublisher();
+
+        var result = await RunWithPublisherAsync(publisher, RepoConfig(), RunMode.Local);
+
+        Assert.Empty(publisher.Requests);
+        Assert.Empty(_telemetry.Events.OfType<OutputExecuted>());
+        Assert.Single(result.OutputPlan.InlineComments); // still planned, so it can be shown
+    }
+
+    [Fact]
+    public async Task Outputs_the_instance_does_not_allow_are_not_published()
+    {
+        var publisher = new RecordingPublisher();
+
+        var result = await RunWithPublisherAsync(publisher, RepoConfig("[commit_status]"), RunMode.Repo);
+
+        Assert.True(result.OutputPlan.IsEmpty);
+        Assert.Empty(publisher.Requests);
+    }
+
+    [Fact]
+    public async Task Partly_failed_publishing_keeps_what_was_posted_and_marks_the_run_partial()
+    {
+        var publisher = new RecordingPublisher { FailWith = "comment on src/x.cs was refused" };
+
+        var result = await RunWithPublisherAsync(publisher, RepoConfig(), RunMode.Repo);
+
+        Assert.Equal(RunStatus.Partial, result.Status);
+        Assert.Single(result.Outputs);
+        Assert.Single(_telemetry.Events.OfType<OutputExecuted>()); // the comment that was posted is still traceable
+        Assert.Contains("refused", Assert.IsType<RunCompleted>(_telemetry.Events[^1]).Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_crashing_publisher_does_not_lose_the_run()
+    {
+        var result = await RunWithPublisherAsync(new RecordingPublisher { Throw = true }, RepoConfig(), RunMode.Repo);
+
+        Assert.Equal(RunStatus.Partial, result.Status);
+        Assert.Contains("GitHub is down", result.OutputErrors.Single(), StringComparison.Ordinal);
+        Assert.Equal(2, result.Findings.Count);
+        Assert.IsType<RunCompleted>(_telemetry.Events[^1]);
+    }
+
+    [Fact]
+    public async Task Without_a_publisher_repo_mode_only_plans()
+    {
+        var result = await Runner().RunAsync(new RunRequest { Instance = RepoConfig(), RepositoryPath = _repo.Root, Mode = RunMode.Repo }, Ct);
+
+        Assert.Equal(RunStatus.Succeeded, result.Status);
+        Assert.Single(result.OutputPlan.InlineComments);
+        Assert.Empty(result.Outputs);
     }
 
     [Fact]

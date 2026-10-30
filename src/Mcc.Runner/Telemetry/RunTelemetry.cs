@@ -3,6 +3,7 @@ using Mcc.Core.Findings;
 using Mcc.Core.Telemetry;
 using Mcc.Core.Tools;
 using Mcc.Runner.Execution;
+using Mcc.Runner.Outputs;
 
 namespace Mcc.Runner.Telemetry;
 
@@ -64,6 +65,13 @@ internal sealed class RunTelemetry(ITelemetrySink sink, string instanceId, Guid 
         {
             InstanceId = instanceId, RunId = runId, Mode = mode, Repo = Repo, CommitSha = CommitSha,
             Finding = finding,
+        }, ct);
+
+    public Task OutputExecutedAsync(ExecutedOutput output, CancellationToken ct) =>
+        WriteAsync(new OutputExecuted
+        {
+            InstanceId = instanceId, RunId = runId, Mode = mode, Repo = Repo, CommitSha = CommitSha,
+            OutputType = output.Type, Target = output.Target, FindingIds = output.FindingIds,
         }, ct);
 
     public Task RunCompletedAsync(RunStatus status, long durationMs, Usage? usage, string? error, CancellationToken ct) =>

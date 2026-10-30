@@ -7,7 +7,8 @@ using Mcc.Core.Tools;
 namespace Mcc.Runner.Execution;
 
 /// <summary>What a tool returned, after validation.</summary>
-public sealed record ValidatedOutput(bool IsValid, IReadOnlyList<string> Errors, IReadOnlyList<RawFinding> Findings, Verdict? Verdict)
+/// <param name="Reason">A gate's explanation of its verdict.</param>
+public sealed record ValidatedOutput(bool IsValid, IReadOnlyList<string> Errors, IReadOnlyList<RawFinding> Findings, Verdict? Verdict, string? Reason = null)
 {
     public static ValidatedOutput Invalid(params IEnumerable<string> errors) => new(false, [.. errors], [], null);
 }
@@ -47,7 +48,7 @@ public static class OutputValidator
         {
             var verdict = ToolOutputParser.ParseVerdict(text);
             return verdict.IsValid
-                ? new ValidatedOutput(true, [], verdict.Value.Findings, verdict.Value.Verdict)
+                ? new ValidatedOutput(true, [], verdict.Value.Findings, verdict.Value.Verdict, verdict.Value.Reason)
                 : ValidatedOutput.Invalid(verdict.Errors.Take(MaxErrors).Select(e => e.ToString()));
         }
 

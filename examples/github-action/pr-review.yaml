@@ -1,0 +1,21 @@
+# Copy to .mcc/instances/pr-review.yaml in the repository to review.
+# Runs MCC's two starter reviewers on every pull request and posts their findings as comments.
+name: pr-review
+modes: [repo, local]
+triggers:
+  repo:
+    pull_request: [opened, synchronize, reopened, ready_for_review]
+  local: [manual]
+adapter: claude-code
+model: default                  # Claude Code's default model; "sonnet" uses less of the plan's usage
+stages:
+  - name: review
+    parallel: true
+    tools:
+      - id: security-review
+        version: "^1.0.0"
+      - id: correctness-review
+        version: "^1.0.0"
+outputs:
+  - pr_review_comment           # inline comments on changed lines
+  - pr_summary_comment          # one comment for findings elsewhere

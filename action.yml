@@ -1,0 +1,123 @@
+name: MCC review
+description: Run a Modular Code Control instance on a pull request and post its findings as review comments.
+author: Andrew Trautzsch
+
+# Use from a workflow triggered by `pull_request`, after checking out the PR's head commit with full history
+# (see examples/github-action/mcc-review.yml):
+#
+#   - uses: actions/checkout@v4
+#     with:
+#       ref: ${{ github.event.pull_request.head.sha }}
+#       fetch-depth: 0
+#       persist-credentials: false
+#   - uses: Andrew-Trautzsch/Modular-Code-Control@main
+#     with:
+#       claude-oauth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+inputs:
+  instance:
+    description: Instance to run, by name (looked up in the repository's .mcc/instances/) or path.
+    default: pr-review
+  claude-oauth-token:
+    description: Claude Code token from `claude setup-token` (uses a Claude subscription). Set this or anthropic-api-key.
+    required: false
+  anthropic-api-key:
+    description: Anthropic API key, as an alternative to claude-oauth-token.
+    required: false
+  github-token:
+    description: Token for posting comments and statuses. Needs pull-requests and statuses write permission.
+    default: ${{ github.token }}
+  tools:
+    description: Tools directory. Defaults to the repository's .mcc/tools if it exists, otherwise MCC's own tools/.
+    default: ''
+  fail-on-partial:
+    description: Fail the check when a tool errors, times out, or returns invalid output (otherwise that's a warning).
+    default: 'false'
+
+outputs:
+  exit-code:
+    description: "mcc's exit code: 0 ok, 1 couldn't run, 2 partial, 3 a gate failed."
+    value: ${{ steps.run.outputs.exit-code }}
+
+runs:
+  using: composite
+  steps:
+    - name: Check the trigger
+      shell: bash
+      env:
+        EVENT_NAME: ${{ github.event_name }}
+      run: |
+        if [ "$EVENT_NAME" != "pull_request" ]; then
+          echo "::error::MCC review runs on pull_request events (this was '$EVENT_NAME'). Don't use pull_request_target: it would give an untrusted PR access to secrets."
+          exit 1
+        fi
+
+    - name: Set up .NET
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: 10.0.x
+
+    - name: Install Claude Code
+      shell: bash
+      run: |
+        curl -fsSL https://claude.ai/install.sh | bash
+        echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+    - name: Build MCC
+      shell: bash
+      run: dotnet build "$GITHUB_ACTION_PATH/src/Mcc.Cli" -c Release -nologo -v q
+
+    - name: Run MCC
+      id: run
+      shell: bash
+      env:
+        INPUT_INSTANCE: ${{ inputs.instance }}
+        INPUT_TOOLS: ${{ inputs.tools }}
+        INPUT_CLAUDE_TOKEN: ${{ inputs.claude-oauth-token }}
+        INPUT_API_KEY: ${{ inputs.anthropic-api-key }}
+        INPUT_FAIL_ON_PARTIAL: ${{ inputs.fail-on-partial }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        BASE_REF: ${{ github.base_ref }}
+      run: |
+        set +e
+
+        # Claude Code credentials: only export the one that was given (an empty variable can confuse Claude Code).
+        if [ -n "$INPUT_CLAUDE_TOKEN" ]; then export CLAUDE_CODE_OAUTH_TOKEN="$INPUT_CLAUDE_TOKEN"; fi
+        if [ -n "$INPUT_API_KEY" ]; then export ANTHROPIC_API_KEY="$INPUT_API_KEY"; fi
+        if [ -z "$INPUT_CLAUDE_TOKEN" ] && [ -z "$INPUT_API_KEY" ]; then
+          echo "::error::Set claude-oauth-token (from 'claude setup-token') or anthropic-api-key."
+          exit 1
+        fi
+
+        tools="$INPUT_TOOLS"
+        if [ -z "$tools" ]; then
+          if [ -d .mcc/tools ]; then tools=.mcc/tools; else tools="$GITHUB_ACTION_PATH/tools"; fi
+        fi
+
+        dotnet "$GITHUB_ACTION_PATH/src/Mcc.Cli/bin/Release/net10.0/Mcc.Cli.dll" run "$INPUT_INSTANCE" \
+          --mode repo \
+          --diff "origin/$BASE_REF" \
+          --tools "$tools" \
+          --telemetry "$RUNNER_TEMP/mcc-telemetry"
+        code=$?
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+
+        case $code in
+          0) exit 0 ;;
+          2) echo "::warning::MCC finished, but a tool errored, timed out, or returned invalid output. See the log above."
+             if [ "$INPUT_FAIL_ON_PARTIAL" = "true" ]; then exit 2; fi
+             exit 0 ;;
+          3) echo "::error::MCC: a gate tool returned fail."
+             exit 3 ;;
+          *) echo "::error::MCC could not run (exit code $code). See the log above."
+             exit "$code" ;;
+        esac
+
+    - name: Upload MCC telemetry
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: mcc-telemetry-${{ github.run_id }}-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/mcc-telemetry/events.jsonl
+        if-no-files-found: ignore
+        retention-days: 30

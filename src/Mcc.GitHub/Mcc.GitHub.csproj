@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Mcc.Core\Mcc.Core.csproj" />
+    <ProjectReference Include="..\Mcc.Runner\Mcc.Runner.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Mcc.GitHub.Tests" />
+  </ItemGroup>
+</Project>

@@ -13,14 +13,15 @@ namespace Mcc.Api.Tests;
 /// </summary>
 internal sealed class SampleRun
 {
-    public SampleRun(string? repo = null)
+    /// <param name="toolPrefix">Prefix for the tool ids, to create tools that don't exist yet.</param>
+    public SampleRun(string? repo = null, string toolPrefix = "")
     {
         Repo = repo ?? "acme/" + Guid.NewGuid().ToString("N")[..8];
         var start = DateTimeOffset.UtcNow.AddMinutes(-5);
 
-        Security = new ToolVersionRef("security-review", "1.0.0", Hash());
-        Correctness = new ToolVersionRef("correctness-review", "1.0.0", Hash());
-        Migration = new ToolVersionRef("migration-check", "1.0.0", Hash());
+        Security = new ToolVersionRef(toolPrefix + "security-review", "1.0.0", Hash());
+        Correctness = new ToolVersionRef(toolPrefix + "correctness-review", "1.0.0", Hash());
+        Migration = new ToolVersionRef(toolPrefix + "migration-check", "1.0.0", Hash());
 
         RunStarted = Stamp(new RunStarted
         {
@@ -32,7 +33,7 @@ internal sealed class SampleRun
         Snapshot = Stamp(new ToolSnapshot
         {
             InstanceId = "pr-review", RunId = RunId, Mode = RunMode.Repo, Repo = Repo,
-            Tool = Security, Manifest = "id: security-review", Instructions = "---\nname: security-review\n---\nReview.", OutputSchema = "{}",
+            Tool = Security, Manifest = $"id: {Security.ToolId}", Instructions = "---\nname: security-review\n---\nReview.", OutputSchema = "{}",
         }, start.AddSeconds(1));
 
         Skipped = Stamp(new ToolSkipped

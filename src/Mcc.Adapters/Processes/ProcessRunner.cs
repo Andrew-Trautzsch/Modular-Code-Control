@@ -12,14 +12,16 @@ public static class ProcessRunner
     /// Runs the program. On timeout the whole process tree is killed and <see cref="ProcessResult.TimedOut"/> is set.
     /// Cancelling <paramref name="cancellationToken"/> also kills it, then throws <see cref="OperationCanceledException"/>.
     /// </summary>
-    /// <param name="environment">Variables to add or override. The rest of the current environment is inherited.</param>
+    /// <param name="environment">
+    /// Variables to add or override; a null value removes the variable. The rest of the current environment is inherited.
+    /// </param>
     public static async Task<ProcessResult> RunAsync(
         string fileName,
         IEnumerable<string> arguments,
         string standardInput,
         string workingDirectory,
         TimeSpan timeout,
-        IReadOnlyDictionary<string, string>? environment = null,
+        IReadOnlyDictionary<string, string?>? environment = null,
         CancellationToken cancellationToken = default)
     {
         var startInfo = new ProcessStartInfo(fileName)
@@ -41,9 +43,16 @@ public static class ProcessRunner
             startInfo.ArgumentList.Add(argument);
         }
 
-        foreach (var (key, value) in environment ?? new Dictionary<string, string>())
+        foreach (var (key, value) in environment ?? new Dictionary<string, string?>())
         {
-            startInfo.Environment[key] = value;
+            if (value is null)
+            {
+                startInfo.Environment.Remove(key);
+            }
+            else
+            {
+                startInfo.Environment[key] = value;
+            }
         }
 
         var stopwatch = Stopwatch.StartNew();

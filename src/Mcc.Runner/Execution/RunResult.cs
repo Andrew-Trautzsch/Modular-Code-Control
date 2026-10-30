@@ -4,6 +4,7 @@ using Mcc.Core.Instances;
 using Mcc.Core.Telemetry;
 using Mcc.Core.Tools;
 using Mcc.Runner.Context;
+using Mcc.Runner.Outputs;
 
 namespace Mcc.Runner.Execution;
 
@@ -42,6 +43,15 @@ public sealed record RunResult
 
     public IReadOnlyList<Finding> Findings { get; init; } = [];
 
+    /// <summary>What the run was allowed to publish (computed in every mode, published only in repo mode).</summary>
+    public OutputPlan OutputPlan { get; init; } = OutputPlan.Empty;
+
+    /// <summary>What was actually published, e.g. PR comments.</summary>
+    public IReadOnlyList<ExecutedOutput> Outputs { get; init; } = [];
+
+    /// <summary>Outputs that failed to publish. Any makes the run partial.</summary>
+    public IReadOnlyList<string> OutputErrors { get; init; } = [];
+
     public Usage? Usage { get; init; }
 
     public required long DurationMs { get; init; }
@@ -65,6 +75,9 @@ public sealed record ToolRunResult
     public int FindingCount { get; init; }
 
     public Verdict? Verdict { get; init; }
+
+    /// <summary>A gate's explanation of its verdict.</summary>
+    public string? VerdictReason { get; init; }
 
     public Usage? Usage { get; init; }
 

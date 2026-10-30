@@ -96,6 +96,22 @@ public sealed class CliTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Repo_mode_dry_run_shows_what_it_would_publish()
+    {
+        _repo.Write(".mcc/instances/repo-review.yaml", Instance
+            .Replace("name: pr-review", "name: repo-review", StringComparison.Ordinal)
+            .Replace("modes: [local]", "modes: [repo, local]", StringComparison.Ordinal) + "\noutputs: [pr_review_comment]\n");
+
+        var (exitCode, output) = await RunAsync(
+            "run", "repo-review", "--mode", "repo", "--repo", _repo.Root, "--tools", _tools.Root,
+            "--mock-responses", MockDir, "--telemetry", TelemetryDir, "--dry-run");
+
+        Assert.Equal(ExitCodes.Ok, exitCode);
+        Assert.Contains("Not publishing to GitHub: --dry-run", output, StringComparison.Ordinal);
+        Assert.Contains("Would publish: 1 inline comment(s)", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Run_json_output_is_machine_readable()
     {
         var (exitCode, output) = await RunAsync(RunArgs("--json"));
