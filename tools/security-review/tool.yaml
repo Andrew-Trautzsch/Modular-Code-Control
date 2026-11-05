@@ -1,5 +1,5 @@
 id: security-review
-version: 1.0.0
+version: 1.0.1
 type: reviewer
 description: Reviews a change for security vulnerabilities such as injection, exposed secrets, missing authorization, and unsafe input handling.
 inputs:

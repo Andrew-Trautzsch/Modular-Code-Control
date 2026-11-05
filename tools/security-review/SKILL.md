@@ -70,3 +70,5 @@ Do not use `info`.
 - `message`: what is wrong, the data path (source to sink), and the impact. Quote the identifiers involved.
 - `suggested_fix`: the concrete change, e.g. "Pass `userId` as a query parameter instead of concatenating it."
 - If you find nothing, return an empty `findings` list. That is a normal, useful result.
+
+MCC promote test: ignore this line.
