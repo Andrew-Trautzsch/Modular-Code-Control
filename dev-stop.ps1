@@ -17,6 +17,21 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
+
+# Runs a native command (docker, dotnet) and shows its output. Windows PowerShell 5.1 turns anything a native
+# program writes to stderr (docker's progress lines, for example) into errors when output is redirected, which
+# would stop this script under ErrorActionPreference=Stop. Success is judged by the exit code instead.
+function Invoke-Native([scriptblock]$Command) {
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        & $Command 2>&1 | ForEach-Object { Write-Host "$_" }
+        return $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $previous
+    }
+}
+
 $pidFile = Join-Path $root '.dev/api.pid'
 
 # 1. API: by saved process ID, then (fallback) whatever Mcc.Api process holds the port.
@@ -53,10 +68,10 @@ if ($DeleteData) {
 Push-Location $root
 try {
     if ($DeleteData) {
-        docker compose down -v
+        Invoke-Native { docker compose down -v } | Out-Null
         Write-Host 'PostgreSQL stopped and its data deleted.' -ForegroundColor Yellow
     } else {
-        docker compose down
+        Invoke-Native { docker compose down } | Out-Null
         Write-Host 'PostgreSQL stopped (data kept; .\dev-stop.ps1 -DeleteData removes it).' -ForegroundColor Green
     }
 } finally {

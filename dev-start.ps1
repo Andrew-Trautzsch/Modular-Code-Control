@@ -28,6 +28,21 @@ $token = 'mcc-dev-token'   # matches src/Mcc.Api/appsettings.Development.json
 
 function Write-Step([string]$message) { Write-Host "==> $message" -ForegroundColor Cyan }
 
+# Runs a native command (docker, dotnet) and shows its output. Windows PowerShell 5.1 turns anything a native
+# program writes to stderr (docker's progress lines, for example) into errors when output is redirected, which
+# would stop this script under ErrorActionPreference=Stop. Success is judged by the exit code instead.
+function Invoke-Native([scriptblock]$Command) {
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        & $Command 2>&1 | ForEach-Object { Write-Host "$_" }
+        return $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $previous
+    }
+}
+
+
 function Test-Health {
     try {
         $health = Invoke-RestMethod -Uri "$apiUrl/health" -TimeoutSec 2
@@ -45,24 +60,22 @@ if ((Test-Path $pidFile) -and (Get-Process -Id ([int](Get-Content $pidFile)) -Er
 } else {
     # 1. Database
     Write-Step 'Checking Docker'
-    docker info --format '{{.ServerVersion}}' *> $null
-    if ($LASTEXITCODE -ne 0) {
+    if ((Invoke-Native { docker info --format '{{.ServerVersion}}' }) -ne 0) {
         throw 'Docker is not running. Start Docker Desktop and try again.'
     }
 
     Write-Step 'Starting PostgreSQL (docker compose)'
     Push-Location $root
     try {
-        docker compose up -d --wait
-        if ($LASTEXITCODE -ne 0) { throw 'docker compose up failed (see output above).' }
+        if ((Invoke-Native { docker compose up -d --wait }) -ne 0) { throw 'docker compose up failed (see output above).' }
     } finally {
         Pop-Location
     }
 
     # 2. API
     Write-Step 'Building the API'
-    dotnet build (Join-Path $root 'src/Mcc.Api') -nologo -v q
-    if ($LASTEXITCODE -ne 0) { throw 'Build failed (see output above).' }
+    $project = Join-Path $root 'src/Mcc.Api'
+    if ((Invoke-Native { dotnet build $project -nologo -v q }) -ne 0) { throw 'Build failed (see output above).' }
 
     $exe = Join-Path $root 'src/Mcc.Api/bin/Debug/net10.0/Mcc.Api.exe'
     $outLog = Join-Path $devDir 'api.log'

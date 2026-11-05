@@ -28,10 +28,13 @@ public sealed class PullRequestContextTests : IDisposable
             ["GITHUB_REPOSITORY"] = "acme/widgets",
             ["GITHUB_EVENT_PATH"] = EventFile(PullRequestEvent),
             ["GITHUB_TOKEN"] = "t",
+            ["GITHUB_ACTOR"] = "octocat",
         }), out var error);
 
         Assert.Null(error);
         Assert.Equal(("acme", "widgets", 7, "abc123"), (context!.Owner, context.Repo, context.Number, context.HeadSha));
+        Assert.Equal("pull_request.synchronize", context.Trigger);
+        Assert.Equal("octocat", context.Actor);
         Assert.Equal(PullRequestContext.DefaultApiUrl, context.ApiUrl);
         Assert.Equal("acme/widgets#7", context.ToString());
     }

@@ -483,3 +483,10 @@ $RECYCLE.BIN/
 
 # Local dev environment (dev-start.ps1 / dev-stop.ps1): API process ID and logs
 .dev/
+
+# Benchmark (Python): virtual environment, caches, and generated cases (they contain code from the source repos)
+benchmark/.venv/
+benchmark/data/
+benchmark/**/__pycache__/
+benchmark/.pytest_cache/
+benchmark/*.egg-info/

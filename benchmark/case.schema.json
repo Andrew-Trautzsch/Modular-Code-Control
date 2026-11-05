@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mcc.local/benchmark/case.schema.json",
+  "title": "MCC benchmark case",
+  "description": "One known bug at an exact location (one line of a .jsonl cases file). Kept in sync with mcc_bench/cases.py; a test checks they agree.",
+  "type": "object",
+  "required": ["schema_version", "case_id", "source", "repo", "language", "defect_type", "base_commit", "locations", "split_group", "split"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "const": 1 },
+    "case_id": { "type": "string", "minLength": 1 },
+    "source": { "enum": ["seeded", "szz"], "description": "seeded = planted by the mutation injector; szz = a real bug mined from git history." },
+    "repo": { "type": "string", "minLength": 1 },
+    "language": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_.\\-]*$" },
+    "defect_type": { "type": "string" },
+    "base_commit": { "$ref": "#/$defs/sha", "description": "Seeded: the clean commit the patch applies to. SZZ: the parent of bug_commit." },
+    "locations": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Where the bug is, in the code after it was introduced.",
+      "items": {
+        "type": "object",
+        "required": ["file", "line_start", "line_end"],
+        "additionalProperties": false,
+        "properties": {
+          "file": { "type": "string", "minLength": 1, "pattern": "^(?![A-Za-z]:)(?!/)(?!.*\\\\)(?!(.*/)?\\.\\.(/|$)).+$" },
+          "line_start": { "type": "integer", "minimum": 1 },
+          "line_end": { "type": "integer", "minimum": 1 }
+        }
+      }
+    },
+    "split_group": { "type": "string", "minLength": 1, "description": "Cases in the same group always share a split." },
+    "split": { "enum": ["dev", "heldout"] },
+    "expected_category": { "type": "string", "pattern": "^(security|correctness|performance|maintainability|style|testing)(\\.[a-z0-9]+([-_.][a-z0-9]+)*)?$" },
+    "patch": { "type": "string", "description": "Seeded only: unified diff (a/ b/ prefixes) that introduces the bug into base_commit." },
+    "bug_commit": { "$ref": "#/$defs/sha", "description": "SZZ only: the commit that introduced the bug." },
+    "fix_commit": { "$ref": "#/$defs/sha", "description": "SZZ only: the commit that later fixed it." },
+    "description": { "type": "string" },
+    "generator": { "type": "object", "additionalProperties": { "type": "string" } },
+    "created_at": { "type": "string", "format": "date-time" }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "source": { "const": "seeded" } } },
+      "then": {
+        "required": ["patch"],
+        "properties": {
+          "defect_type": { "enum": ["off-by-one", "removed-null-check", "inverted-condition", "swallowed-error", "dropped-await", "swapped-variables", "inserted-secret", "sql-concatenation", "removed-validation"] },
+          "bug_commit": false,
+          "fix_commit": false
+        }
+      }
+    },
+    {
+      "if": { "properties": { "source": { "const": "szz" } } },
+      "then": {
+        "required": ["bug_commit", "fix_commit"],
+        "properties": { "defect_type": { "const": "historical-bug" } }
+      }
+    }
+  ],
+  "$defs": {
+    "sha": { "type": "string", "pattern": "^[0-9a-f]{7,40}$" }
+  }
+}

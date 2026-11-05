@@ -8,7 +8,7 @@ triggers:
     pull_request: [opened, synchronize, reopened]
   local: [manual]
 adapter: claude-code
-model: default                  # Claude Code's default model; set e.g. "sonnet" to use less of the plan's usage
+model: sonnet                   # pinned so local and CI runs use the same model (comparable analytics)
 selection: all
 stages:
   - name: review

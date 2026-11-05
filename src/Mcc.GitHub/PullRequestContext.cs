@@ -5,8 +5,14 @@ namespace Mcc.GitHub;
 /// <summary>The pull request a run publishes to.</summary>
 /// <param name="ApiUrl">GitHub's REST API, e.g. <c>https://api.github.com</c> (differs on GitHub Enterprise Server).</param>
 /// <param name="HeadSha">The PR's head commit: inline comments and commit statuses attach to it.</param>
-public sealed record PullRequestContext(Uri ApiUrl, string Owner, string Repo, int Number, string HeadSha, string Token)
+/// <param name="Action">What happened to the PR, e.g. <c>opened</c> or <c>synchronize</c> (a new push).</param>
+/// <param name="Actor">Who triggered the run (<c>GITHUB_ACTOR</c>).</param>
+public sealed record PullRequestContext(
+    Uri ApiUrl, string Owner, string Repo, int Number, string HeadSha, string Token, string? Action = null, string? Actor = null)
 {
+    /// <summary>The run's trigger as recorded in telemetry, e.g. <c>pull_request.opened</c>.</summary>
+    public string Trigger => Action is null ? "pull_request" : $"pull_request.{Action}";
+
     public static readonly Uri DefaultApiUrl = new("https://api.github.com/");
 
     /// <summary>
@@ -56,7 +62,9 @@ public sealed record PullRequestContext(Uri ApiUrl, string Owner, string Repo, i
             parts[1],
             pr.GetProperty("number").GetInt32(),
             pr.GetProperty("head").GetProperty("sha").GetString()!,
-            token);
+            token,
+            payload.RootElement.TryGetProperty("action", out var action) ? action.GetString() : null,
+            environment("GITHUB_ACTOR"));
     }
 
     public override string ToString() => $"{Owner}/{Repo}#{Number}";

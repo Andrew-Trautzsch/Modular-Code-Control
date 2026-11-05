@@ -7,7 +7,7 @@ triggers:
     pull_request: [opened, synchronize, reopened, ready_for_review]
   local: [manual]
 adapter: claude-code
-model: default                  # Claude Code's default model; "sonnet" uses less of the plan's usage
+model: sonnet                   # pinned so local and CI runs use the same model (comparable analytics)
 stages:
   - name: review
     parallel: true
