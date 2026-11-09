@@ -20,6 +20,47 @@ public sealed class InstanceRecord
     public DateTimeOffset FirstSeenAt { get; set; }
 
     public List<RunRecord> Runs { get; set; } = [];
+
+    public List<InstanceVersionRecord> Versions { get; set; } = [];
+}
+
+public enum InstanceVersionSource
+{
+    /// <summary>Imported from the repository's config file (<c>mcc instances publish</c>).</summary>
+    Imported,
+
+    /// <summary>Saved in the dashboard by a person.</summary>
+    Human,
+}
+
+/// <summary>
+/// One saved instance config. Versions are numbered per instance (1, 2, 3, ...); the highest is the current config.
+/// The YAML is kept exactly as written (comments included), normalized to LF.
+/// </summary>
+public sealed class InstanceVersionRecord
+{
+    public Guid Id { get; set; }
+
+    public Guid InstanceId { get; set; }
+
+    public InstanceRecord? Instance { get; set; }
+
+    public int Number { get; set; }
+
+    public required string Yaml { get; set; }
+
+    /// <summary><c>InstanceConfigHash</c> of <see cref="Yaml"/>; runs record the same hash.</summary>
+    public required string ContentHash { get; set; }
+
+    public InstanceVersionSource Source { get; set; }
+
+    /// <summary>What changed, as written by whoever saved it.</summary>
+    public string? Message { get; set; }
+
+    /// <summary>The pull request that delivers this version to the instance's repository.</summary>
+    public string? PullRequestUrl { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
 }
 
 /// <summary>A tool, across all its versions.</summary>
@@ -35,8 +76,16 @@ public sealed class ToolRecord
 
 public enum ToolVersionStatus
 {
+    /// <summary>Seen in telemetry from a run, but never published (e.g. run from local tool files).</summary>
+    Observed,
+
+    /// <summary>A draft: saved from the editor, not used by runs unless pinned to its exact version.</summary>
     Candidate,
+
+    /// <summary>What runs get when they ask for a version range. At most one per tool.</summary>
     Live,
+
+    /// <summary>No longer offered: formerly live, or a discarded candidate. Still runnable when pinned to its exact version.</summary>
     Retired,
 }
 
@@ -69,9 +118,27 @@ public sealed class ToolVersionRecord
 
     public required string ContentHash { get; set; }
 
-    public ToolVersionStatus Status { get; set; } = ToolVersionStatus.Live;
+    public ToolVersionStatus Status { get; set; } = ToolVersionStatus.Observed;
 
     public ToolVersionSource Source { get; set; } = ToolVersionSource.Imported;
+
+    /// <summary>
+    /// Every file of the package as JSON (a list of <c>ToolFileDto</c>), so it can be served to <c>mcc</c> and hashes
+    /// exactly as it did on disk. Null for versions only seen in telemetry.
+    /// </summary>
+    public string? FilesJson { get; set; }
+
+    /// <summary>When the version was published to the database (by <c>mcc tools publish</c> or the editor).</summary>
+    public DateTimeOffset? PublishedAt { get; set; }
+
+    /// <summary>When the version last became live.</summary>
+    public DateTimeOffset? PromotedAt { get; set; }
+
+    /// <summary>The version an edit started from, for diffs. Null for versions not made in the editor.</summary>
+    public Guid? BaseVersionId { get; set; }
+
+    /// <summary>The pull request that delivers this version to the tools repository, opened when it was promoted.</summary>
+    public string? PullRequestUrl { get; set; }
 
     /// <summary>Raw <c>tool.yaml</c>. Null until the snapshot arrives.</summary>
     public string? Manifest { get; set; }
@@ -104,6 +171,9 @@ public sealed class RunRecord
     public string? CommitSha { get; set; }
 
     public string? DiffBase { get; set; }
+
+    /// <summary>Content hash of the instance config the run used, matching an <see cref="InstanceVersionRecord"/>'s when it was saved.</summary>
+    public string? InstanceHash { get; set; }
 
     public required string Adapter { get; set; }
 

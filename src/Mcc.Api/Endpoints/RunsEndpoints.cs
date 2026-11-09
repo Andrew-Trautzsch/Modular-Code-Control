@@ -42,9 +42,15 @@ public static class RunsEndpoints
 
     /// <param name="before">Only runs that started before this time, for paging (pass the last run's started_at).</param>
     private static async Task<IResult> ListAsync(
-        MccDbContext db, string? instance, string? repo, int? limit, DateTimeOffset? before, CancellationToken ct)
+        MccDbContext db, string? instance, string? repo, int? limit, DateTimeOffset? before,
+        [Microsoft.AspNetCore.Mvc.FromQuery(Name = "instance_id")] Guid? instanceId, CancellationToken ct)
     {
         var query = db.Runs.AsNoTracking();
+        if (instanceId is { } id)
+        {
+            query = query.Where(r => r.InstanceId == id);
+        }
+
         if (!string.IsNullOrWhiteSpace(instance))
         {
             query = query.Where(r => r.Instance!.Name == instance);

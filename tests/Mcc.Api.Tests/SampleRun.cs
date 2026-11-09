@@ -14,7 +14,8 @@ namespace Mcc.Api.Tests;
 internal sealed class SampleRun
 {
     /// <param name="toolPrefix">Prefix for the tool ids, to create tools that don't exist yet.</param>
-    public SampleRun(string? repo = null, string toolPrefix = "")
+    /// <param name="instanceHash">The instance config hash the run reports.</param>
+    public SampleRun(string? repo = null, string toolPrefix = "", string? instanceHash = null)
     {
         Repo = repo ?? "acme/" + Guid.NewGuid().ToString("N")[..8];
         var start = DateTimeOffset.UtcNow.AddMinutes(-5);
@@ -27,7 +28,7 @@ internal sealed class SampleRun
         {
             InstanceId = "pr-review", RunId = RunId, Mode = RunMode.Repo, Repo = Repo, CommitSha = "abc1234",
             Trigger = "pull_request.opened", Actor = "dev", Adapter = "claude-code", Model = "default", DiffBase = "main",
-            ResolvedTools = [Security, Correctness, Migration],
+            ResolvedTools = [Security, Correctness, Migration], InstanceHash = instanceHash,
         }, start);
 
         Snapshot = Stamp(new ToolSnapshot

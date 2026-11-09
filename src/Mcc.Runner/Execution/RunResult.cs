@@ -24,6 +24,9 @@ public sealed record RunRequest
     public string Trigger { get; init; } = "manual";
 
     public string? Actor { get; init; }
+
+    /// <summary>Content hash of the instance config's file (<c>InstanceConfigHash</c>), recorded with the run when known.</summary>
+    public string? InstanceHash { get; init; }
 }
 
 public sealed record RunResult

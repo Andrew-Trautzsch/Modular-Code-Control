@@ -421,11 +421,11 @@ The PR comment ID ↔ finding ID mapping in `output.executed` is essential: outc
 ### 9.2 Core data model (starting point)
 
 ```
-instances(id, name, repo, modes, config_yaml, created_at)
-instance_versions(id, instance_id, config_yaml, created_at, created_by)
+instances(id, name, repo, first_seen_at)
+instance_versions(id, instance_id, number, yaml, content_hash, source[imported|human], message, pull_request_url, created_at)
 tools(id, name, type)
-tool_versions(id, tool_id, version, content_hash, status[candidate|live|retired], manifest, instructions, output_schema, created_at, created_by, source[human|proposal|imported])
-runs(id, instance_id, instance_version_id, mode, trigger, repo, commit_sha, pr_number, adapter, model, mcc_version, started_at, completed_at, status)
+tool_versions(id, tool_id, version, content_hash, status[observed|candidate|live|retired], manifest, instructions, output_schema, files, published_at, created_at, created_by, source[human|proposal|imported])
+runs(id, instance_id, instance_hash, mode, trigger, repo, commit_sha, pr_number, adapter, model, mcc_version, started_at, completed_at, status)
 tool_runs(id, run_id, tool_version_id, is_shadow, duration_ms, exit_status, valid_output, input_tokens, output_tokens, cost_usd)
 findings(id, tool_run_id, file, line_start, line_end, severity, category, confidence, title, message, fingerprint, fingerprint_version, posted_comment_id)
 outcome_signals(id, finding_id, type, observed_at, details_json)
@@ -624,6 +624,25 @@ Order: telemetry and API first (everything reports into it), then GitHub, then b
 9. SZZ miner (PyDriller): bug-fix commits by keywords, linked issues, reverts; trace to introducing commits; cases for at least one repo. *(done: `python -m mcc_bench szz <repo>`; PyDriller walks history and parses fixes, `git blame --porcelain -w -M -C` on the fix's parent traces each removed/changed line to its introducing commit and gives its line number there; one case per (bug commit, file), consecutive lines merged into ranges; filters: merges, typo/lint/format/docs/dependency fixes, blank/comment/import lines, fixes over 10 files or 200 lines, bug commits over 30 files, root-commit bugs; all cases from one fix share a split. BlochSphereAR-Webapp main: 27 commits, 5 fix commits, 18 cases; every location line verified to be changed by its bug commit; spot-checked cases include real bugs such as stray `ub`/`Uz` typos fixed by "menu bug fix". Removing a gap-merging bug (ranges pulled in other commits' lines) and an import-line false positive came out of that check.)*
 
 Running tools on the benchmark and scoring them is the evaluation harness (weeks 12–14), not this milestone.
+
+### Dashboard plan (weeks 10–11)
+
+Decisions (2026-11-04): React + TypeScript + Vite with **Mantine** components; no sign-in while the dashboard runs locally (GitHub login before any hosting); **hosting stays local** (CI telemetry keeps using artifact import, ADR-0005); **edits reach git automatically through PRs** opened with a fine-grained personal access token limited to the user's repos (a GitHub App replaces it if the dashboard is ever hosted); pilot on **personal repos** only.
+
+**A. Backend**
+1. Dashboard read API: instances (last run, status, counts), an instance's run history, a tool's versions with full content and usage. (Version diffs are rendered in the browser from two versions' content.) *(done: `GET /api/instances`, `/api/instances/{id}`, `/api/tools/{toolId}`, `/api/tools/{toolId}/versions/{versionId}`, and `instance_id` on `/api/runs`; an instance's total cost is null unless every completed run reported one.)*
+2. Tools in the database: `mcc tools publish` loads `tools/` folders as live versions; an API-backed `IToolSource` lets `mcc` run tools from the API, falling back to files. *(done: the database stores every package file, validated by the same `ToolPackageReader` as tool folders, so a tool hashes identically from either source; version statuses are observed (seen only in telemetry) / candidate / live / retired, at most one live per tool; `POST /api/tools/publish`, `GET /api/tools/{id}/package?version=`, `GET /api/tool-packages`; `mcc run` uses the API's tools when `MCC_API_URL` is set, unless `--tools` is passed, and falls back to folders per tool when the API is unreachable or lacks the tool; a package that fails validation or the hash check is an error, never a fallback.)*
+3. Tool editing API: save edits as candidate versions (same validators as `mcc`; published versions never change), promote to live (opens a PR to the MCC repo updating `tools/<id>/`, so CI uses it), retire. *(done: `POST /api/tools/validate`, `/api/tools/{id}/candidates`, `/versions/{vid}/promote`, `/versions/{vid}/retire`, `GET /api/tool-delivery`. Promote opens the PR first and only then flips the version live, so a GitHub failure (502) changes nothing; promoting a retired version is a rollback; the live version can't be retired directly. PRs are built through the GitHub git data API (`GitHubRepositoryWriter`, no clone): one commit on `mcc/tools/<id>-<version>`, text committed with LF, only files that count toward the tool's hash are deleted, an existing PR for the branch is reused, and no PR is opened when the repository already matches. Token: `GitHub:Token` in user-secrets; target: `Tools:Repository`. Versions record `base_version_id`, `promoted_at`, `pull_request_url`.)*
+4. Instance configs in the database with version history; saving opens a PR in the target repo updating `.mcc/instances/<name>.yaml`; `mcc run` fetches the latest instance from the API when it's reachable. *(done: `instance_versions` numbered per instance, YAML kept verbatim (LF); `mcc instances publish` imports repo files (no PR); `POST /api/instance-configs` saves from the dashboard, opening or updating one PR per instance (`mcc/instances/<name>`, against the repo's default branch) before saving, with `base_version` for conflict detection; `POST /api/instance-configs/validate` adds warnings for tool references the API can't satisfy; `GET /api/instance-configs/{name}?repo=`, `/api/instances/{id}/versions[/{n}]`, `GET /api/delivery`. `mcc run <name>` uses the API's latest config when configured (a path runs the file) and notes when the local file differs. `run.started` carries `instance_hash` (InstanceConfigHash v1: SHA-256 over `mcc-instance-v1\n` + LF-normalized YAML), stored on runs, so each version shows the runs that used it.)*
+
+**B. Dashboard (`web/dashboard`)**
+5. Scaffold: Vite + React + TS + Mantine, typed API client generated from the API's OpenAPI description, dev proxy to the API.
+6. Instance monitor and run detail.
+7. Tool library and tool editor (Monaco editor, inline validation, diff against the base version, save as candidate, promote).
+8. Drag-and-drop instance editor (React Flow: stages as lanes, tools dragged from the library; version pins, `when` paths, adapter/model/outputs; live validation and YAML preview; save opens a PR).
+
+**C. Pilot**
+9. Pilot on personal repos (BlochSphereAR-Webapp and others) with the local dashboard; fix what it finds.
 
 ## 14. How to work on this project (instructions for agents)
 

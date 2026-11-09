@@ -167,6 +167,7 @@ public sealed class EventIngestor(MccDbContext db, TimeProvider time)
                     Repo = e.Repo,
                     CommitSha = e.CommitSha,
                     DiffBase = e.DiffBase,
+                    InstanceHash = e.InstanceHash,
                     Adapter = e.Adapter,
                     Model = e.Model,
                     MccVersion = e.MccVersion,
@@ -322,7 +323,7 @@ public sealed class EventIngestor(MccDbContext db, TimeProvider time)
         await db.Database.ExecuteSqlInterpolatedAsync(
             $"INSERT INTO tools (id, first_seen_at) VALUES ({tool.ToolId}, {seenAt}) ON CONFLICT (id) DO NOTHING", ct);
 
-        var status = JsonNamingPolicy.SnakeCaseLower.ConvertName(nameof(ToolVersionStatus.Live));
+        var status = JsonNamingPolicy.SnakeCaseLower.ConvertName(nameof(ToolVersionStatus.Observed));
         var source = JsonNamingPolicy.SnakeCaseLower.ConvertName(nameof(ToolVersionSource.Imported));
         await db.Database.ExecuteSqlInterpolatedAsync(
             $@"INSERT INTO tool_versions (id, tool_id, version, content_hash, status, source, first_seen_at)

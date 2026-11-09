@@ -17,6 +17,8 @@ internal sealed class RunTelemetry(ITelemetrySink sink, string instanceId, Guid 
 
     public string? CommitSha { get; set; }
 
+    public string? InstanceHash { get; set; }
+
     /// <summary>Every event goes through here: secrets are removed before the event reaches any sink, file or API.</summary>
     private Task WriteAsync(TelemetryEvent telemetryEvent, CancellationToken ct) =>
         sink.WriteAsync(TelemetryRedactor.Redact(telemetryEvent), ct);
@@ -27,6 +29,7 @@ internal sealed class RunTelemetry(ITelemetrySink sink, string instanceId, Guid 
         {
             InstanceId = instanceId, RunId = runId, Mode = mode, Repo = Repo, CommitSha = CommitSha,
             Trigger = trigger, Actor = actor, Adapter = adapter, Model = model, DiffBase = diffBase, ResolvedTools = tools,
+            InstanceHash = InstanceHash,
         }, ct);
 
     /// <summary>Records the tool's full content, unless this exact content hash was recorded before.</summary>

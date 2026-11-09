@@ -75,52 +75,10 @@ internal sealed partial class GitHubClient(HttpClient http, PullRequestContext p
         return await response.Content.ReadFromJsonAsync<JsonElement>(ct);
     }
 
-    private HttpRequestMessage Request(HttpMethod method, Uri uri)
-    {
-        var request = new HttpRequestMessage(method, uri);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", pr.Token);
-        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
-        request.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
-        request.Headers.UserAgent.Add(new ProductInfoHeaderValue("mcc", MccInfo.Version.Split('+')[0])); // GitHub requires a User-Agent
-        return request;
-    }
+    private HttpRequestMessage Request(HttpMethod method, Uri uri) => GitHubRest.Request(method, uri, pr.Token);
 
-    private static async Task EnsureSuccessAsync(HttpResponseMessage response, CancellationToken ct)
-    {
-        if (response.IsSuccessStatusCode)
-        {
-            return;
-        }
-
-        var body = await response.Content.ReadAsStringAsync(ct);
-        var message = TryGetMessage(body) ?? (body.Length > 300 ? body[..300] : body);
-        var hint = response.StatusCode switch
-        {
-            HttpStatusCode.Unauthorized => " (check the token)",
-            HttpStatusCode.Forbidden or HttpStatusCode.NotFound => " (check the workflow's permissions: pull-requests: write, statuses: write)",
-            _ => "",
-        };
-        throw new GitHubApiException(response.StatusCode, $"GitHub answered {(int)response.StatusCode}: {message}{hint}");
-    }
-
-    private static string? TryGetMessage(string body)
-    {
-        try
-        {
-            using var doc = JsonDocument.Parse(body);
-            if (doc.RootElement.TryGetProperty("message", out var message))
-            {
-                var errors = doc.RootElement.TryGetProperty("errors", out var e) ? " " + e.GetRawText() : "";
-                return message.GetString() + errors;
-            }
-        }
-        catch (JsonException)
-        {
-            // Not JSON; use the raw body.
-        }
-
-        return null;
-    }
+    private static Task EnsureSuccessAsync(HttpResponseMessage response, CancellationToken ct) =>
+        GitHubRest.EnsureSuccessAsync(response, "check the workflow's permissions: pull-requests: write, statuses: write", ct);
 
     private static Uri? NextPage(HttpResponseMessage response) =>
         response.Headers.TryGetValues("Link", out var values)

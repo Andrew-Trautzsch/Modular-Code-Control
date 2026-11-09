@@ -46,11 +46,42 @@ dotnet run --project src/Mcc.Api       # http://localhost:5191, applies migratio
 |---|---|
 | `GET /health` | Checks the database connection (no token needed) |
 | `POST /api/events` | Stores a JSON array of telemetry events (up to 5000). Safe to resend: events already stored count as duplicates. Returns `{ accepted, duplicates, rejected: [{ index, event_id, error }] }`. |
-| `GET /api/runs` | Runs, newest first. Filters: `instance`, `repo`, `limit` (max 200), `before` (for paging). |
+| `GET /api/runs` | Runs, newest first. Filters: `instance`, `instance_id`, `repo`, `limit` (max 200), `before` (for paging). |
 | `GET /api/runs/{id}` | One run with its tool runs, skipped tools, findings, and outputs |
+| `GET /api/instances` | Every instance, most recently active first, with its run count and latest run |
+| `GET /api/instances/{id}` | One instance: runs by outcome (succeeded, partial, failed, running), total findings and cost, and its 50 most recent runs |
 | `GET /api/tools` | Tools and every version seen, and whether each version's content has arrived |
+| `GET /api/tools/{toolId}` | One tool: every version with its full content and usage (tool runs, invalid outputs, findings, last used) |
+| `GET /api/tools/{toolId}/versions/{versionId}` | One version and the runs that used it |
+| `POST /api/tools/publish` | Stores one tool package (`{ files: [{ path, content, encoding }] }`) and makes it the tool's live version. Validated like `mcc validate`; 400 lists every problem. Publishing the same content again changes nothing; different content under an already published version is refused with 409 (bump the version). |
+| `GET /api/tools/{toolId}/package?version=` | The package a run should use. An exact version returns that version even if retired; a range (default `*`) returns the live version if it satisfies the range, else 404. |
+| `GET /api/tool-packages` | Every tool's live package |
+| `POST /api/tools/validate?toolId=` | Validates a package without saving it: `{ valid, tool_id, version, content_hash, errors }` (always 200) |
+| `POST /api/tools/{toolId}/candidates` | Saves an edit (`{ files, base_version_id }`) as a **candidate** version. Runs only use a candidate when pinned to its exact version. |
+| `POST /api/tools/{toolId}/versions/{versionId}/promote` | Makes a saved version live and retires the old one; promoting a retired version rolls back. With GitHub delivery configured, first opens a PR updating the tool's folder in the tools repository; if GitHub refuses (502), nothing changes. |
+| `POST /api/tools/{toolId}/versions/{versionId}/retire` | Retires a candidate. The live version can't be retired: promote another one instead. |
+| `POST /api/instance-configs/validate` | Validates an instance config (`{ yaml }`): `{ valid, name, content_hash, errors, warnings }`, where warnings are tool references the API's published tools can't satisfy (always 200) |
+| `POST /api/instance-configs/publish` | Imports a repository's config file (`{ repo, yaml }`) as the instance's next version, without a PR. Importing the latest content again changes nothing. |
+| `POST /api/instance-configs` | Saves a config from the dashboard (`{ repo, yaml, base_version, message }`) as the instance's next version; a new name + repo creates the instance. With GitHub configured, first opens or updates a PR in the instance's repo; if GitHub refuses (502), nothing is saved. A stale `base_version` is refused (409). |
+| `GET /api/instance-configs/{name}?repo=` | An instance's latest config, for `mcc run` (leave out `repo` for a local-only instance) |
+| `GET /api/instances/{id}/versions` | An instance's config versions, newest first, with how many runs used each |
+| `GET /api/instances/{id}/versions/{number}` | One config version with its YAML |
+| `GET /api/delivery` | Whether promoting tools and saving instance configs open PRs, and where tools go (`owner/repo@branch:tools/`) |
 
 Everything under `/api` needs `Authorization: Bearer <token>`, where the token is one of `Api:Tokens` in configuration. Development uses `mcc-dev-token` (`appsettings.Development.json`); anywhere else, set `Api__Tokens__0`. With no tokens configured, the API refuses all `/api` requests. The OpenAPI description is at `/openapi/v1.json`.
+
+**Pull requests for tools and instance configs.** CI runs the tools and instance configs in its repositories, not the database, so changes made through the API reach git as pull requests, made entirely through the GitHub API (no clone):
+
+- Promoting a tool version opens a PR in the tools repository updating `tools/<id>/`, on branch `mcc/tools/<id>-<version>`.
+- Saving an instance config opens a PR in the instance's repository updating `.mcc/instances/<name>.yaml`, on branch `mcc/instances/<name>` against the default branch; later saves update the same PR until it's merged.
+
+Both need a fine-grained token limited to your repositories (the MCC repo and every repo with instances), with **Contents** and **Pull requests** read & write. Keep it in user-secrets, never in a file in the repo:
+
+```powershell
+dotnet user-secrets set "GitHub:Token" (Get-Clipboard) --project src/Mcc.Api
+```
+
+The tools repository comes from `Tools:Repository` (`appsettings.Development.json`), with `Tools:BaseBranch` and `Tools:Directory`; an instance's PR goes to its own `repo`. Without a token, promoting and saving still work locally and the response says no PR was opened.
 
 Stop the database with `docker compose down` (add `-v` to delete its data).
 
@@ -85,6 +116,8 @@ dotnet tool update --global Mcc.Cli --add-source ./artifacts
 | `mcc run <instance> [--diff <ref>]` | Runs an instance on the current change and prints findings. `--diff HEAD` (default) reviews uncommitted changes; `--diff main` reviews everything since the branch point. `--json` prints machine-readable output. With `--mode repo` inside GitHub Actions, posts the instance's approved outputs (PR comments, commit statuses) to the pull request; `--dry-run` shows what it would post instead. |
 | `mcc validate` | Checks every tool, and every instance in `.mcc/instances/` (that its tools exist at the pinned versions and its adapter is available). |
 | `mcc tools list` | Lists tools with version, type, and content hash. |
+| `mcc tools publish [<tool-id>...]` | Publishes tool folders to the dashboard API, making each the tool's live version (all tools unless ids are given). |
+| `mcc instances publish [<name>...]` | Imports `<repo>/.mcc/instances/*.yaml` into the dashboard API as each instance's latest config version (the repository comes from the `origin` remote). |
 | `mcc telemetry status` | Shows the local telemetry buffer, the API connection, and how many events are waiting to upload. |
 | `mcc telemetry flush` | Uploads buffered telemetry the API doesn't have yet. |
 | `mcc telemetry import <paths>` | Uploads `events.jsonl` files, folders, or downloaded CI artifacts (`.zip`). Safe to repeat. |
@@ -93,8 +126,8 @@ dotnet tool update --global Mcc.Cli --add-source ./artifacts
 
 | What | Order |
 |---|---|
-| Tools | `--tools <dir>`, `$MCC_TOOLS`, `<repo>/.mcc/tools`, `<repo>/tools` |
-| Instances | a path to a `.yaml` file, or a name looked up in `<repo>/.mcc/instances/` then `~/.mcc/instances/` |
+| Tools | `--tools <dir>` (that folder only); else, with an API configured, the API's published tools, falling back to the folders below; else `$MCC_TOOLS`, `<repo>/.mcc/tools`, `<repo>/tools` |
+| Instances | a path to a `.yaml` file (that file only); or a name: with an API configured, the instance's latest saved config (by name and the `origin` repository), else `<repo>/.mcc/instances/` then `~/.mcc/instances/` |
 | Telemetry | `--telemetry <dir>`, `$MCC_TELEMETRY_DIR`, `~/.mcc/telemetry` (writes `events.jsonl`) |
 | Mock responses | `--mock-responses <dir>`, `$MCC_MOCK_RESPONSES`, `<repo>/.mcc/mock` (`<tool-id>.json` files, for instances with `adapter: mock`) |
 | Dashboard API | `--api-url`, `$MCC_API_URL`; token from `$MCC_API_TOKEN` (or `--api-token`, which ends up in shell history) |
@@ -107,6 +140,18 @@ dotnet tool update --global Mcc.Cli --add-source ./artifacts
 $env:MCC_API_URL = "http://localhost:5191"
 $env:MCC_API_TOKEN = "mcc-dev-token"
 ```
+
+### Published tools
+
+`mcc tools publish` stores the tool folders in the dashboard's database. Each published package becomes its tool's **live** version and the previous one is **retired**; a version number always means the same content, so change the version in `tool.yaml` before publishing an edit. Versions that only appeared in telemetry are **observed**.
+
+With an API configured, `mcc run` uses the published tools: a range like `^1.0.0` gets the live version (if it fits), an exact pin gets that version even if retired. Packages are validated again on arrival and must hash to what the API stored. If the API is unreachable, or hasn't got a tool, the run uses the tool folder and says so. Pass `--tools <dir>` to run exactly the folders (for example while editing a tool).
+
+### Instance configs in the dashboard
+
+`mcc instances publish` imports the repository's `.mcc/instances/*.yaml` into the dashboard's database. Each instance (a name plus the repository from the `origin` remote) keeps a numbered history of its configs, stored exactly as written, comments included. The dashboard's saves add versions and open pull requests (see the Dashboard API section).
+
+With an API configured, `mcc run <name>` uses the instance's latest saved config, and says so (`config from API (version 3)`). If the local file differs, for example while a pull request is waiting, it says that too; pass the file's path (`mcc run .mcc/instances/pr-review.yaml`) to run the file instead. If the API is unreachable or has no saved config, the run uses the file. Every run records its config's content hash, so the dashboard can tell which config version each run used.
 
 ### Exit codes
 

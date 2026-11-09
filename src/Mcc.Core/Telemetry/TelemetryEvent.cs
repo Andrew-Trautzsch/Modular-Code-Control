@@ -53,6 +53,9 @@ public sealed record RunStarted : TelemetryEvent
 
     /// <summary>Exact tool snapshots this run will use.</summary>
     public required IReadOnlyList<ToolVersionRef> ResolvedTools { get; init; }
+
+    /// <summary>Content hash of the instance config the run used (<c>InstanceConfigHash</c>), when known.</summary>
+    public string? InstanceHash { get; init; }
 }
 
 /// <summary>

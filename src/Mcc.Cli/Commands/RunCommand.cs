@@ -6,7 +6,9 @@ using Mcc.Core.Findings;
 using Mcc.Core.Instances;
 using Mcc.Core.Serialization;
 using Mcc.Core.Telemetry;
+using Mcc.Core.Tools;
 using Mcc.GitHub;
+using Mcc.Runner.Context;
 using Mcc.Runner.Execution;
 using Mcc.Runner.Outputs;
 using Mcc.Runner.Telemetry;
@@ -65,21 +67,22 @@ public sealed class RunCommand(IAnsiConsole console) : AsyncCommand<RunSettings>
     public override async Task<int> ExecuteAsync(CommandContext context, RunSettings settings, CancellationToken cancellationToken)
     {
         // Instance and tools
-        var instancePath = Locations.FindInstance(settings.Instance, settings.RepositoryRoot, Locations.HomeDirectory, out var searched);
-        if (instancePath is null)
+        var instance = await LoadInstanceAsync(settings, cancellationToken);
+        if (instance.Error is not null)
         {
-            return Error($"Instance '{settings.Instance}' not found. Looked in:\n" + string.Join('\n', searched.Select(s => "  " + s)));
+            return Error(instance.Error);
         }
 
-        var parsed = InstanceConfigParser.Parse(await File.ReadAllTextAsync(instancePath, cancellationToken));
+        var parsed = InstanceConfigParser.Parse(instance.Yaml!);
         if (!parsed.IsValid)
         {
-            return Error($"{instancePath} is invalid:\n" + string.Join('\n', parsed.Errors.Select(e => "  " + e)));
+            return Error($"{instance.Source} is invalid:\n" + string.Join('\n', parsed.Errors.Select(e => "  " + e)));
         }
 
-        if (settings.ToolsDirectory is not { } toolsDir || !Directory.Exists(toolsDir))
+        var (tools, toolsLabel) = ToolSource(settings);
+        if (tools is null)
         {
-            return Error("No tools directory found. Pass --tools <dir> or set MCC_TOOLS.");
+            return Error("No tools directory found. Pass --tools <dir> or set MCC_TOOLS, or publish tools to the API and set MCC_API_URL.");
         }
 
         var telemetryDir = Locations.TelemetryDirectory(settings.Telemetry, Environment.GetEnvironmentVariable(Locations.TelemetryVariable), Locations.HomeDirectory);
@@ -91,6 +94,7 @@ public sealed class RunCommand(IAnsiConsole console) : AsyncCommand<RunSettings>
             RepositoryPath = settings.StartDirectory,
             BaseRef = settings.Diff,
             Actor = Environment.UserName,
+            InstanceHash = InstanceConfigHash.Compute(instance.Yaml!),
         };
 
         // Repo mode publishes to the pull request GitHub Actions is running for; anywhere else it only previews.
@@ -114,13 +118,17 @@ public sealed class RunCommand(IAnsiConsole console) : AsyncCommand<RunSettings>
         RunResult result;
         if (settings.Json)
         {
-            result = await new PipelineRunner(new FileToolSource(toolsDir), settings.Adapters(), fileSink, publisher).RunAsync(request, cancellationToken);
+            result = await new PipelineRunner(tools, settings.Adapters(), fileSink, publisher).RunAsync(request, cancellationToken);
             WriteJson(result);
             await UploadAsync(settings, telemetryDir, quiet: true, cancellationToken);
             return ExitCode(result);
         }
 
-        console.MarkupLine($"[grey]Running {Markup.Escape(parsed.Value.Name)} with {Markup.Escape(parsed.Value.Adapter)} · tools from {Markup.Escape(toolsDir)}[/]");
+        console.MarkupLine($"[grey]Running {Markup.Escape(parsed.Value.Name)} with {Markup.Escape(parsed.Value.Adapter)} · config from {Markup.Escape(instance.Source)} · tools from {Markup.Escape(toolsLabel)}[/]");
+        foreach (var note in instance.Notes)
+        {
+            console.MarkupLine($"[yellow]{Markup.Escape(note)}[/]");
+        }
         result = await console.Status().StartAsync("Starting…", async status =>
         {
             var done = 0;
@@ -144,8 +152,17 @@ public sealed class RunCommand(IAnsiConsole console) : AsyncCommand<RunSettings>
                 }
             });
 
-            return await new PipelineRunner(new FileToolSource(toolsDir), settings.Adapters(), sink, publisher).RunAsync(request, cancellationToken);
+            return await new PipelineRunner(tools, settings.Adapters(), sink, publisher).RunAsync(request, cancellationToken);
         });
+
+        if (tools is FallbackToolSource { FellBack.Count: > 0 } fallback)
+        {
+            foreach (var (toolId, reason) in fallback.FellBack)
+            {
+                var which = toolId == "(all)" ? "all tools" : toolId;
+                console.MarkupLine($"[yellow]Used the tools folder for {Markup.Escape(which)}: {Markup.Escape(reason)}[/]");
+            }
+        }
 
         console.WriteLine();
         if (result.Status == RunStatus.Failed)
@@ -172,6 +189,73 @@ public sealed class RunCommand(IAnsiConsole console) : AsyncCommand<RunSettings>
         RunRenderer.Summary(console, result, fileSink.EventsPath);
         await UploadAsync(settings, telemetryDir, quiet: false, cancellationToken);
         return ExitCode(result);
+    }
+
+    private sealed record LoadedInstance(string? Yaml, string Source, IReadOnlyList<string> Notes, string? Error = null);
+
+    /// <summary>
+    /// The instance config to run. A path means exactly that file. A name, with an API configured, means the
+    /// instance's latest saved config (identified by the name and this repository's origin remote), falling back to
+    /// the file when the API is unreachable or has no config saved. Without an API, the file.
+    /// </summary>
+    private static async Task<LoadedInstance> LoadInstanceAsync(RunSettings settings, CancellationToken ct)
+    {
+        var path = Locations.FindInstance(settings.Instance, settings.RepositoryRoot, Locations.HomeDirectory, out var searched);
+        var notes = new List<string>();
+        var isName = Identifiers.IsSlug(settings.Instance);
+        var api = isName ? ApiConnection.Resolve(settings.ApiUrl, settings.ApiToken, out _) : null;
+        if (api is not null)
+        {
+            var repo = await ChangeContextBuilder.DetectRepositoryAsync(settings.StartDirectory, ct);
+            var fromApi = await api.Tools().GetInstanceAsync(settings.Instance, repo, ct);
+            if (fromApi.Succeeded)
+            {
+                var latest = fromApi.Value!;
+                if (path is not null && InstanceConfigHash.Compute(await File.ReadAllTextAsync(path, ct)) != latest.ContentHash)
+                {
+                    notes.Add($"{path} differs from the API's version {latest.Version} (a pull request may be waiting); pass the file's path to run it instead.");
+                }
+
+                return new LoadedInstance(latest.Yaml, $"API (version {latest.Version})", notes);
+            }
+
+            if (fromApi.Failure!.Kind != ApiFailureKind.NotFound || path is null)
+            {
+                notes.Add($"Config not taken from the API: {fromApi.Failure.Message}");
+            }
+        }
+
+        if (path is null)
+        {
+            return new LoadedInstance(null, "", notes,
+                $"Instance '{settings.Instance}' not found. Looked in:\n" + string.Join('\n', searched.Select(s => "  " + s)));
+        }
+
+        return new LoadedInstance(await File.ReadAllTextAsync(path, ct), path, notes);
+    }
+
+    /// <summary>
+    /// Where the run's tools come from. <c>--tools</c> means exactly that folder. Otherwise, with an API configured, the
+    /// API's published tools, falling back to the tools folder for tools it doesn't have or when it's unreachable.
+    /// Without an API, the tools folder.
+    /// </summary>
+    private static (IToolSource? Source, string Label) ToolSource(RunSettings settings)
+    {
+        var toolsDir = settings.ToolsDirectory is { } dir && Directory.Exists(dir) ? dir : null;
+        var files = toolsDir is null ? null : new FileToolSource(toolsDir);
+        if (settings.Tools is not null)
+        {
+            return (files, toolsDir ?? settings.Tools);
+        }
+
+        var api = ApiConnection.Resolve(settings.ApiUrl, settings.ApiToken, out _);
+        if (api is null)
+        {
+            return (files, toolsDir ?? "");
+        }
+
+        var label = toolsDir is null ? api.Url.ToString() : $"{api.Url} (fallback: {toolsDir})";
+        return (new FallbackToolSource(new ApiToolSource(api.Tools()), files), label);
     }
 
     /// <summary>

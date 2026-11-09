@@ -19,6 +19,9 @@ public sealed record ToolPackage
     /// <summary>Every file in the package, relative to its root, with forward slashes.</summary>
     public required IReadOnlyList<string> Files { get; init; }
 
+    /// <summary>The files themselves, as hashed. Lets a package be published or moved without its original folder.</summary>
+    public IReadOnlyList<ToolFile> Contents { get; init; } = [];
+
     public required string ContentHash { get; init; }
 
     /// <summary>Where the tool was loaded from, e.g. its directory. For display and helper scripts only.</summary>

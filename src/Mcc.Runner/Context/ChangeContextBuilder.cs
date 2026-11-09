@@ -99,6 +99,18 @@ public static partial class ChangeContextBuilder
         return files;
     }
 
+    /// <summary>The repository's <c>owner/name</c> from its origin remote, or null (not a git repository, no origin).</summary>
+    public static async Task<string?> DetectRepositoryAsync(string directory, CancellationToken cancellationToken = default)
+    {
+        if (!Directory.Exists(directory))
+        {
+            return null;
+        }
+
+        var remote = await new GitClient(directory).TryRunAsync(["config", "--get", "remote.origin.url"], cancellationToken);
+        return remote.ExitCode == 0 ? ParseRepositoryName(remote.StandardOutput.Trim()) : null;
+    }
+
     /// <summary><c>https://github.com/org/repo.git</c> or <c>git@github.com:org/repo.git</c> → <c>org/repo</c>.</summary>
     internal static string? ParseRepositoryName(string url)
     {

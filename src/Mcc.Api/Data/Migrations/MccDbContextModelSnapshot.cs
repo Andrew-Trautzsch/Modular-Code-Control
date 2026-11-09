@@ -210,6 +210,63 @@ namespace Mcc.Api.Data.Migrations
                     b.ToTable("instances", (string)null);
                 });
 
+            modelBuilder.Entity("Mcc.Api.Data.InstanceVersionRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ContentHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("content_hash");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("InstanceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("instance_id");
+
+                    b.Property<string>("Message")
+                        .HasColumnType("text")
+                        .HasColumnName("message");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer")
+                        .HasColumnName("number");
+
+                    b.Property<string>("PullRequestUrl")
+                        .HasColumnType("text")
+                        .HasColumnName("pull_request_url");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("source");
+
+                    b.Property<string>("Yaml")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("yaml");
+
+                    b.HasKey("Id")
+                        .HasName("pk_instance_versions");
+
+                    b.HasIndex("InstanceId", "ContentHash")
+                        .HasDatabaseName("ix_instance_versions_instance_id_content_hash");
+
+                    b.HasIndex("InstanceId", "Number")
+                        .IsUnique()
+                        .HasDatabaseName("ix_instance_versions_instance_id_number");
+
+                    b.ToTable("instance_versions", (string)null);
+                });
+
             modelBuilder.Entity("Mcc.Api.Data.OutputRecord", b =>
                 {
                     b.Property<Guid>("Id")
@@ -291,6 +348,10 @@ namespace Mcc.Api.Data.Migrations
                     b.Property<long?>("InputTokens")
                         .HasColumnType("bigint")
                         .HasColumnName("input_tokens");
+
+                    b.Property<string>("InstanceHash")
+                        .HasColumnType("text")
+                        .HasColumnName("instance_hash");
 
                     b.Property<Guid>("InstanceId")
                         .HasColumnType("uuid")
@@ -500,11 +561,19 @@ namespace Mcc.Api.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<Guid?>("BaseVersionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("base_version_id");
+
                     b.Property<string>("ContentHash")
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)")
                         .HasColumnName("content_hash");
+
+                    b.Property<string>("FilesJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("files_json");
 
                     b.Property<DateTimeOffset>("FirstSeenAt")
                         .HasColumnType("timestamp with time zone")
@@ -521,6 +590,18 @@ namespace Mcc.Api.Data.Migrations
                     b.Property<string>("OutputSchema")
                         .HasColumnType("text")
                         .HasColumnName("output_schema");
+
+                    b.Property<DateTimeOffset?>("PromotedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("promoted_at");
+
+                    b.Property<DateTimeOffset?>("PublishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("published_at");
+
+                    b.Property<string>("PullRequestUrl")
+                        .HasColumnType("text")
+                        .HasColumnName("pull_request_url");
 
                     b.Property<string>("Source")
                         .IsRequired()
@@ -546,6 +627,14 @@ namespace Mcc.Api.Data.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_tool_versions");
+
+                    b.HasIndex("BaseVersionId")
+                        .HasDatabaseName("ix_tool_versions_base_version_id");
+
+                    b.HasIndex("ToolId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_tool_versions_one_live_per_tool")
+                        .HasFilter("status = 'live'");
 
                     b.HasIndex("ToolId", "ContentHash")
                         .IsUnique()
@@ -580,6 +669,18 @@ namespace Mcc.Api.Data.Migrations
                     b.Navigation("ToolRun");
 
                     b.Navigation("ToolVersion");
+                });
+
+            modelBuilder.Entity("Mcc.Api.Data.InstanceVersionRecord", b =>
+                {
+                    b.HasOne("Mcc.Api.Data.InstanceRecord", "Instance")
+                        .WithMany("Versions")
+                        .HasForeignKey("InstanceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_instance_versions_instances_instance_id");
+
+                    b.Navigation("Instance");
                 });
 
             modelBuilder.Entity("Mcc.Api.Data.OutputRecord", b =>
@@ -646,6 +747,12 @@ namespace Mcc.Api.Data.Migrations
 
             modelBuilder.Entity("Mcc.Api.Data.ToolVersionRecord", b =>
                 {
+                    b.HasOne("Mcc.Api.Data.ToolVersionRecord", null)
+                        .WithMany()
+                        .HasForeignKey("BaseVersionId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_tool_versions_tool_versions_base_version_id");
+
                     b.HasOne("Mcc.Api.Data.ToolRecord", "Tool")
                         .WithMany("Versions")
                         .HasForeignKey("ToolId")
@@ -659,6 +766,8 @@ namespace Mcc.Api.Data.Migrations
             modelBuilder.Entity("Mcc.Api.Data.InstanceRecord", b =>
                 {
                     b.Navigation("Runs");
+
+                    b.Navigation("Versions");
                 });
 
             modelBuilder.Entity("Mcc.Api.Data.RunRecord", b =>

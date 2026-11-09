@@ -1,6 +1,12 @@
-<Project Sdk="Microsoft.NET.Sdk.Web">
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <!-- Local secrets (the GitHub token) live in %APPDATA%\Microsoft\UserSecrets\<id>, outside the repo. -->
+    <UserSecretsId>ecc65324-9c16-4b5b-b332-20b41a6506a6</UserSecretsId>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Mcc.Core\Mcc.Core.csproj" />
+    <ProjectReference Include="..\Mcc.Runner\Mcc.Runner.csproj" />
+    <ProjectReference Include="..\Mcc.GitHub\Mcc.GitHub.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="EFCore.NamingConventions" />

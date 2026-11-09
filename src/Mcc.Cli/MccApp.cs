@@ -25,6 +25,16 @@ public static class MccApp
             {
                 tools.SetDescription("Work with tools.");
                 tools.AddCommand<ToolsListCommand>("list");
+                tools.AddCommand<ToolsPublishCommand>("publish")
+                    .WithExample("tools", "publish")
+                    .WithExample("tools", "publish", "security-review");
+            });
+            config.AddBranch("instances", instances =>
+            {
+                instances.SetDescription("Work with instance configs.");
+                instances.AddCommand<InstancesPublishCommand>("publish")
+                    .WithExample("instances", "publish")
+                    .WithExample("instances", "publish", "pr-review");
             });
             config.AddBranch("telemetry", telemetry =>
             {

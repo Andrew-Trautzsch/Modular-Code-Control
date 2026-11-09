@@ -11,6 +11,8 @@ public sealed class MccDbContext(DbContextOptions<MccDbContext> options) : DbCon
 {
     public DbSet<InstanceRecord> Instances => Set<InstanceRecord>();
 
+    public DbSet<InstanceVersionRecord> InstanceVersions => Set<InstanceVersionRecord>();
+
     public DbSet<ToolRecord> Tools => Set<ToolRecord>();
 
     public DbSet<ToolVersionRecord> ToolVersions => Set<ToolVersionRecord>();
@@ -41,6 +43,7 @@ public sealed class MccDbContext(DbContextOptions<MccDbContext> options) : DbCon
         Snake<ApprovedOutput>(configurationBuilder);
         Snake<ToolVersionStatus>(configurationBuilder);
         Snake<ToolVersionSource>(configurationBuilder);
+        Snake<InstanceVersionSource>(configurationBuilder);
     }
 
     protected override void OnModelCreating(ModelBuilder model)
@@ -52,11 +55,24 @@ public sealed class MccDbContext(DbContextOptions<MccDbContext> options) : DbCon
             e.HasIndex(i => new { i.Name, i.Repo }).IsUnique().AreNullsDistinct(false);
         });
 
+        model.Entity<InstanceVersionRecord>(e =>
+        {
+            e.HasOne(v => v.Instance).WithMany(i => i.Versions).HasForeignKey(v => v.InstanceId);
+            e.HasIndex(v => new { v.InstanceId, v.Number }).IsUnique();
+            e.HasIndex(v => new { v.InstanceId, v.ContentHash });
+            e.Property(v => v.ContentHash).HasMaxLength(64);
+        });
+
         model.Entity<ToolRecord>(e => e.Property(t => t.Id).HasMaxLength(Identifiers.MaxSlugLength));
 
         model.Entity<ToolVersionRecord>(e =>
         {
             e.HasIndex(v => new { v.ToolId, v.ContentHash }).IsUnique();
+            e.Property(v => v.FilesJson).HasColumnType("jsonb");
+            e.HasOne<ToolVersionRecord>().WithMany().HasForeignKey(v => v.BaseVersionId).OnDelete(DeleteBehavior.SetNull);
+
+            // At most one live version per tool, enforced by the database (so concurrent publishes can't both win).
+            e.HasIndex(v => v.ToolId).IsUnique().HasFilter("status = 'live'").HasDatabaseName("ix_tool_versions_one_live_per_tool");
             e.HasOne(v => v.Tool).WithMany(t => t.Versions).HasForeignKey(v => v.ToolId);
             e.Property(v => v.ContentHash).HasMaxLength(64);
         });
