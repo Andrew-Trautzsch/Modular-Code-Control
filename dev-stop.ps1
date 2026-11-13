@@ -35,16 +35,29 @@ function Invoke-Native([scriptblock]$Command) {
 $pidFile = Join-Path $root '.dev/api.pid'
 $dashboardPidFile = Join-Path $root '.dev/dashboard.pid'
 
-# 1. Dashboard: by saved process ID, then (fallback) any node process running this repo's dashboard dev server.
-$dashboardStopped = $false
-if (Test-Path $dashboardPidFile) {
-    $process = Get-Process -Id ([int](Get-Content $dashboardPidFile)) -ErrorAction SilentlyContinue
-    if ($process -and $process.ProcessName -eq 'node') {
-        Stop-Process -Id $process.Id -Force
-        $dashboardStopped = $true
+# Stops the process saved in a PID file if it's the expected server, or the cmd.exe that dev-start.ps1 launched it
+# from (then with everything under it). Returns whether something was stopped.
+function Stop-Saved([string]$File, [string]$Name) {
+    if (-not (Test-Path $File)) {
+        return $false
     }
-    Remove-Item $dashboardPidFile -Force
+
+    $stopped = $false
+    $process = Get-Process -Id ([int](Get-Content $File)) -ErrorAction SilentlyContinue
+    if ($process -and $process.ProcessName -eq $Name) {
+        Stop-Process -Id $process.Id -Force
+        $stopped = $true
+    } elseif ($process -and $process.ProcessName -eq 'cmd') {
+        Invoke-Native { taskkill /PID $process.Id /T /F } | Out-Null
+        $stopped = $true
+    }
+
+    Remove-Item $File -Force
+    return $stopped
 }
+
+# 1. Dashboard: by saved process ID, then (fallback) any node process running this repo's dashboard dev server.
+$dashboardStopped = Stop-Saved $dashboardPidFile 'node'
 
 $dashboardPattern = '*' + (Join-Path $root 'web\dashboard') + '*vite*'
 Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" -ErrorAction SilentlyContinue |
@@ -59,15 +72,7 @@ if ($dashboardStopped) {
 }
 
 # 2. API: by saved process ID, then (fallback) whatever Mcc.Api process holds the port.
-$stopped = $false
-if (Test-Path $pidFile) {
-    $process = Get-Process -Id ([int](Get-Content $pidFile)) -ErrorAction SilentlyContinue
-    if ($process -and $process.ProcessName -eq 'Mcc.Api') {
-        Stop-Process -Id $process.Id -Force
-        $stopped = $true
-    }
-    Remove-Item $pidFile -Force
-}
+$stopped = Stop-Saved $pidFile 'Mcc.Api'
 
 Get-Process -Name 'Mcc.Api' -ErrorAction SilentlyContinue | ForEach-Object {
     Stop-Process -Id $_.Id -Force

@@ -40,7 +40,7 @@ dotnet test --project tests/Mcc.Adapters.Tests -- --explicit only
 .\dev-stop.ps1     # stops all three; the data is kept (-DeleteData removes it)
 ```
 
-Run them as `.\dev-start.ps1` from the repo root, not with `powershell -File`, so the environment variables stay in your session. Logs go to `.dev/`. `-NoDashboard` starts only the database and the API; the first start installs the dashboard's packages.
+Run them as `.\dev-start.ps1` from the repo root, not with `powershell -File`, so the environment variables stay in your session. The API and dashboard run in the background, detached from the terminal (it stays usable, and closing it doesn't stop them); `.\dev-stop.ps1` stops them from any window. Logs go to `.dev/`. `-NoDashboard` starts only the database and the API; the first start installs the dashboard's packages.
 
 To try `mcc` without using Claude, make any uncommitted change (e.g. add a line to this README) and run `mcc run demo-mock`. It uses the mock adapter with the canned answers in `.mcc/mock/`.
 

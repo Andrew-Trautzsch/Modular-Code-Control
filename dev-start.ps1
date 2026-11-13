@@ -12,7 +12,8 @@
        automatically.
 
     Run it from the repo root as .\dev-start.ps1 (not with `powershell -File`), so the environment
-    variables stay in your session. Stop everything with .\dev-stop.ps1.
+    variables stay in your session. The API and dashboard run detached from the terminal: it stays usable, and
+    closing it doesn't stop them. Stop everything with .\dev-stop.ps1 (from any window).
 
 .PARAMETER Port
     Port for the API. Defaults to 5191.
@@ -49,6 +50,31 @@ function Invoke-Native([scriptblock]$Command) {
     }
 }
 
+
+# Starts a server in the background, detached from this terminal: it gets its own hidden console, so it can't read
+# what you type here (Vite would otherwise listen for its keyboard shortcuts and swallow keystrokes) and isn't
+# stopped by Ctrl+C or by closing this window. Its input is empty and its output goes to the log files. Returns the
+# server's own process (not the cmd.exe that launched it), so the saved process ID is the server.
+function Start-Server([string]$FilePath, [string]$Arguments, [string]$WorkingDirectory, [string]$OutLog, [string]$ErrLog) {
+    $info = New-Object System.Diagnostics.ProcessStartInfo
+    $info.FileName = $env:ComSpec
+    # cmd /c ""program" args < NUL > "out" 2> "err"": cmd removes the outer quotes and keeps the inner ones.
+    $info.Arguments = '/d /c ""{0}" {1} < NUL > "{2}" 2> "{3}""' -f $FilePath, $Arguments, $OutLog, $ErrLog
+    $info.WorkingDirectory = $WorkingDirectory
+    $info.UseShellExecute = $false
+    $info.CreateNoWindow = $true
+    $shell = [System.Diagnostics.Process]::Start($info)
+
+    $deadline = (Get-Date).AddSeconds(10)
+    while ((Get-Date) -lt $deadline -and -not $shell.HasExited) {
+        $child = Get-CimInstance Win32_Process -Filter "ParentProcessId = $($shell.Id) AND Name <> 'conhost.exe'" -ErrorAction SilentlyContinue
+        if ($child) {
+            return Get-Process -Id @($child)[0].ProcessId
+        }
+        Start-Sleep -Milliseconds 100
+    }
+    return $shell
+}
 
 function Test-Health {
     try {
@@ -93,8 +119,7 @@ if ((Test-Path $pidFile) -and (Get-Process -Id ([int](Get-Content $pidFile)) -Er
     $env:ASPNETCORE_ENVIRONMENT = 'Development'
     $env:ASPNETCORE_URLS = $apiUrl
     try {
-        $process = Start-Process -FilePath $exe -WorkingDirectory (Join-Path $root 'src/Mcc.Api') `
-            -RedirectStandardOutput $outLog -RedirectStandardError $errLog -WindowStyle Hidden -PassThru
+        $process = Start-Server -FilePath $exe -Arguments '' -WorkingDirectory (Join-Path $root 'src/Mcc.Api') -OutLog $outLog -ErrLog $errLog
     } finally {
         Remove-Item Env:ASPNETCORE_ENVIRONMENT, Env:ASPNETCORE_URLS -ErrorAction SilentlyContinue
     }
@@ -153,8 +178,7 @@ if (-not $NoDashboard) {
         # through npm) so the saved process ID is the server itself.
         $env:MCC_API_URL = $apiUrl
         $env:MCC_API_TOKEN = $token
-        $dashboard = Start-Process -FilePath $node.Source -ArgumentList "`"$vite`"" -WorkingDirectory $dashboardDir `
-            -RedirectStandardOutput $dashboardOut -RedirectStandardError $dashboardErr -WindowStyle Hidden -PassThru
+        $dashboard = Start-Server -FilePath $node.Source -Arguments "`"$vite`"" -WorkingDirectory $dashboardDir -OutLog $dashboardOut -ErrLog $dashboardErr
         Set-Content -Path $dashboardPidFile -Value $dashboard.Id
 
         $deadline = (Get-Date).AddSeconds(60)
