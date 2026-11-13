@@ -168,6 +168,7 @@ public sealed class EventIngestor(MccDbContext db, TimeProvider time)
                     CommitSha = e.CommitSha,
                     DiffBase = e.DiffBase,
                     InstanceHash = e.InstanceHash,
+                    PullRequest = e.PullRequest,
                     Adapter = e.Adapter,
                     Model = e.Model,
                     MccVersion = e.MccVersion,

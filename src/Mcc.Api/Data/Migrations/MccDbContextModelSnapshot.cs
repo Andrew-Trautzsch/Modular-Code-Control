@@ -376,6 +376,10 @@ namespace Mcc.Api.Data.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("output_tokens");
 
+                    b.Property<int?>("PullRequest")
+                        .HasColumnType("integer")
+                        .HasColumnName("pull_request");
+
                     b.Property<string>("Repo")
                         .HasColumnType("text")
                         .HasColumnName("repo");

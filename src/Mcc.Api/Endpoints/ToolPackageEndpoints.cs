@@ -14,13 +14,15 @@ public static class ToolPackageEndpoints
     {
         api.MapPost("/tools/publish", PublishAsync)
             .WithSummary("Store a tool package and make it the tool's live version")
-            .WithDescription("Body: every file of one tool. Validated like `mcc` validates tool folders. Publishing the same content again is a no-op; a different package under an already published version number is refused.");
+            .WithDescription("Body: every file of one tool. Validated like `mcc` validates tool folders. Publishing the same content again is a no-op; a different package under an already published version number is refused.")
+            .Returns<PublishToolResponse>(StatusCodes.Status400BadRequest, StatusCodes.Status409Conflict);
 
         api.MapGet("/tools/{toolId}/package", GetPackageAsync)
             .WithSummary("The package runs should use for a version or range")
-            .WithDescription("`version`: an exact version (any published version, including retired and candidates) or a range such as ^1.2.0 (only the live version). Defaults to *.");
+            .WithDescription("`version`: an exact version (any published version, including retired and candidates) or a range such as ^1.2.0 (only the live version). Defaults to *.")
+            .Returns<ToolPackageResponse>(StatusCodes.Status400BadRequest, StatusCodes.Status404NotFound);
 
-        api.MapGet("/tool-packages", ListLiveAsync).WithSummary("Every tool's live package");
+        api.MapGet("/tool-packages", ListLiveAsync).WithSummary("Every tool's live package").Returns<List<ToolPackageResponse>>();
     }
 
     private static async Task<IResult> PublishAsync(PublishToolRequest request, ToolPublisher publisher, CancellationToken ct)
@@ -31,13 +33,9 @@ public static class ToolPackageEndpoints
         }
         catch (PublishException ex)
         {
-            return Problem(ex);
+            return ApiProblem.From(ex);
         }
     }
-
-    /// <summary>A refused change as <c>{ title, errors: [{ path, message }] }</c> with the exception's status.</summary>
-    internal static IResult Problem(PublishException ex) =>
-        Results.Json(new { Title = ex.Message, Errors = ex.Errors.Select(e => new { e.Path, e.Message }) }, statusCode: ex.Status);
 
     private static async Task<IResult> GetPackageAsync(MccDbContext db, string toolId, string? version, CancellationToken ct)
     {
@@ -56,7 +54,7 @@ public static class ToolPackageEndpoints
 
         if (!Identifiers.IsVersionRange(requested))
         {
-            return Results.Problem($"'{requested}' is not a version or range", statusCode: StatusCodes.Status400BadRequest);
+            return ApiProblem.Result($"'{requested}' is not a version or range", StatusCodes.Status400BadRequest);
         }
 
         // A range means "whatever is live", as long as it fits.
@@ -80,5 +78,5 @@ public static class ToolPackageEndpoints
         return Results.Ok(live.Select(ToolPublisher.ToResponse));
     }
 
-    private static IResult NotFound(string message) => Results.Json(new { Title = message }, statusCode: StatusCodes.Status404NotFound);
+    private static IResult NotFound(string message) => ApiProblem.Result(message, StatusCodes.Status404NotFound);
 }

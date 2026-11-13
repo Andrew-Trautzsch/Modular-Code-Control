@@ -28,7 +28,7 @@ internal sealed class SampleRun
         {
             InstanceId = "pr-review", RunId = RunId, Mode = RunMode.Repo, Repo = Repo, CommitSha = "abc1234",
             Trigger = "pull_request.opened", Actor = "dev", Adapter = "claude-code", Model = "default", DiffBase = "main",
-            ResolvedTools = [Security, Correctness, Migration], InstanceHash = instanceHash,
+            ResolvedTools = [Security, Correctness, Migration], InstanceHash = instanceHash, PullRequest = 12,
         }, start);
 
         Snapshot = Stamp(new ToolSnapshot

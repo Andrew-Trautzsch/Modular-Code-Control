@@ -110,7 +110,7 @@ public sealed class RunCommand(IAnsiConsole console) : AsyncCommand<RunSettings>
             if (pr is not null)
             {
                 publisher = new GitHubPublisher(GitHubHttp, pr);
-                request = request with { Trigger = pr.Trigger, Actor = pr.Actor ?? request.Actor };
+                request = request with { Trigger = pr.Trigger, Actor = pr.Actor ?? request.Actor, PullRequest = pr.Number };
             }
         }
 

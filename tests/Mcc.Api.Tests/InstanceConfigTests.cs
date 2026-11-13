@@ -283,5 +283,10 @@ public sealed class InstanceConfigTests : IAsyncDisposable
 
         var (_, instance) = await GetAsync($"/api/instances/{instanceId}");
         Assert.Equal(2, instance.GetProperty("instance").GetProperty("config_version").GetInt32());
+
+        var (_, detail) = await GetAsync($"/api/runs/{run.RunId}");
+        Assert.Equal(2, detail.GetProperty("config_version").GetInt32());
+        Assert.Equal(InstanceConfigHash.Compute(Yaml(model: "opus")), detail.GetProperty("instance_hash").GetString());
+        Assert.Equal(instanceId, detail.GetProperty("run").GetProperty("instance_id").GetGuid());
     }
 }

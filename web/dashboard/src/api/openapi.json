@@ -1,0 +1,2783 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "Mcc.Api | v1",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/": {
+      "get": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthStatus"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/events": {
+      "post": {
+        "tags": [
+          "EventsEndpoints"
+        ],
+        "summary": "Store a batch of telemetry events",
+        "description": "Body: a JSON array of MCC telemetry events (at most 5000). Idempotent by event_id.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JsonElement"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngestResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/runs": {
+      "get": {
+        "tags": [
+          "RunsEndpoints"
+        ],
+        "summary": "List runs, newest first",
+        "parameters": [
+          {
+            "name": "instance",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "instance_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RunSummary"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/runs/{id}": {
+      "get": {
+        "tags": [
+          "RunsEndpoints"
+        ],
+        "summary": "One run with its tool runs, skipped tools, findings, and outputs",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/instances": {
+      "get": {
+        "tags": [
+          "InstancesEndpoints"
+        ],
+        "summary": "Every instance (repo pipelines and local sessions), most recently active first",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InstanceSummary"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/instances/{id}": {
+      "get": {
+        "tags": [
+          "InstancesEndpoints"
+        ],
+        "summary": "One instance with run counts, totals, and its recent runs",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/tools": {
+      "get": {
+        "tags": [
+          "ToolsEndpoints"
+        ],
+        "summary": "List tools and every version seen in telemetry",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ToolSummary"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tools/{toolId}": {
+      "get": {
+        "tags": [
+          "ToolsEndpoints"
+        ],
+        "summary": "One tool with every version\u0027s content and usage, newest first",
+        "parameters": [
+          {
+            "name": "toolId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/tools/{toolId}/versions/{versionId}": {
+      "get": {
+        "tags": [
+          "ToolsEndpoints"
+        ],
+        "summary": "One tool version, its usage, and its recent runs",
+        "parameters": [
+          {
+            "name": "toolId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolVersionWithRuns"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/tools/{toolId}/versions/{versionId}/files": {
+      "get": {
+        "tags": [
+          "ToolsEndpoints"
+        ],
+        "summary": "Every file of one tool version",
+        "description": "\u0060complete\u0060 is false for a version only seen in telemetry (rebuilt from its snapshot); 404 when not even its snapshot has arrived.",
+        "parameters": [
+          {
+            "name": "toolId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolVersionFiles"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/tools/publish": {
+      "post": {
+        "tags": [
+          "ToolPackageEndpoints"
+        ],
+        "summary": "Store a tool package and make it the tool\u0027s live version",
+        "description": "Body: every file of one tool. Validated like \u0060mcc\u0060 validates tool folders. Publishing the same content again is a no-op; a different package under an already published version number is refused.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishToolRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishToolResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tools/{toolId}/package": {
+      "get": {
+        "tags": [
+          "ToolPackageEndpoints"
+        ],
+        "summary": "The package runs should use for a version or range",
+        "description": "\u0060version\u0060: an exact version (any published version, including retired and candidates) or a range such as ^1.2.0 (only the live version). Defaults to *.",
+        "parameters": [
+          {
+            "name": "toolId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolPackageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tool-packages": {
+      "get": {
+        "tags": [
+          "ToolPackageEndpoints"
+        ],
+        "summary": "Every tool\u0027s live package",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ToolPackageResponse"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tools/validate": {
+      "post": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "Validate a tool package without saving it",
+        "description": "Always 200: \u0060valid\u0060, and the package\u0027s id, version and content hash, or every problem. Pass \u0060toolId\u0060 to also require that id.",
+        "parameters": [
+          {
+            "name": "toolId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishToolRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolCheckResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tools/{toolId}/candidates": {
+      "post": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "Save an edit as a candidate version",
+        "description": "Validated like \u0060mcc validate\u0060. Saving content that\u0027s already saved changes nothing; a version number already published with different content is refused (409).",
+        "parameters": [
+          {
+            "name": "toolId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveCandidateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolVersionChange"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tools/{toolId}/versions/{versionId}/promote": {
+      "post": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "Make a saved version live",
+        "description": "Retires the live version. When GitHub delivery is configured, first opens a pull request updating the tool\u0027s folder in the tools repository; if that fails (502), nothing changes. Promoting a retired version rolls back to it.",
+        "parameters": [
+          {
+            "name": "toolId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromoteResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tools/{toolId}/versions/{versionId}/retire": {
+      "post": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "Retire a candidate version",
+        "description": "The live version can\u0027t be retired (409): promote another version instead.",
+        "parameters": [
+          {
+            "name": "toolId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolVersionChange"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/instance-configs/validate": {
+      "post": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "Validate an instance config without saving it",
+        "description": "Always 200: \u0060valid\u0060 with every error, plus warnings about tool references the API\u0027s published tools can\u0027t satisfy.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckInstanceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceCheckResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/instance-configs/publish": {
+      "post": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "Import a config file from a repository as the instance\u0027s latest version",
+        "description": "Used by \u0060mcc instances publish\u0060. No pull request: the repository already has the file. Importing the latest content again changes nothing.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishInstanceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceConfigVersion"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/instance-configs": {
+      "post": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "Save a config from the dashboard as a new version",
+        "description": "Identity is the config\u0027s \u0060name\u0060 plus \u0060repo\u0060; a new pair creates the instance. With GitHub configured and a repo, first opens (or updates) a pull request in that repo updating \u0060.mcc/instances/\u003Cname\u003E.yaml\u0060; if that fails (502), nothing is saved. Pass \u0060base_version\u0060 to refuse the save (409) if someone saved in the meantime.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveInstanceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveInstanceResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/instance-configs/{name}": {
+      "get": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "An instance\u0027s latest config, for \u0060mcc run\u0060",
+        "description": "\u0060repo\u0060: the instance\u0027s repository (owner/name); leave it out for a local-only instance.",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceConfigResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/instances/{id}/versions": {
+      "get": {
+        "tags": [
+          "InstanceConfigEndpoints"
+        ],
+        "summary": "An instance\u0027s config versions, newest first",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InstanceVersionSummary"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/instances/{id}/versions/{number}": {
+      "get": {
+        "tags": [
+          "InstanceConfigEndpoints"
+        ],
+        "summary": "One config version with its YAML",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceVersionDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/delivery": {
+      "get": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "Whether promoting tools and saving instance configs open pull requests, and where",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ApiError": {
+        "required": [
+          "path",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "ApiInfo": {
+        "required": [
+          "name",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "ApiProblem": {
+        "required": [
+          "title",
+          "errors"
+        ],
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiError"
+            }
+          }
+        }
+      },
+      "ApprovedOutput": {
+        "enum": [
+          "pr_review_comment",
+          "pr_summary_comment",
+          "commit_status"
+        ]
+      },
+      "CheckInstanceRequest": {
+        "required": [
+          "yaml"
+        ],
+        "type": "object",
+        "properties": {
+          "yaml": {
+            "type": "string"
+          }
+        }
+      },
+      "DeliveryStatus": {
+        "required": [
+          "tools",
+          "instances"
+        ],
+        "type": "object",
+        "properties": {
+          "tools": {
+            "$ref": "#/components/schemas/DeliveryTarget"
+          },
+          "instances": {
+            "$ref": "#/components/schemas/DeliveryTarget"
+          }
+        }
+      },
+      "DeliveryTarget": {
+        "required": [
+          "configured",
+          "target",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "configured": {
+            "type": "boolean"
+          },
+          "target": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "FindingDetail": {
+        "required": [
+          "id",
+          "tool_run_id",
+          "tool_id",
+          "tool_version",
+          "file",
+          "line_start",
+          "line_end",
+          "severity",
+          "category",
+          "confidence",
+          "title",
+          "message",
+          "suggested_fix",
+          "fingerprint",
+          "in_diff",
+          "is_shadow",
+          "commit_sha"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tool_run_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tool_id": {
+            "type": "string"
+          },
+          "tool_version": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "line_start": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "line_end": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/Severity"
+          },
+          "category": {
+            "type": "string"
+          },
+          "confidence": {
+            "type": "number",
+            "format": "double"
+          },
+          "title": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "suggested_fix": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "fingerprint": {
+            "type": "string"
+          },
+          "in_diff": {
+            "type": "boolean"
+          },
+          "is_shadow": {
+            "type": "boolean"
+          },
+          "commit_sha": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "HealthStatus": {
+        "required": [
+          "status",
+          "database"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "database": {
+            "type": "string"
+          }
+        }
+      },
+      "IngestResult": {
+        "required": [
+          "accepted",
+          "duplicates",
+          "rejected"
+        ],
+        "type": "object",
+        "properties": {
+          "accepted": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "duplicates": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rejected": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RejectedEvent"
+            }
+          }
+        }
+      },
+      "InstanceCheckResponse": {
+        "required": [
+          "valid",
+          "name",
+          "content_hash",
+          "errors",
+          "warnings"
+        ],
+        "type": "object",
+        "properties": {
+          "valid": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "content_hash": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "InstanceConfigResponse": {
+        "required": [
+          "instance_id",
+          "name",
+          "repo",
+          "version",
+          "content_hash",
+          "yaml"
+        ],
+        "type": "object",
+        "properties": {
+          "instance_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "repo": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "content_hash": {
+            "type": "string"
+          },
+          "yaml": {
+            "type": "string"
+          }
+        }
+      },
+      "InstanceConfigVersion": {
+        "required": [
+          "instance_id",
+          "name",
+          "repo",
+          "version",
+          "content_hash",
+          "created"
+        ],
+        "type": "object",
+        "properties": {
+          "instance_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "repo": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "content_hash": {
+            "type": "string"
+          },
+          "created": {
+            "type": "boolean"
+          }
+        }
+      },
+      "InstanceDetail": {
+        "required": [
+          "instance",
+          "runs",
+          "findings",
+          "cost_usd",
+          "recent_runs"
+        ],
+        "type": "object",
+        "properties": {
+          "instance": {
+            "$ref": "#/components/schemas/InstanceSummary"
+          },
+          "runs": {
+            "$ref": "#/components/schemas/RunCounts"
+          },
+          "findings": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "cost_usd": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "recent_runs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RunSummary"
+            }
+          }
+        }
+      },
+      "InstanceSummary": {
+        "required": [
+          "id",
+          "name",
+          "repo",
+          "first_seen_at",
+          "run_count",
+          "last_run",
+          "config_version"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "repo": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "first_seen_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "run_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "last_run": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LastRun"
+              }
+            ]
+          },
+          "config_version": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "InstanceVersionDetail": {
+        "required": [
+          "instance_id",
+          "name",
+          "repo",
+          "number",
+          "content_hash",
+          "source",
+          "message",
+          "pull_request_url",
+          "created_at",
+          "runs",
+          "yaml"
+        ],
+        "type": "object",
+        "properties": {
+          "instance_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "repo": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "content_hash": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/InstanceVersionSource"
+          },
+          "message": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pull_request_url": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "runs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "yaml": {
+            "type": "string"
+          }
+        }
+      },
+      "InstanceVersionSource": {
+        "enum": [
+          "imported",
+          "human"
+        ]
+      },
+      "InstanceVersionSummary": {
+        "required": [
+          "number",
+          "content_hash",
+          "source",
+          "message",
+          "pull_request_url",
+          "created_at",
+          "runs"
+        ],
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "content_hash": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/InstanceVersionSource"
+          },
+          "message": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pull_request_url": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "runs": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "JsonElement": {},
+      "LastRun": {
+        "required": [
+          "id",
+          "started_at",
+          "status",
+          "mode",
+          "trigger",
+          "findings"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RunStatus"
+              }
+            ]
+          },
+          "mode": {
+            "$ref": "#/components/schemas/RunMode"
+          },
+          "trigger": {
+            "type": "string"
+          },
+          "findings": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "OutputDetail": {
+        "required": [
+          "id",
+          "output_type",
+          "target",
+          "finding_ids",
+          "executed_at"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "output_type": {
+            "$ref": "#/components/schemas/ApprovedOutput"
+          },
+          "target": {
+            "type": "string"
+          },
+          "finding_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "executed_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PromoteResponse": {
+        "required": [
+          "version",
+          "previously_live",
+          "pull_request",
+          "note"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "$ref": "#/components/schemas/ToolVersionChange"
+          },
+          "previously_live": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pull_request": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PullRequestLink"
+              }
+            ]
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PublishInstanceRequest": {
+        "required": [
+          "repo",
+          "yaml"
+        ],
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "yaml": {
+            "type": "string"
+          }
+        }
+      },
+      "PublishToolRequest": {
+        "required": [
+          "files"
+        ],
+        "type": "object",
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ToolFileDto"
+            }
+          }
+        }
+      },
+      "PublishToolResponse": {
+        "required": [
+          "tool_id",
+          "version",
+          "content_hash",
+          "status",
+          "created",
+          "previously_live"
+        ],
+        "type": "object",
+        "properties": {
+          "tool_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "content_hash": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "created": {
+            "type": "boolean"
+          },
+          "previously_live": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PullRequestLink": {
+        "required": [
+          "number",
+          "url",
+          "reused"
+        ],
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "url": {
+            "type": "string"
+          },
+          "reused": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RejectedEvent": {
+        "required": [
+          "index",
+          "event_id",
+          "error"
+        ],
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "event_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "RunCounts": {
+        "required": [
+          "succeeded",
+          "partial",
+          "failed",
+          "running"
+        ],
+        "type": "object",
+        "properties": {
+          "succeeded": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "partial": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "running": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "RunDetail": {
+        "required": [
+          "run",
+          "actor",
+          "mcc_version",
+          "input_tokens",
+          "output_tokens",
+          "error",
+          "instance_hash",
+          "config_version",
+          "tool_runs",
+          "skipped",
+          "findings",
+          "outputs"
+        ],
+        "type": "object",
+        "properties": {
+          "run": {
+            "$ref": "#/components/schemas/RunSummary"
+          },
+          "actor": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "mcc_version": {
+            "type": "string"
+          },
+          "input_tokens": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "output_tokens": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "error": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instance_hash": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "config_version": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "tool_runs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ToolRunDetail"
+            }
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkipDetail"
+            }
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FindingDetail"
+            }
+          },
+          "outputs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OutputDetail"
+            }
+          }
+        }
+      },
+      "RunMode": {
+        "enum": [
+          "repo",
+          "local"
+        ]
+      },
+      "RunStatus": {
+        "enum": [
+          "succeeded",
+          "partial",
+          "failed",
+          null
+        ]
+      },
+      "RunSummary": {
+        "required": [
+          "id",
+          "instance_id",
+          "instance",
+          "repo",
+          "pull_request",
+          "mode",
+          "trigger",
+          "status",
+          "adapter",
+          "model",
+          "commit_sha",
+          "diff_base",
+          "started_at",
+          "completed_at",
+          "duration_ms",
+          "cost_usd",
+          "tool_runs",
+          "findings"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "instance_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "repo": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pull_request": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/RunMode"
+          },
+          "trigger": {
+            "type": "string"
+          },
+          "status": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RunStatus"
+              }
+            ]
+          },
+          "adapter": {
+            "type": "string"
+          },
+          "model": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "commit_sha": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "diff_base": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "completed_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "duration_ms": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "cost_usd": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "tool_runs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "findings": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SaveCandidateRequest": {
+        "required": [
+          "files"
+        ],
+        "type": "object",
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ToolFileDto"
+            }
+          },
+          "base_version_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "SaveInstanceRequest": {
+        "required": [
+          "repo",
+          "yaml"
+        ],
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "yaml": {
+            "type": "string"
+          },
+          "base_version": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "message": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "SaveInstanceResponse": {
+        "required": [
+          "version",
+          "pull_request",
+          "note"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "$ref": "#/components/schemas/InstanceConfigVersion"
+          },
+          "pull_request": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PullRequestLink"
+              }
+            ]
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Severity": {
+        "enum": [
+          "info",
+          "low",
+          "medium",
+          "high",
+          "critical"
+        ]
+      },
+      "SkipDetail": {
+        "required": [
+          "tool_id",
+          "version",
+          "stage",
+          "reason",
+          "detail"
+        ],
+        "type": "object",
+        "properties": {
+          "tool_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "stage": {
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/SkipReason"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "SkipReason": {
+        "enum": [
+          "condition",
+          "adaptive",
+          "budget",
+          "missing_input"
+        ]
+      },
+      "ToolCheckResponse": {
+        "required": [
+          "valid",
+          "tool_id",
+          "version",
+          "content_hash",
+          "errors"
+        ],
+        "type": "object",
+        "properties": {
+          "valid": {
+            "type": "boolean"
+          },
+          "tool_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "content_hash": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            }
+          }
+        }
+      },
+      "ToolDetail": {
+        "required": [
+          "id",
+          "first_seen_at",
+          "versions"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "first_seen_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ToolVersionDetail"
+            }
+          }
+        }
+      },
+      "ToolExitStatus": {
+        "enum": [
+          "ok",
+          "timeout",
+          "error"
+        ]
+      },
+      "ToolFileDto": {
+        "required": [
+          "path",
+          "content"
+        ],
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "encoding": {
+            "type": "string",
+            "default": "utf-8"
+          }
+        }
+      },
+      "ToolPackageResponse": {
+        "required": [
+          "tool_id",
+          "version",
+          "content_hash",
+          "status",
+          "files"
+        ],
+        "type": "object",
+        "properties": {
+          "tool_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "content_hash": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ToolFileDto"
+            }
+          }
+        }
+      },
+      "ToolRunDetail": {
+        "required": [
+          "id",
+          "tool_id",
+          "version",
+          "content_hash",
+          "stage",
+          "exit_status",
+          "valid_output",
+          "validation_errors",
+          "finding_count",
+          "verdict",
+          "model",
+          "duration_ms",
+          "input_tokens",
+          "output_tokens",
+          "cost_usd",
+          "is_shadow"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tool_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "content_hash": {
+            "type": "string"
+          },
+          "stage": {
+            "type": "string"
+          },
+          "exit_status": {
+            "$ref": "#/components/schemas/ToolExitStatus"
+          },
+          "valid_output": {
+            "type": "boolean"
+          },
+          "validation_errors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "finding_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "verdict": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Verdict"
+              }
+            ]
+          },
+          "model": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "duration_ms": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "input_tokens": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "output_tokens": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "cost_usd": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "is_shadow": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ToolSummary": {
+        "required": [
+          "id",
+          "first_seen_at",
+          "versions"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "first_seen_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ToolVersionSummary"
+            }
+          }
+        }
+      },
+      "ToolVersionChange": {
+        "required": [
+          "version_id",
+          "tool_id",
+          "version",
+          "content_hash",
+          "status",
+          "changed"
+        ],
+        "type": "object",
+        "properties": {
+          "version_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tool_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "content_hash": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ToolVersionStatus"
+          },
+          "changed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ToolVersionDetail": {
+        "required": [
+          "id",
+          "tool_id",
+          "version",
+          "content_hash",
+          "status",
+          "source",
+          "first_seen_at",
+          "published_at",
+          "promoted_at",
+          "base_version_id",
+          "pull_request_url",
+          "has_package",
+          "manifest",
+          "instructions",
+          "output_schema",
+          "usage"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tool_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "content_hash": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ToolVersionStatus"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ToolVersionSource"
+          },
+          "first_seen_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "published_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "promoted_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "base_version_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "pull_request_url": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "has_package": {
+            "type": "boolean"
+          },
+          "manifest": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instructions": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "output_schema": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "usage": {
+            "$ref": "#/components/schemas/VersionUsage"
+          }
+        }
+      },
+      "ToolVersionFiles": {
+        "required": [
+          "version_id",
+          "tool_id",
+          "version",
+          "content_hash",
+          "complete",
+          "files"
+        ],
+        "type": "object",
+        "properties": {
+          "version_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tool_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "content_hash": {
+            "type": "string"
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ToolFileDto"
+            }
+          }
+        }
+      },
+      "ToolVersionSource": {
+        "enum": [
+          "imported",
+          "human",
+          "proposal"
+        ]
+      },
+      "ToolVersionStatus": {
+        "enum": [
+          "observed",
+          "candidate",
+          "live",
+          "retired"
+        ]
+      },
+      "ToolVersionSummary": {
+        "required": [
+          "id",
+          "version",
+          "content_hash",
+          "status",
+          "source",
+          "has_content",
+          "first_seen_at"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "string"
+          },
+          "content_hash": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ToolVersionStatus"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ToolVersionSource"
+          },
+          "has_content": {
+            "type": "boolean"
+          },
+          "first_seen_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ToolVersionWithRuns": {
+        "required": [
+          "version",
+          "recent_runs"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "$ref": "#/components/schemas/ToolVersionDetail"
+          },
+          "recent_runs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VersionRun"
+            }
+          }
+        }
+      },
+      "ValidationError": {
+        "required": [
+          "path",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "Verdict": {
+        "enum": [
+          "pass",
+          "fail",
+          null
+        ]
+      },
+      "VersionRun": {
+        "required": [
+          "run_id",
+          "tool_run_id",
+          "instance",
+          "repo",
+          "started_at",
+          "exit_status",
+          "valid_output",
+          "finding_count",
+          "model"
+        ],
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tool_run_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "repo": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "exit_status": {
+            "$ref": "#/components/schemas/ToolExitStatus"
+          },
+          "valid_output": {
+            "type": "boolean"
+          },
+          "finding_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "model": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "VersionUsage": {
+        "required": [
+          "tool_runs",
+          "invalid_outputs",
+          "findings",
+          "last_used_at"
+        ],
+        "type": "object",
+        "properties": {
+          "tool_runs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "invalid_outputs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "findings": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "last_used_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "Mcc.Api"
+    },
+    {
+      "name": "EventsEndpoints"
+    },
+    {
+      "name": "RunsEndpoints"
+    },
+    {
+      "name": "InstancesEndpoints"
+    },
+    {
+      "name": "ToolsEndpoints"
+    },
+    {
+      "name": "ToolPackageEndpoints"
+    },
+    {
+      "name": "InstanceConfigEndpoints"
+    }
+  ]
+}

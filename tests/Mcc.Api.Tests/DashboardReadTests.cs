@@ -115,6 +115,9 @@ public sealed class DashboardReadTests(ApiFixture api)
         var runs = await GetAsync($"/api/runs?instance_id={id}");
 
         Assert.Equal([sample.RunId], runs.EnumerateArray().Select(r => r.GetProperty("id").GetGuid()));
+        var run = runs[0];
+        Assert.Equal(id, run.GetProperty("instance_id").GetGuid());
+        Assert.Equal(12, run.GetProperty("pull_request").GetInt32());
     }
 
     [Fact]
@@ -136,6 +139,25 @@ public sealed class DashboardReadTests(ApiFixture api)
         var correctness = Assert.Single((await GetAsync($"/api/tools/{sample.Correctness.ToolId}")).GetProperty("versions").EnumerateArray());
         Assert.False(correctness.TryGetProperty("manifest", out var manifest) && manifest.ValueKind == JsonValueKind.String);
         Assert.Equal(1, correctness.GetProperty("usage").GetProperty("invalid_outputs").GetInt32());
+    }
+
+    [Fact]
+    public async Task Files_of_a_version_seen_only_in_telemetry_are_rebuilt_from_its_snapshot()
+    {
+        var sample = new SampleRun(UniqueRepo(), UniquePrefix());
+        await SendAsync(sample.Events);
+        var security = (await GetAsync($"/api/tools/{sample.Security.ToolId}")).GetProperty("versions")[0].GetProperty("id").GetGuid();
+        var correctness = (await GetAsync($"/api/tools/{sample.Correctness.ToolId}")).GetProperty("versions")[0].GetProperty("id").GetGuid();
+
+        var files = await GetAsync($"/api/tools/{sample.Security.ToolId}/versions/{security}/files");
+
+        Assert.False(files.GetProperty("complete").GetBoolean());
+        Assert.Equal(["tool.yaml", "SKILL.md", "output.schema.json"],
+            files.GetProperty("files").EnumerateArray().Select(f => f.GetProperty("path").GetString()));
+
+        // No snapshot: nothing to show.
+        var missing = await _client.GetAsync($"/api/tools/{sample.Correctness.ToolId}/versions/{correctness}/files", Ct);
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
     }
 
     [Fact]

@@ -7,6 +7,7 @@ A modular system for running AI agent tools anywhere in the development workflow
 - .NET 10 SDK
 - Git
 - Docker Desktop, for the dashboard database and its tests
+- Node.js 20.19 or later (with npm), for the dashboard UI
 - [Claude Code](https://code.claude.com/docs/en/setup), logged in, for instances that use the `claude-code` adapter
 
 ## Build and test
@@ -14,6 +15,15 @@ A modular system for running AI agent tools anywhere in the development workflow
 ```sh
 dotnet build MCC.slnx
 dotnet test --solution MCC.slnx
+```
+
+The dashboard UI has its own tests and build:
+
+```sh
+cd web/dashboard
+npm ci          # first time
+npm test        # vitest
+npm run build   # type-check and production build
 ```
 
 One test calls the real Claude Code and uses your logged-in account. It is skipped by default; run it explicitly with:
@@ -25,13 +35,40 @@ dotnet test --project tests/Mcc.Adapters.Tests -- --explicit only
 ## Local dev environment
 
 ```powershell
-.\dev-start.ps1    # PostgreSQL (Docker) + the API on http://localhost:5191; sets MCC_API_URL/MCC_API_TOKEN in this session
-.\dev-stop.ps1     # stops both; the data is kept (-DeleteData removes it)
+.\dev-start.ps1    # PostgreSQL (Docker), the API on http://localhost:5191, the dashboard on http://localhost:5173;
+                   # sets MCC_API_URL/MCC_API_TOKEN in this session
+.\dev-stop.ps1     # stops all three; the data is kept (-DeleteData removes it)
 ```
 
-Run them as `.\dev-start.ps1` from the repo root, not with `powershell -File`, so the environment variables stay in your session. API logs go to `.dev/`.
+Run them as `.\dev-start.ps1` from the repo root, not with `powershell -File`, so the environment variables stay in your session. Logs go to `.dev/`. `-NoDashboard` starts only the database and the API; the first start installs the dashboard's packages.
 
 To try `mcc` without using Claude, make any uncommitted change (e.g. add a line to this README) and run `mcc run demo-mock`. It uses the mock adapter with the canned answers in `.mcc/mock/`.
+
+## Dashboard
+
+Open http://localhost:5173 after `.\dev-start.ps1`. The UI lives in `web/dashboard` (Vite, React, TypeScript, [Mantine](https://mantine.dev) components, TanStack Query).
+
+- **No token in the browser.** The dashboard calls `/api/...` on its own address; its dev server forwards those requests to the API (`MCC_API_URL`) and adds the token (`MCC_API_TOKEN`, default `mcc-dev-token`). Requests from other websites' pages are refused (403), so a page you visit can't use the dashboard to reach the API.
+- **Typed API client.** `src/api/schema.d.ts` holds TypeScript types for every endpoint, generated from `src/api/openapi.json`, a copy of the API's OpenAPI description. Tests on both sides fail when they drift apart. After changing the API:
+
+  ```powershell
+  $env:MCC_UPDATE_OPENAPI = "1"; dotnet test --project tests/Mcc.Api.Tests; Remove-Item Env:MCC_UPDATE_OPENAPI   # updates openapi.json
+  cd web/dashboard; npm run api:generate                                                                            # updates schema.d.ts
+  ```
+
+  Then `npm run build` shows anything in the UI that no longer fits.
+
+What's there so far:
+
+- **Instances**: every instance with its latest run. Open one for run totals (by outcome, findings, cost), its runs (newest first, with older pages on demand), and its saved config versions with their YAML.
+- **Runs**: what the run reviewed (repository, PR, commit, config version), each tool's result (exit status, valid or invalid output and why, findings, time, tokens, cost), skipped tools and why, findings (most severe first, filterable by severity and tool; shadow findings hidden unless asked for), and what was posted, linked to the comment or commit on GitHub. Pages showing a run in progress refresh every 5 seconds.
+- **Tools**: each tool's live version and pending candidates. Open one for every version with its usage (runs, invalid outputs, findings), and for the selected version: its files, its changes against any other version (by default the one it was edited from), and the runs that used it.
+- **Instance editor** (Edit config on an instance, Edit from vN on any saved version, or New instance): the pipeline as a board. Stages are columns, run left to right; drag tools in from the library, between stages, and within a stage, and drag stages to reorder them. Each tool's settings set its version pin (`^1.0.0` follows the live version; an exact version pins it) and the paths that must change for it to run. Settings covers where it runs (pull requests, locally), pull request events, agent runtime and model, what it may post, and a budget. Every change edits the YAML in place, keeping comments; the YAML tab edits it directly and Changes shows the diff. The API validates the config as you go, marking problems on the stage or tool they belong to, and warns about tools it can't provide. **Save** asks what changed, then opens (or updates) a pull request in the instance's repository changing `.mcc/instances/<name>.yaml`, and adds the next config version. If someone saved in the meantime, the save is refused instead of overwriting theirs. See [ADR-0006](docs/adr/0006-instance-editor-board.md).
+- **Tool editor** (Edit on any version): edits every file of the tool in a code editor ([Monaco](https://microsoft.github.io/monaco-editor/), bundled, not loaded from a CDN). The version number starts at the next free patch version, since saved versions never change. Each edit is validated by the API (the same checks as `mcc validate`) half a second after you stop typing; clicking a problem opens its file. Changes shows your edit against the starting version. **Save as candidate** stores it without affecting runs; back on the tool, **Promote** makes it live (opening the tools pull request first, when GitHub delivery is configured), **Retire** discards a candidate, and promoting a retired version rolls back to it. Leaving with unsaved changes asks first.
+
+Usage and cost show "n/a" when a run didn't report them. Finding text comes from an agent reading untrusted code, so it's shown as plain text, and GitHub links are built only from values that pass strict checks.
+
+To run the dashboard by hand: `npm run dev` in `web/dashboard` (with the API running).
 
 ## Dashboard API
 
@@ -47,12 +84,13 @@ dotnet run --project src/Mcc.Api       # http://localhost:5191, applies migratio
 | `GET /health` | Checks the database connection (no token needed) |
 | `POST /api/events` | Stores a JSON array of telemetry events (up to 5000). Safe to resend: events already stored count as duplicates. Returns `{ accepted, duplicates, rejected: [{ index, event_id, error }] }`. |
 | `GET /api/runs` | Runs, newest first. Filters: `instance`, `instance_id`, `repo`, `limit` (max 200), `before` (for paging). |
-| `GET /api/runs/{id}` | One run with its tool runs, skipped tools, findings, and outputs |
+| `GET /api/runs/{id}` | One run with its tool runs, skipped tools, findings, and outputs, plus the config version it used (matched by `instance_hash`) |
 | `GET /api/instances` | Every instance, most recently active first, with its run count and latest run |
 | `GET /api/instances/{id}` | One instance: runs by outcome (succeeded, partial, failed, running), total findings and cost, and its 50 most recent runs |
 | `GET /api/tools` | Tools and every version seen, and whether each version's content has arrived |
 | `GET /api/tools/{toolId}` | One tool: every version with its full content and usage (tool runs, invalid outputs, findings, last used) |
 | `GET /api/tools/{toolId}/versions/{versionId}` | One version and the runs that used it |
+| `GET /api/tools/{toolId}/versions/{versionId}/files` | Every file of one version (`complete: false` when rebuilt from a run's snapshot) |
 | `POST /api/tools/publish` | Stores one tool package (`{ files: [{ path, content, encoding }] }`) and makes it the tool's live version. Validated like `mcc validate`; 400 lists every problem. Publishing the same content again changes nothing; different content under an already published version is refused with 409 (bump the version). |
 | `GET /api/tools/{toolId}/package?version=` | The package a run should use. An exact version returns that version even if retired; a range (default `*`) returns the live version if it satisfies the range, else 404. |
 | `GET /api/tool-packages` | Every tool's live package |
@@ -149,7 +187,7 @@ With an API configured, `mcc run` uses the published tools: a range like `^1.0.0
 
 ### Instance configs in the dashboard
 
-`mcc instances publish` imports the repository's `.mcc/instances/*.yaml` into the dashboard's database. Each instance (a name plus the repository from the `origin` remote) keeps a numbered history of its configs, stored exactly as written, comments included. The dashboard's saves add versions and open pull requests (see the Dashboard API section).
+`mcc instances publish` imports the repository's `.mcc/instances/*.yaml` into the dashboard's database. Each instance (a name plus the repository from the `origin` remote) keeps a numbered history of its configs, stored exactly as written, comments included. The dashboard's saves (its instance editor) add versions and open pull requests (see the Dashboard API section). An instance whose config was never imported can't be edited in the dashboard until it is, so its first saved version is the repository's file.
 
 With an API configured, `mcc run <name>` uses the instance's latest saved config, and says so (`config from API (version 3)`). If the local file differs, for example while a pull request is waiting, it says that too; pass the file's path (`mcc run .mcc/instances/pr-review.yaml`) to run the file instead. If the API is unreachable or has no saved config, the run uses the file. Every run records its config's content hash, so the dashboard can tell which config version each run used.
 
@@ -190,4 +228,4 @@ The workflow checks out the PR's head commit (so comment lines match), with full
 | `.mcc/instances/` | This repo's own pipeline configs |
 | `tests/` | xUnit test projects |
 | `docs/adr/` | Architecture decision records |
-test line
+| `web/dashboard/` | The dashboard UI (React + TypeScript) |

@@ -27,6 +27,9 @@ public sealed record RunRequest
 
     /// <summary>Content hash of the instance config's file (<c>InstanceConfigHash</c>), recorded with the run when known.</summary>
     public string? InstanceHash { get; init; }
+
+    /// <summary>The pull request being reviewed, when the run is for one (recorded with the run).</summary>
+    public int? PullRequest { get; init; }
 }
 
 public sealed record RunResult

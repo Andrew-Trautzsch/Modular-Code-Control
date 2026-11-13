@@ -1,5 +1,9 @@
 using Mcc.Api.Data;
+using Mcc.Api.Tools;
 using Mcc.Core;
+using Mcc.Core.Serialization;
+using Mcc.Core.Tools;
+using Mcc.Runner.Tools;
 using Microsoft.EntityFrameworkCore;
 
 namespace Mcc.Api.Endpoints;
@@ -31,15 +35,57 @@ public sealed record VersionRun(
 
 public sealed record ToolVersionWithRuns(ToolVersionDetail Version, IReadOnlyList<VersionRun> RecentRuns);
 
+/// <summary>A version's files, for viewing, diffing, and as the starting point of an edit.</summary>
+/// <param name="Complete">
+/// True when these are the version's full package. False for a version only seen in telemetry: the files are rebuilt
+/// from its snapshot (manifest, instructions, output schema), so any other files it had are missing.
+/// </param>
+public sealed record ToolVersionFiles(
+    Guid VersionId, string ToolId, string Version, string ContentHash, bool Complete, IReadOnlyList<ToolFileDto> Files);
+
 public static class ToolsEndpoints
 {
     public const int RecentRuns = 50;
 
     public static void MapToolsEndpoints(this RouteGroupBuilder api)
     {
-        api.MapGet("/tools", ListAsync).WithSummary("List tools and every version seen in telemetry");
-        api.MapGet("/tools/{toolId}", GetAsync).WithSummary("One tool with every version's content and usage, newest first");
-        api.MapGet("/tools/{toolId}/versions/{versionId:guid}", GetVersionAsync).WithSummary("One tool version, its usage, and its recent runs");
+        api.MapGet("/tools", ListAsync).WithSummary("List tools and every version seen in telemetry")
+            .Returns<List<ToolSummary>>();
+        api.MapGet("/tools/{toolId}", GetAsync).WithSummary("One tool with every version's content and usage, newest first")
+            .Returns<ToolDetail>().Produces(StatusCodes.Status404NotFound);
+        api.MapGet("/tools/{toolId}/versions/{versionId:guid}", GetVersionAsync).WithSummary("One tool version, its usage, and its recent runs")
+            .Returns<ToolVersionWithRuns>().Produces(StatusCodes.Status404NotFound);
+        api.MapGet("/tools/{toolId}/versions/{versionId:guid}/files", GetFilesAsync).WithSummary("Every file of one tool version")
+            .WithDescription("`complete` is false for a version only seen in telemetry (rebuilt from its snapshot); 404 when not even its snapshot has arrived.")
+            .Returns<ToolVersionFiles>().Produces(StatusCodes.Status404NotFound);
+    }
+
+    private static async Task<IResult> GetFilesAsync(MccDbContext db, string toolId, Guid versionId, CancellationToken ct)
+    {
+        var version = await db.ToolVersions.AsNoTracking().SingleOrDefaultAsync(v => v.ToolId == toolId && v.Id == versionId, ct);
+        if (version is null || (version.FilesJson is null && version.Manifest is null))
+        {
+            return Results.NotFound();
+        }
+
+        if (version.FilesJson is not null)
+        {
+            return Results.Ok(new ToolVersionFiles(version.Id, version.ToolId, version.Version, version.ContentHash, true, ToolPublisher.Files(version)));
+        }
+
+        List<ToolFileDto> files = [new(ToolPackageReader.ManifestFileName, version.Manifest!)];
+        if (version.Instructions is not null)
+        {
+            files.Add(new(ToolPackageReader.SkillFileName, version.Instructions));
+        }
+
+        if (version.OutputSchema is not null)
+        {
+            var schemaPath = MccYaml.Deserialize<ToolManifest>(version.Manifest!).Value?.Output?.Schema;
+            files.Add(new(Identifiers.IsSafeRelativePath(schemaPath ?? "") ? schemaPath! : "output.schema.json", version.OutputSchema));
+        }
+
+        return Results.Ok(new ToolVersionFiles(version.Id, version.ToolId, version.Version, version.ContentHash, false, files));
     }
 
     private static async Task<IResult> ListAsync(MccDbContext db, CancellationToken ct)

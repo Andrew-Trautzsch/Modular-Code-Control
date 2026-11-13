@@ -30,7 +30,7 @@ public sealed class PipelineRunner(IToolSource tools, AdapterRegistry adapters, 
         var runId = Guid.CreateVersion7();
         var stopwatch = Stopwatch.StartNew();
         var instance = request.Instance;
-        var events = new RunTelemetry(telemetry, instance.Name, runId, request.Mode) { InstanceHash = request.InstanceHash };
+        var events = new RunTelemetry(telemetry, instance.Name, runId, request.Mode) { InstanceHash = request.InstanceHash, PullRequest = request.PullRequest };
 
         // 1. Config, mode, adapter.
         var configErrors = InstanceConfigParser.Validate(instance).Errors;

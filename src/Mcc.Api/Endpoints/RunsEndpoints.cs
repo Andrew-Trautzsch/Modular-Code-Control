@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Mcc.Api.Data;
 using Mcc.Core;
 using Mcc.Core.Findings;
@@ -6,10 +7,19 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Mcc.Api.Endpoints;
 
+/// <param name="PullRequest">The pull request number in <paramref name="Repo"/> the run reviewed, if any.</param>
 public sealed record RunSummary(
-    Guid Id, string Instance, string? Repo, RunMode Mode, string Trigger, RunStatus? Status, string Adapter, string? Model,
-    string? CommitSha, string? DiffBase, DateTimeOffset StartedAt, DateTimeOffset? CompletedAt, long? DurationMs,
-    decimal? CostUsd, int ToolRuns, int Findings);
+    Guid Id, Guid InstanceId, string Instance, string? Repo, int? PullRequest, RunMode Mode, string Trigger, RunStatus? Status,
+    string Adapter, string? Model, string? CommitSha, string? DiffBase, DateTimeOffset StartedAt, DateTimeOffset? CompletedAt,
+    long? DurationMs, decimal? CostUsd, int ToolRuns, int Findings)
+{
+    /// <summary>The database query shape, shared by every endpoint that lists runs.</summary>
+    internal static readonly Expression<Func<RunRecord, RunSummary>> FromRecord = r => new RunSummary(
+        r.Id, r.InstanceId, r.Instance!.Name, r.Repo, r.PullRequest, r.Mode, r.Trigger, r.Status, r.Adapter, r.Model, r.CommitSha,
+        r.DiffBase, r.StartedAt, r.CompletedAt, r.DurationMs, r.CostUsd, r.ToolRuns.Count, r.Findings.Count);
+
+    internal static readonly Func<RunRecord, RunSummary> From = FromRecord.Compile();
+}
 
 public sealed record ToolRunDetail(
     Guid Id, string ToolId, string Version, string ContentHash, string Stage, ToolExitStatus ExitStatus, bool ValidOutput,
@@ -25,8 +35,11 @@ public sealed record FindingDetail(
 
 public sealed record OutputDetail(Guid Id, ApprovedOutput OutputType, string Target, IReadOnlyList<Guid> FindingIds, DateTimeOffset ExecutedAt);
 
+/// <param name="InstanceHash">Content hash of the instance config the run used, when the runner reported it.</param>
+/// <param name="ConfigVersion">The instance's saved config version with that hash, if there is one.</param>
 public sealed record RunDetail(
     RunSummary Run, string? Actor, string MccVersion, long? InputTokens, long? OutputTokens, string? Error,
+    string? InstanceHash, int? ConfigVersion,
     IReadOnlyList<ToolRunDetail> ToolRuns, IReadOnlyList<SkipDetail> Skipped, IReadOnlyList<FindingDetail> Findings,
     IReadOnlyList<OutputDetail> Outputs);
 
@@ -36,8 +49,9 @@ public static class RunsEndpoints
 
     public static void MapRunsEndpoints(this RouteGroupBuilder api)
     {
-        api.MapGet("/runs", ListAsync).WithSummary("List runs, newest first");
-        api.MapGet("/runs/{id:guid}", GetAsync).WithSummary("One run with its tool runs, skipped tools, findings, and outputs");
+        api.MapGet("/runs", ListAsync).WithSummary("List runs, newest first").Returns<List<RunSummary>>();
+        api.MapGet("/runs/{id:guid}", GetAsync).WithSummary("One run with its tool runs, skipped tools, findings, and outputs")
+            .Returns<RunDetail>().Produces(StatusCodes.Status404NotFound);
     }
 
     /// <param name="before">Only runs that started before this time, for paging (pass the last run's started_at).</param>
@@ -69,9 +83,7 @@ public static class RunsEndpoints
         var runs = await query
             .OrderByDescending(r => r.StartedAt)
             .Take(Math.Clamp(limit ?? 50, 1, MaxPageSize))
-            .Select(r => new RunSummary(
-                r.Id, r.Instance!.Name, r.Repo, r.Mode, r.Trigger, r.Status, r.Adapter, r.Model, r.CommitSha, r.DiffBase,
-                r.StartedAt, r.CompletedAt, r.DurationMs, r.CostUsd, r.ToolRuns.Count, r.Findings.Count))
+            .Select(RunSummary.FromRecord)
             .ToListAsync(ct);
 
         return Results.Ok(runs);
@@ -93,12 +105,14 @@ public static class RunsEndpoints
             return Results.NotFound();
         }
 
-        var summary = new RunSummary(
-            run.Id, run.Instance!.Name, run.Repo, run.Mode, run.Trigger, run.Status, run.Adapter, run.Model, run.CommitSha,
-            run.DiffBase, run.StartedAt, run.CompletedAt, run.DurationMs, run.CostUsd, run.ToolRuns.Count, run.Findings.Count);
+        var summary = RunSummary.From(run);
+        var configVersion = run.InstanceHash is null
+            ? null
+            : await db.InstanceVersions.Where(v => v.InstanceId == run.InstanceId && v.ContentHash == run.InstanceHash)
+                .MaxAsync(v => (int?)v.Number, ct);
 
         return Results.Ok(new RunDetail(
-            summary, run.Actor, run.MccVersion, run.InputTokens, run.OutputTokens, run.Error,
+            summary, run.Actor, run.MccVersion, run.InputTokens, run.OutputTokens, run.Error, run.InstanceHash, configVersion,
             [.. run.ToolRuns.OrderBy(t => t.CompletedAt).Select(t => new ToolRunDetail(
                 t.Id, t.ToolVersion!.ToolId, t.ToolVersion.Version, t.ToolVersion.ContentHash, t.Stage, t.ExitStatus,
                 t.ValidOutput, t.ValidationErrors, t.FindingCount, t.Verdict, t.Model, t.DurationMs, t.InputTokens,

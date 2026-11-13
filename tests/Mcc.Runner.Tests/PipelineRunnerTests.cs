@@ -173,6 +173,19 @@ public sealed class PipelineRunnerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Run_started_records_the_config_hash_and_pull_request()
+    {
+        await Runner().RunAsync(new RunRequest
+        {
+            Instance = Config(), RepositoryPath = _repo.Root, InstanceHash = "abc123", PullRequest = 42,
+        }, Ct);
+
+        var started = Assert.IsType<RunStarted>(_telemetry.Events[0]);
+        Assert.Equal("abc123", started.InstanceHash);
+        Assert.Equal(42, started.PullRequest);
+    }
+
+    [Fact]
     public async Task Tool_snapshots_are_recorded_only_once()
     {
         await RunAsync();

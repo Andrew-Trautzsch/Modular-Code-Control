@@ -93,6 +93,22 @@ public sealed class ToolEditingTests : IAsyncDisposable
         (await GetAsync($"/api/tools/{toolId}/versions/{versionId}")).GetProperty("version").GetProperty("status").GetString()!;
 
     [Fact]
+    public async Task A_saved_versions_files_are_its_full_package()
+    {
+        var (id, _, candidate) = await LiveAndCandidateAsync();
+
+        var files = await GetAsync($"/api/tools/{id}/versions/{candidate}/files");
+
+        Assert.True(files.GetProperty("complete").GetBoolean());
+        Assert.Equal("1.1.0", files.GetProperty("version").GetString());
+        var expected = TestTools.Package(id, "1.1.0", "\nAlso check logging.\n").Files;
+        var actual = files.GetProperty("files").EnumerateArray()
+            .ToDictionary(f => f.GetProperty("path").GetString()!, f => f.GetProperty("content").GetString()!);
+        Assert.Equal(expected.Select(f => f.Path).Order(), actual.Keys.Order());
+        Assert.EndsWith("Also check logging.\n", actual["SKILL.md"], StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Validate_reports_the_package_or_every_problem()
     {
         var id = TestTools.UniqueId("val");

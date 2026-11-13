@@ -32,6 +32,9 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 {
     options.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower;
     options.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower));
+
+    // Numbers are numbers: the web default also accepts "42", which would describe every count as number-or-string.
+    options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict;
 });
 
 var app = builder.Build();
@@ -43,17 +46,21 @@ if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
     await scope.ServiceProvider.GetRequiredService<MccDbContext>().Database.MigrateAsync();
 }
 
-if (app.Environment.IsDevelopment())
+// The OpenAPI description (/openapi/v1.json): the dashboard's API client is generated from it, and a test keeps the
+// dashboard's copy up to date.
+if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing"))
 {
     app.MapOpenApi();
 }
 
-app.MapGet("/", () => new { Name = "MCC API", Version = MccInfo.Version });
+app.MapGet("/", () => new ApiInfo("MCC API", MccInfo.Version));
 
 app.MapGet("/health", async (MccDbContext db, CancellationToken ct) =>
-    await db.Database.CanConnectAsync(ct)
-        ? Results.Ok(new { Status = "healthy", Database = "connected" })
-        : Results.Json(new { Status = "unhealthy", Database = "unreachable" }, statusCode: StatusCodes.Status503ServiceUnavailable));
+        await db.Database.CanConnectAsync(ct)
+            ? Results.Ok(new HealthStatus("healthy", "connected"))
+            : Results.Json(new HealthStatus("unhealthy", "unreachable"), statusCode: StatusCodes.Status503ServiceUnavailable))
+    .Produces<HealthStatus>()
+    .Produces<HealthStatus>(StatusCodes.Status503ServiceUnavailable);
 
 // Everything under /api needs a token.
 var api = app.MapGroup("/api").AddEndpointFilter<ApiTokenFilter>();
@@ -69,3 +76,9 @@ app.Run();
 
 /// <summary>Exposed so integration tests can host the API in memory.</summary>
 public partial class Program;
+
+public sealed record ApiInfo(string Name, string Version);
+
+/// <param name="Status"><c>healthy</c> or <c>unhealthy</c>.</param>
+/// <param name="Database"><c>connected</c> or <c>unreachable</c>.</param>
+public sealed record HealthStatus(string Status, string Database);

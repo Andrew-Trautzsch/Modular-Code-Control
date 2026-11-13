@@ -1,0 +1,213 @@
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api, ApiRequestError, unreachableMessage, unwrap, type Schemas } from "./client";
+
+/** Query keys, in one place so screens that change data can refresh what depends on it. */
+export const keys = {
+  health: ["health"] as const,
+  instances: ["instances"] as const,
+  instance: (id: string) => ["instances", id] as const,
+  instanceRuns: (id: string) => ["instances", id, "runs"] as const,
+  instanceVersions: (id: string) => ["instances", id, "versions"] as const,
+  instanceVersion: (id: string, number: number) => ["instances", id, "versions", number] as const,
+  run: (id: string) => ["runs", id] as const,
+  tools: ["tools"] as const,
+  tool: (id: string) => ["tools", id] as const,
+  toolVersion: (id: string, versionId: string) => ["tools", id, "versions", versionId] as const,
+  toolFiles: (id: string, versionId: string) => ["tools", id, "versions", versionId, "files"] as const,
+  toolCheck: (id: string, files: Schemas["ToolFileDto"][]) => ["tool-check", id, files] as const,
+  delivery: ["delivery"] as const,
+  instanceCheck: (yaml: string) => ["instance-check", yaml] as const,
+};
+
+/** How often pages refresh while a run they show is still in progress. */
+export const runningRefreshMs = 5_000;
+
+const isRunning = (run: { status?: Schemas["RunStatus"] | null }) => !run.status;
+
+export type ApiHealth =
+  | { state: "healthy" }
+  | { state: "database-unreachable" }
+  | { state: "unreachable"; message: string };
+
+/** Whether the API and its database are up, checked every 15 seconds. */
+export function useHealth() {
+  return useQuery({
+    queryKey: keys.health,
+    queryFn: async (): Promise<ApiHealth> => {
+      try {
+        const { data, error } = await api.GET("/health");
+        const health: Schemas["HealthStatus"] | undefined = data ?? error;
+        if (health?.status === "healthy") {
+          return { state: "healthy" };
+        }
+
+        return health ? { state: "database-unreachable" } : { state: "unreachable", message: unreachableMessage };
+      } catch {
+        return { state: "unreachable", message: unreachableMessage };
+      }
+    },
+    refetchInterval: 15_000,
+    retry: false,
+  });
+}
+
+export function useInstances() {
+  return useQuery({
+    queryKey: keys.instances,
+    queryFn: () => unwrap(api.GET("/api/instances")),
+  });
+}
+
+/** One instance: run counts by outcome, totals, and its latest config version. */
+export function useInstance(id: string) {
+  return useQuery({
+    queryKey: keys.instance(id),
+    queryFn: () => unwrap(api.GET("/api/instances/{id}", { params: { path: { id } } })),
+    refetchInterval: (query) => (query.state.data && query.state.data.runs.running > 0 ? runningRefreshMs : false),
+  });
+}
+
+export const runsPageSize = 50;
+
+/** An instance's runs, newest first, a page at a time (the next page starts before the last run shown). */
+export function useInstanceRuns(id: string) {
+  return useInfiniteQuery({
+    queryKey: keys.instanceRuns(id),
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) =>
+      unwrap(api.GET("/api/runs", { params: { query: { instance_id: id, limit: runsPageSize, before: pageParam } } })),
+    getNextPageParam: (last) => (last.length < runsPageSize ? undefined : last[last.length - 1]?.started_at),
+    refetchInterval: (query) =>
+      query.state.data?.pages.some((page) => page.some(isRunning)) ? runningRefreshMs : false,
+  });
+}
+
+export function useInstanceVersions(id: string) {
+  return useQuery({
+    queryKey: keys.instanceVersions(id),
+    queryFn: () => unwrap(api.GET("/api/instances/{id}/versions", { params: { path: { id } } })),
+  });
+}
+
+/** A config version with its YAML. Versions never change once saved, so this is never refetched. */
+export function useInstanceVersion(id: string, number: number | null) {
+  return useQuery({
+    queryKey: keys.instanceVersion(id, number ?? 0),
+    queryFn: () => unwrap(api.GET("/api/instances/{id}/versions/{number}", { params: { path: { id, number: number! } } })),
+    enabled: number !== null,
+    staleTime: Infinity,
+  });
+}
+
+/** One run with its tool runs, skipped tools, findings, and outputs; refreshed while it's in progress. */
+export function useRun(id: string) {
+  return useQuery({
+    queryKey: keys.run(id),
+    queryFn: () => unwrap(api.GET("/api/runs/{id}", { params: { path: { id } } })),
+    refetchInterval: (query) => (query.state.data && isRunning(query.state.data.run) ? runningRefreshMs : false),
+  });
+}
+
+export function useTools() {
+  return useQuery({
+    queryKey: keys.tools,
+    queryFn: () => unwrap(api.GET("/api/tools")),
+  });
+}
+
+export { ApiRequestError };
+
+/** One tool with every version's content and usage, newest first. */
+export function useTool(id: string) {
+  return useQuery({
+    queryKey: keys.tool(id),
+    queryFn: () => unwrap(api.GET("/api/tools/{toolId}", { params: { path: { toolId: id } } })),
+  });
+}
+
+/** One version's recent runs. */
+export function useToolVersion(id: string, versionId: string) {
+  return useQuery({
+    queryKey: keys.toolVersion(id, versionId),
+    queryFn: () => unwrap(api.GET("/api/tools/{toolId}/versions/{versionId}", { params: { path: { toolId: id, versionId } } })),
+  });
+}
+
+/** Every file of a version. A version's content never changes, so this is never refetched. */
+export function useToolFiles(id: string, versionId: string | null | undefined) {
+  return useQuery({
+    queryKey: keys.toolFiles(id, versionId ?? ""),
+    queryFn: () =>
+      unwrap(api.GET("/api/tools/{toolId}/versions/{versionId}/files", { params: { path: { toolId: id, versionId: versionId! } } })),
+    enabled: !!versionId,
+    staleTime: Infinity,
+  });
+}
+
+/** Validates an edit on the server (the same checks as `mcc validate`), keeping the last result while a new one loads. */
+export function useToolCheck(id: string, files: Schemas["ToolFileDto"][], enabled = true) {
+  return useQuery({
+    queryKey: keys.toolCheck(id, files),
+    queryFn: () => unwrap(api.POST("/api/tools/validate", { params: { query: { toolId: id } }, body: { files } })),
+    enabled,
+    placeholderData: keepPreviousData,
+    staleTime: Infinity,
+  });
+}
+
+/** Whether promoting a tool opens a pull request, and where. */
+export function useDelivery() {
+  return useQuery({ queryKey: keys.delivery, queryFn: () => unwrap(api.GET("/api/delivery")), staleTime: 60_000 });
+}
+
+function useRefreshTool(id: string) {
+  const client = useQueryClient();
+  return () => Promise.all([client.invalidateQueries({ queryKey: keys.tool(id) }), client.invalidateQueries({ queryKey: keys.tools, exact: true })]);
+}
+
+export function useSaveCandidate(id: string) {
+  const refresh = useRefreshTool(id);
+  return useMutation({
+    mutationFn: (request: Schemas["SaveCandidateRequest"]) =>
+      unwrap(api.POST("/api/tools/{toolId}/candidates", { params: { path: { toolId: id } }, body: request })),
+    onSuccess: refresh,
+  });
+}
+
+export function usePromote(id: string) {
+  const refresh = useRefreshTool(id);
+  return useMutation({
+    mutationFn: (versionId: string) =>
+      unwrap(api.POST("/api/tools/{toolId}/versions/{versionId}/promote", { params: { path: { toolId: id, versionId } } })),
+    onSuccess: refresh,
+  });
+}
+
+export function useRetire(id: string) {
+  const refresh = useRefreshTool(id);
+  return useMutation({
+    mutationFn: (versionId: string) =>
+      unwrap(api.POST("/api/tools/{toolId}/versions/{versionId}/retire", { params: { path: { toolId: id, versionId } } })),
+    onSuccess: refresh,
+  });
+}
+
+/** Validates an instance config on the server: errors, plus warnings about tools the API can't provide. */
+export function useInstanceConfigCheck(yaml: string, enabled = true) {
+  return useQuery({
+    queryKey: keys.instanceCheck(yaml),
+    queryFn: () => unwrap(api.POST("/api/instance-configs/validate", { body: { yaml } })),
+    enabled,
+    placeholderData: keepPreviousData,
+    staleTime: 30_000,
+  });
+}
+
+/** Saves a config as the instance's next version; with GitHub configured, opens or updates its pull request first. */
+export function useSaveInstanceConfig() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (request: Schemas["SaveInstanceRequest"]) => unwrap(api.POST("/api/instance-configs", { body: request })),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.instances }),
+  });
+}

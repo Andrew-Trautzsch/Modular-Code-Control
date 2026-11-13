@@ -9,7 +9,8 @@ public static class EventsEndpoints
     {
         api.MapPost("/events", IngestAsync)
             .WithSummary("Store a batch of telemetry events")
-            .WithDescription($"Body: a JSON array of MCC telemetry events (at most {EventIngestor.MaxBatchSize}). Idempotent by event_id.");
+            .WithDescription($"Body: a JSON array of MCC telemetry events (at most {EventIngestor.MaxBatchSize}). Idempotent by event_id.")
+            .Returns<IngestResult>();
     }
 
     private static async Task<IResult> IngestAsync(JsonElement body, EventIngestor ingestor, CancellationToken ct)

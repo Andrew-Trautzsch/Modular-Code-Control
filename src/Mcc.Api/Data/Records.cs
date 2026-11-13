@@ -175,6 +175,9 @@ public sealed class RunRecord
     /// <summary>Content hash of the instance config the run used, matching an <see cref="InstanceVersionRecord"/>'s when it was saved.</summary>
     public string? InstanceHash { get; set; }
 
+    /// <summary>The pull request number the run reviewed, in <see cref="Repo"/>.</summary>
+    public int? PullRequest { get; set; }
+
     public required string Adapter { get; set; }
 
     public string? Model { get; set; }

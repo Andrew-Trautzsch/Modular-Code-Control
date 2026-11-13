@@ -56,6 +56,9 @@ public sealed record RunStarted : TelemetryEvent
 
     /// <summary>Content hash of the instance config the run used (<c>InstanceConfigHash</c>), when known.</summary>
     public string? InstanceHash { get; init; }
+
+    /// <summary>The pull request the run reviewed (its number in <see cref="TelemetryEvent.Repo"/>), when it ran for one.</summary>
+    public int? PullRequest { get; init; }
 }
 
 /// <summary>

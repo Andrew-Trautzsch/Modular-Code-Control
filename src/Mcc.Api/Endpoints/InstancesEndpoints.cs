@@ -24,8 +24,10 @@ public static class InstancesEndpoints
 
     public static void MapInstancesEndpoints(this RouteGroupBuilder api)
     {
-        api.MapGet("/instances", ListAsync).WithSummary("Every instance (repo pipelines and local sessions), most recently active first");
-        api.MapGet("/instances/{id:guid}", GetAsync).WithSummary("One instance with run counts, totals, and its recent runs");
+        api.MapGet("/instances", ListAsync).WithSummary("Every instance (repo pipelines and local sessions), most recently active first")
+            .Returns<List<InstanceSummary>>();
+        api.MapGet("/instances/{id:guid}", GetAsync).WithSummary("One instance with run counts, totals, and its recent runs")
+            .Returns<InstanceDetail>().Produces(StatusCodes.Status404NotFound);
     }
 
     private static async Task<IResult> ListAsync(MccDbContext db, CancellationToken ct)
@@ -70,9 +72,7 @@ public static class InstancesEndpoints
         var recent = await runs
             .OrderByDescending(r => r.StartedAt)
             .Take(RecentRuns)
-            .Select(r => new RunSummary(
-                r.Id, instance.Name, r.Repo, r.Mode, r.Trigger, r.Status, r.Adapter, r.Model, r.CommitSha, r.DiffBase,
-                r.StartedAt, r.CompletedAt, r.DurationMs, r.CostUsd, r.ToolRuns.Count, r.Findings.Count))
+            .Select(RunSummary.FromRecord)
             .ToListAsync(ct);
 
         var last = recent.FirstOrDefault() is { } latest

@@ -1,22 +1,29 @@
 <#
 .SYNOPSIS
-    Starts the local MCC dev environment: PostgreSQL (Docker) and the dashboard API.
+    Starts the local MCC dev environment: PostgreSQL (Docker), the dashboard API, and the dashboard.
 
 .DESCRIPTION
     1. Starts PostgreSQL with docker compose and waits until it is healthy.
     2. Builds the API and starts it in the background on http://localhost:5191 (logs in .dev/).
-    3. Waits for GET /health, then sets MCC_API_URL and MCC_API_TOKEN in this PowerShell session so
-       `mcc run` uploads telemetry automatically.
+    3. Waits for GET /health.
+    4. Starts the dashboard's dev server on http://localhost:5173 (installing its packages the first
+       time). It forwards API requests with the dev token, so the browser never holds it.
+    5. Sets MCC_API_URL and MCC_API_TOKEN in this PowerShell session so `mcc run` uploads telemetry
+       automatically.
 
     Run it from the repo root as .\dev-start.ps1 (not with `powershell -File`), so the environment
     variables stay in your session. Stop everything with .\dev-stop.ps1.
 
 .PARAMETER Port
     Port for the API. Defaults to 5191.
+
+.PARAMETER NoDashboard
+    Start only the database and the API.
 #>
 [CmdletBinding()]
 param(
-    [int]$Port = 5191
+    [int]$Port = 5191,
+    [switch]$NoDashboard
 )
 
 $ErrorActionPreference = 'Stop'
@@ -106,11 +113,71 @@ if ((Test-Path $pidFile) -and (Get-Process -Id ([int](Get-Content $pidFile)) -Er
     }
 }
 
+# 4. Dashboard
+$dashboardUrl = 'http://localhost:5173'
+$dashboardDir = Join-Path $root 'web/dashboard'
+$dashboardPidFile = Join-Path $devDir 'dashboard.pid'
+
+function Test-Dashboard {
+    try {
+        return (Invoke-WebRequest -Uri $dashboardUrl -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200
+    } catch {
+        return $false
+    }
+}
+
+if (-not $NoDashboard) {
+    if ((Test-Path $dashboardPidFile) -and (Get-Process -Id ([int](Get-Content $dashboardPidFile)) -ErrorAction SilentlyContinue) -and (Test-Dashboard)) {
+        Write-Host "Dashboard is already running at $dashboardUrl." -ForegroundColor Green
+    } else {
+        $node = Get-Command node -ErrorAction SilentlyContinue
+        if (-not $node) {
+            throw 'Node.js is not installed (the dashboard needs Node 20.19 or later). Install it, or pass -NoDashboard.'
+        }
+
+        if (-not (Test-Path (Join-Path $dashboardDir 'node_modules'))) {
+            Write-Step 'Installing dashboard packages (first run only)'
+            Push-Location $dashboardDir
+            try {
+                if ((Invoke-Native { npm ci --no-audit --no-fund }) -ne 0) { throw 'npm ci failed (see output above).' }
+            } finally {
+                Pop-Location
+            }
+        }
+
+        Write-Step "Starting the dashboard on $dashboardUrl"
+        $dashboardOut = Join-Path $devDir 'dashboard.log'
+        $dashboardErr = Join-Path $devDir 'dashboard.err.log'
+        $vite = Join-Path $dashboardDir 'node_modules/vite/bin/vite.js'
+        # The dev server's proxy sends API requests to $apiUrl with this token. Node is started directly (not
+        # through npm) so the saved process ID is the server itself.
+        $env:MCC_API_URL = $apiUrl
+        $env:MCC_API_TOKEN = $token
+        $dashboard = Start-Process -FilePath $node.Source -ArgumentList "`"$vite`"" -WorkingDirectory $dashboardDir `
+            -RedirectStandardOutput $dashboardOut -RedirectStandardError $dashboardErr -WindowStyle Hidden -PassThru
+        Set-Content -Path $dashboardPidFile -Value $dashboard.Id
+
+        $deadline = (Get-Date).AddSeconds(60)
+        while (-not (Test-Dashboard)) {
+            if ($dashboard.HasExited) {
+                throw "The dashboard stopped during startup. See $dashboardOut and $dashboardErr."
+            }
+            if ((Get-Date) -gt $deadline) {
+                throw "The dashboard did not start within 60 seconds. See $dashboardOut."
+            }
+            Start-Sleep -Milliseconds 500
+        }
+    }
+}
+
 $env:MCC_API_URL = $apiUrl
 $env:MCC_API_TOKEN = $token
 
 Write-Host ''
 Write-Host 'MCC dev environment is running.' -ForegroundColor Green
+if (-not $NoDashboard) {
+    Write-Host "  Dashboard:  $dashboardUrl" -ForegroundColor Green
+}
 Write-Host "  API:        $apiUrl  (health: $apiUrl/health, OpenAPI: $apiUrl/openapi/v1.json)"
 Write-Host "  Token:      $token"
 Write-Host '  Database:   PostgreSQL on localhost:5432 (db/user mcc, password mcc_dev)'
