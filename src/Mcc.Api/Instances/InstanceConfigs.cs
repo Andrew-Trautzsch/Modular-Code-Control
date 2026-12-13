@@ -1,6 +1,7 @@
 using Mcc.Api.Data;
 using Mcc.Api.Tools;
 using Mcc.Core.Instances;
+using Mcc.Core.Pipelines;
 using Mcc.Core.Validation;
 using Mcc.GitHub;
 using Microsoft.EntityFrameworkCore;
@@ -22,8 +23,8 @@ public sealed record SaveInstanceResponse(InstanceConfigVersion Version, PullReq
 public sealed record CheckInstanceRequest(string Yaml);
 
 /// <summary>
-/// Whether a config is valid (<see cref="Errors"/>), plus <see cref="Warnings"/> about tool references the API's
-/// published tools can't satisfy (runs then use tool folders, if there are any).
+/// Whether a pipeline is valid (<see cref="Errors"/>), plus <see cref="Warnings"/> about tool and track references the
+/// API's published tools can't satisfy (runs then use tool folders, if there are any).
 /// </summary>
 public sealed record InstanceCheckResponse(bool Valid, string? Name, string? ContentHash, IReadOnlyList<ValidationError> Errors, IReadOnlyList<string> Warnings);
 
@@ -121,7 +122,7 @@ public sealed class InstanceConfigs(MccDbContext db, TimeProvider time, IInstanc
         return latest;
     }
 
-    private static InstanceConfig? Parse(string? yaml, out IReadOnlyList<ValidationError> errors)
+    private static Pipeline? Parse(string? yaml, out IReadOnlyList<ValidationError> errors)
     {
         if (string.IsNullOrWhiteSpace(yaml))
         {
@@ -135,12 +136,12 @@ public sealed class InstanceConfigs(MccDbContext db, TimeProvider time, IInstanc
             return null;
         }
 
-        var parsed = InstanceConfigParser.Parse(yaml);
+        var parsed = PipelineParser.Parse(yaml);
         errors = parsed.Errors;
         return parsed.IsValid ? parsed.Value : null;
     }
 
-    private static InstanceConfig Require(string? yaml) =>
+    private static Pipeline Require(string? yaml) =>
         Parse(yaml, out var errors) ?? throw new PublishException("the instance config is invalid", errors);
 
     private static string? RequireRepo(string? repo)
@@ -192,10 +193,10 @@ public sealed class InstanceConfigs(MccDbContext db, TimeProvider time, IInstanc
         return version;
     }
 
-    /// <summary>Tool references the API's published tools can't satisfy.</summary>
-    private async Task<IReadOnlyList<string>> ToolWarningsAsync(InstanceConfig config, CancellationToken ct)
+    /// <summary>Tool and track references the API's published tools can't satisfy.</summary>
+    private async Task<IReadOnlyList<string>> ToolWarningsAsync(Pipeline config, CancellationToken ct)
     {
-        var refs = config.Stages.SelectMany(s => s.Tools).ToList();
+        var refs = config.AllReferences.ToList();
         var ids = refs.Select(t => t.Id).Distinct().ToList();
         var published = await db.ToolVersions.AsNoTracking()
             .Where(v => ids.Contains(v.ToolId) && v.FilesJson != null && v.Status != ToolVersionStatus.Observed)

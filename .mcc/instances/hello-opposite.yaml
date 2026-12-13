@@ -1,0 +1,15 @@
+# The smallest pipeline with two steps: one tool says hello, the next gets that answer piped in and says the opposite.
+# Needs no code change and works in any folder. Uses the claude-code adapter with haiku (about a cent per run).
+#   mcc run hello-opposite
+name: hello-opposite
+description: Say hello to the world, then say the opposite.
+input:
+  task: none
+  change: none
+track: none                     # nothing to protect: these tools have no abilities
+cars:
+  - name: greet
+    steps:
+      - tool: say-hello@^1
+      - tool: say-the-opposite@^1
+        after: pipe             # a fresh agent that only sees the greeting

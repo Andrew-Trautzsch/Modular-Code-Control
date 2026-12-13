@@ -1,0 +1,11 @@
+# Example tool: the second step of the hello-opposite pipeline. It gets the first tool's answer piped in.
+id: say-the-opposite
+version: 1.0.0
+description: Replies with the opposite of the message it's given.
+model: haiku
+abilities: []
+output:
+  format: text
+budget:
+  max_turns: 2
+  timeout_seconds: 120

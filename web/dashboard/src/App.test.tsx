@@ -33,7 +33,7 @@ const tool: Schemas["ToolSummary"] = {
 };
 
 describe("dashboard shell", () => {
-  test("opens on Instances and shows each instance's latest run", async () => {
+  test("opens on Pipelines and shows each pipeline's latest run", async () => {
     mockApi({ "/health": healthy, "/api/instances": [instance] });
 
     const { router } = renderApp("/");
@@ -48,12 +48,12 @@ describe("dashboard shell", () => {
     expect(await screen.findByText("API connected")).toBeInTheDocument();
   });
 
-  test("explains how to get data when there are no instances", async () => {
+  test("explains how to get data when there are no pipelines", async () => {
     mockApi({ "/health": healthy, "/api/instances": [] });
 
     renderApp("/instances");
 
-    expect(await screen.findByText("No instances yet")).toBeInTheDocument();
+    expect(await screen.findByText("No pipelines yet")).toBeInTheDocument();
     expect(screen.getByText(/mcc instances publish/)).toBeInTheDocument();
   });
 

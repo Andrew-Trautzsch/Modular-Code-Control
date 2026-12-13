@@ -9,13 +9,14 @@ import { NotFoundPage } from "./pages/NotFoundPage";
 import { RunDetailPage } from "./pages/RunDetailPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { ToolDetailPage } from "./pages/ToolDetailPage";
-import { ToolEditorPage } from "./pages/ToolEditorPage";
 import { ToolsPage } from "./pages/ToolsPage";
 import { theme } from "./theme";
 
-// The instance editor brings its own libraries (YAML, drag and drop), so it loads only when opened.
+// The editors bring their own libraries (YAML, drag and drop), so they load only when opened.
 const EditInstancePage = lazy(() => import("./pages/instanceEditor/InstanceEditorPage").then((m) => ({ default: m.EditInstancePage })));
 const NewInstancePage = lazy(() => import("./pages/instanceEditor/InstanceEditorPage").then((m) => ({ default: m.NewInstancePage })));
+const ToolEditorPage = lazy(() => import("./pages/ToolEditorPage").then((m) => ({ default: m.ToolEditorPage })));
+const NewToolPage = lazy(() => import("./pages/ToolEditorPage").then((m) => ({ default: m.NewToolPage })));
 
 function Lazy({ children }: { children: ReactNode }) {
   return (
@@ -44,8 +45,9 @@ export const routes: RouteObject[] = [
       { path: "instances/:id/edit", element: <Lazy><EditInstancePage /></Lazy> },
       { path: "runs/:id", element: <RunDetailPage /> },
       { path: "tools", element: <ToolsPage /> },
+      { path: "tools/new", element: <Lazy><NewToolPage /></Lazy> },
       { path: "tools/:id", element: <ToolDetailPage /> },
-      { path: "tools/:id/edit", element: <ToolEditorPage /> },
+      { path: "tools/:id/edit", element: <Lazy><ToolEditorPage /></Lazy> },
       { path: "settings", element: <SettingsPage /> },
       { path: "*", element: <NotFoundPage /> },
     ],

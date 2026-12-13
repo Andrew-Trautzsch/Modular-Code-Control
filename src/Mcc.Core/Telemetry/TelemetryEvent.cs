@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Mcc.Core.Findings;
+using Mcc.Core.Pipelines;
 using Mcc.Core.Tools;
 
 namespace Mcc.Core.Telemetry;
@@ -15,6 +16,7 @@ namespace Mcc.Core.Telemetry;
 [JsonDerivedType(typeof(ToolCompleted), "tool.completed")]
 [JsonDerivedType(typeof(FindingCreated), "finding.created")]
 [JsonDerivedType(typeof(OutputExecuted), "output.executed")]
+[JsonDerivedType(typeof(RunChanges), "run.changes")]
 [JsonDerivedType(typeof(RunCompleted), "run.completed")]
 public abstract record TelemetryEvent
 {
@@ -59,6 +61,9 @@ public sealed record RunStarted : TelemetryEvent
 
     /// <summary>The pull request the run reviewed (its number in <see cref="TelemetryEvent.Repo"/>), when it ran for one.</summary>
     public int? PullRequest { get; init; }
+
+    /// <summary>The task the run was given, when it had one (capped and redacted).</summary>
+    public string? Task { get; init; }
 }
 
 /// <summary>
@@ -89,15 +94,25 @@ public enum SkipReason
     /// <summary>The instance's cost budget was used up.</summary>
     Budget,
 
-    /// <summary>The tool needs an input this run can't provide (e.g. a ticket).</summary>
+    /// <summary>The tool needs an input this run doesn't have: a task, a code change, or GitHub data.</summary>
     MissingInput,
+
+    /// <summary>A tool in an earlier step of the car failed, or the car this one continues or pipes from did.</summary>
+    EarlierStepFailed,
+
+    /// <summary>The tool continues or pipes from the step before it, but nothing ran there.</summary>
+    NoEarlierResult,
 }
 
 public sealed record ToolSkipped : TelemetryEvent
 {
     public required ToolVersionRef Tool { get; init; }
 
+    /// <summary>The car's name. Called "stage" in telemetry and the database since format v1 (ADR-0008).</summary>
     public required string Stage { get; init; }
+
+    /// <summary>The step within the car, counting from 1. Absent in format v1 events.</summary>
+    public int? Step { get; init; }
 
     public required SkipReason Reason { get; init; }
 
@@ -110,7 +125,36 @@ public sealed record ToolCompleted : TelemetryEvent
 
     public required ToolVersionRef Tool { get; init; }
 
+    /// <summary>The car's name. Called "stage" in telemetry and the database since format v1 (ADR-0008).</summary>
     public required string Stage { get; init; }
+
+    /// <summary>The step within the car, counting from 1. The fields from here to <see cref="DeniedTools"/> are absent in format v1 events.</summary>
+    public int? Step { get; init; }
+
+    /// <summary>How the tool got work from the step before it.</summary>
+    public Relation? Relation { get; init; }
+
+    /// <summary>The agent session the tool run used, which can be opened again (<c>claude --resume &lt;id&gt;</c>).</summary>
+    public string? SessionId { get; init; }
+
+    public IReadOnlyList<ToolAbility>? Abilities { get; init; }
+
+    public OutputFormat? OutputFormat { get; init; }
+
+    /// <summary>The tool's final answer: text, or JSON for structured formats (capped and redacted).</summary>
+    public string? Output { get; init; }
+
+    /// <summary>Tools the agent tried to use but wasn't allowed to: a hint that the tool needs another ability.</summary>
+    public IReadOnlyList<string>? DeniedTools { get; init; }
+
+    /// <summary>
+    /// Files changed during the tool's step, for tools that can change files (abilities edit or run) in a git repository.
+    /// When several such tools ran in one step, they share the step's changes (<see cref="ChangesShared"/>).
+    /// </summary>
+    public IReadOnlyList<FileChange>? ChangedFiles { get; init; }
+
+    /// <summary>True when <see cref="ChangedFiles"/> are the combined changes of several tools that ran at once.</summary>
+    public bool? ChangesShared { get; init; }
 
     public required long DurationMs { get; init; }
 
@@ -156,11 +200,28 @@ public enum RunStatus
     /// <summary>Every tool ran and returned valid output.</summary>
     Succeeded,
 
-    /// <summary>At least one tool timed out, errored, or returned invalid output; the rest completed.</summary>
+    /// <summary>At least one tool timed out, errored, or returned invalid output (and what depended on it was skipped), or an output wasn't published.</summary>
     Partial,
 
     /// <summary>The run couldn't complete (bad config, missing tool, crash).</summary>
     Failed,
+}
+
+/// <summary>
+/// What a run changed in its workspace, from the snapshot before its first step to the one after its last writing step
+/// (ADR-0008 §6). Sent before <c>run.completed</c>, only by runs that had a tool able to change files.
+/// </summary>
+public sealed record RunChanges : TelemetryEvent
+{
+    /// <summary>Where the run worked: in place (the changes are in the run's folder) or isolated (kept aside as a diff).</summary>
+    public required WorkspaceMode Workspace { get; init; }
+
+    public required IReadOnlyList<FileChange> Files { get; init; }
+
+    /// <summary>The changes as a unified diff with 3 lines of context (capped and redacted).</summary>
+    public required string Diff { get; init; }
+
+    public bool DiffTruncated { get; init; }
 }
 
 public sealed record RunCompleted : TelemetryEvent

@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test } from "vitest";
 import type { Schemas } from "../api/client";
@@ -21,7 +21,7 @@ function validator(problems: (files: Files) => Schemas["ValidationError"][] = ()
     const yaml = files.find((f) => f.path === "tool.yaml")?.content ?? "";
     return {
       valid: errors.length === 0,
-      tool_id: errors.length ? null : toolId,
+      tool_id: errors.length ? null : (/^id: (\S+)/m.exec(yaml)?.[1] ?? toolId),
       version: errors.length ? null : readManifestVersion(yaml),
       content_hash: errors.length ? null : `h${JSON.stringify(files).length}`.padEnd(64, "0"),
       errors,
@@ -142,5 +142,82 @@ describe("tool editor", () => {
     await userEvent.click(toolsLink());
     await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Discard" }));
     expect(router.state.location.pathname).toBe("/tools");
+  });
+});
+
+describe("tool.yaml form", () => {
+  test("edits abilities and output in tool.yaml, and creates a missing schema file", async () => {
+    mockApi({ ...toolRoutes(), "/api/tools/validate": validator().handler });
+    renderApp(`/tools/${toolId}/edit`);
+
+    await userEvent.click(await screen.findByRole("tab", { name: /^tool\.yaml/ }));
+    const form = screen.getByRole("group", { name: "tool.yaml settings" });
+    await userEvent.click(within(form).getByRole("checkbox", { name: /^edit/ }));
+    await userEvent.click(within(form).getByRole("textbox", { name: /^Output/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "json" }));
+
+    const yaml = () => (screen.getByLabelText("tool.yaml") as HTMLTextAreaElement).value;
+    expect(yaml()).toContain("version: 1.0.2   # bump on every change\n");
+    expect(yaml()).toContain("abilities: [read, edit]\n");
+    expect(yaml()).toContain("output:\n  format: json\n  schema: output.schema.json\n"); // the tool already has that file
+
+    const schema = within(form).getByRole("textbox", { name: /^Schema file/ });
+    await userEvent.clear(schema);
+    await userEvent.type(schema, "plan.schema.json{enter}");
+    await userEvent.click(within(form).getByRole("button", { name: "Create it" }));
+
+    expect(await screen.findByRole("tab", { name: "plan.schema.json +" })).toHaveAttribute("aria-selected", "true");
+    expect((screen.getByLabelText("plan.schema.json") as HTMLTextAreaElement).value).toContain('"type": "object"');
+  });
+});
+
+describe("new tool", () => {
+  test("creates a tool from a blank start", async () => {
+    let saved: Schemas["SaveCandidateRequest"] | undefined;
+    mockApi({
+      ...toolRoutes(),
+      "/api/tools/validate": validator().handler,
+      "/api/tools/dependency-review/candidates": async (request: Request) => {
+        saved = (await request.json()) as Schemas["SaveCandidateRequest"];
+        return { version_id: newId, tool_id: "dependency-review", version: "0.1.0", content_hash: "n", status: "candidate", changed: true };
+      },
+    });
+    const { router } = renderApp("/tools");
+
+    await userEvent.click(await screen.findByRole("link", { name: "New tool" }));
+    const id = await screen.findByRole("textbox", { name: /^Tool id/ });
+    await userEvent.type(id, "security-review");
+    await userEvent.click(screen.getByRole("button", { name: "Start editing" }));
+    expect(screen.getByText(/security-review already exists/)).toBeInTheDocument();
+
+    await userEvent.clear(id);
+    await userEvent.type(id, "dependency-review");
+    await userEvent.click(screen.getByRole("button", { name: "Start editing" }));
+
+    expect(await screen.findByRole("heading", { name: "New tool dependency-review" })).toBeInTheDocument();
+    expect(screen.getByText("Starting from a blank tool")).toBeInTheDocument();
+    await screen.findByText(/Valid: dependency-review 0\.1\.0/, {}, wait);
+    await userEvent.click(screen.getByRole("button", { name: "Save as candidate" }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/tools/dependency-review"));
+    expect(saved!.base_version_id).toBeNull();
+    expect(saved!.files.find((f) => f.path === "SKILL.md")!.content).toContain("name: dependency-review\n");
+    expect(saved!.files.find((f) => f.path === "tool.yaml")!.content).toContain("id: dependency-review\nversion: 0.1.0\n");
+  });
+
+  test("creates a tool from a copy of another tool's version", async () => {
+    mockApi({ ...toolRoutes(), "/api/tools/validate": validator().handler });
+    renderApp(`/tools/${toolId}?version=${liveId}`);
+
+    await userEvent.click(await screen.findByRole("link", { name: "Copy as new tool" }));
+    await userEvent.type(await screen.findByRole("textbox", { name: /^Tool id/ }), "secrets-review");
+    const start = screen.getByRole("button", { name: "Start editing" });
+    await waitFor(() => expect(start).toBeEnabled());
+    await userEvent.click(start);
+
+    expect(await screen.findByText("Starting from a copy of security-review 1.0.0")).toBeInTheDocument();
+    expect(await screen.findByLabelText("SKILL.md")).toHaveValue(liveSkill.replace("name: security-review", "name: secrets-review"));
+    expect(screen.getByLabelText(/^Version/)).toHaveValue("0.1.0");
+    expect(screen.getByRole("tab", { name: "output.schema.json" })).toBeInTheDocument();
   });
 });

@@ -66,6 +66,55 @@ public static partial class ChangeContextBuilder
         };
     }
 
+    /// <summary>The repository root containing <paramref name="directory"/>, or null if it isn't inside a git repository.</summary>
+    public static async Task<string?> FindRootAsync(string directory, CancellationToken cancellationToken = default)
+    {
+        if (!Directory.Exists(directory))
+        {
+            return null;
+        }
+
+        var result = await new GitClient(directory).TryRunAsync(["rev-parse", "--show-toplevel"], cancellationToken);
+        return result.ExitCode == 0 && result.StandardOutput.Trim() is { Length: > 0 } root ? Path.GetFullPath(root) : null;
+    }
+
+    /// <summary>
+    /// The folder a run works in, without a change: for pipelines that don't use one, or folders that aren't
+    /// repositories. Inside a repository, it still records the repository's name and commit.
+    /// </summary>
+    public static async Task<ChangeContext> WithoutChangeAsync(string directory, CancellationToken cancellationToken = default)
+    {
+        if (!Directory.Exists(directory))
+        {
+            throw new GitException($"directory '{directory}' does not exist");
+        }
+
+        string? head = null;
+        string? commit = null;
+        string? repository = null;
+        var root = await FindRootAsync(directory, cancellationToken);
+        if (root is not null)
+        {
+            var git = new GitClient(root);
+            head = (await git.TryRunAsync(["rev-parse", "--verify", "--quiet", "HEAD"], cancellationToken)).StandardOutput.Trim() is { Length: > 0 } sha ? sha : null;
+            var dirty = (await git.TryRunAsync(["status", "--porcelain", "--untracked-files=no"], cancellationToken)).StandardOutput.Trim().Length > 0;
+            commit = dirty ? null : head;
+            repository = await DetectRepositoryAsync(root, cancellationToken);
+        }
+
+        return new ChangeContext
+        {
+            RepositoryRoot = root ?? Path.GetFullPath(directory),
+            Repository = repository,
+            BaseRef = "",
+            HeadSha = head ?? "",
+            CommitSha = commit,
+            Diff = "",
+            ChangedFiles = [],
+            Hunks = new Dictionary<string, IReadOnlyList<LineRange>>(),
+        };
+    }
+
     /// <summary>Parses <c>git diff --name-status -z</c>: NUL-separated status, then one path (two for renames and copies).</summary>
     internal static IReadOnlyList<ChangedFile> ParseNameStatus(string output)
     {

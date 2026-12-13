@@ -112,6 +112,53 @@ public class PromptBuilderTests
     }
 
     [Fact]
+    public void Tracks_come_after_mccs_rules_and_before_the_tools_own_instructions()
+    {
+        var track = Tool() with { Skill = new SkillDocument { Name = "house-rules", Description = "d", Body = "Never deploy." }, Manifest = Tool().Manifest with { Id = "house-rules" } };
+
+        var instructions = PromptBuilder.BuildInstructions(Tool(), [track]);
+
+        var rules = instructions.IndexOf("## Rules", StringComparison.Ordinal);
+        var trackAt = instructions.IndexOf("## Track: house-rules", StringComparison.Ordinal);
+        var tool = instructions.IndexOf("Look for SQL injection.", StringComparison.Ordinal);
+        Assert.True(rules < trackAt && trackAt < tool);
+        Assert.Contains("Never deploy.", instructions, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Text_tools_are_told_their_final_message_is_the_output()
+    {
+        var instructions = PromptBuilder.BuildInstructions(Tool(OutputFormat.Text));
+
+        Assert.Contains("final message", instructions, StringComparison.Ordinal);
+        Assert.DoesNotContain("## Finding format", instructions, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Input_holds_the_task_piped_output_and_github_data_in_their_own_sections()
+    {
+        var input = PromptBuilder.BuildInput(new ToolInput
+        {
+            Task = "Add a dark mode toggle.",
+            Piped = [new PipedOutput("discover", OutputFormat.Text, "The app uses CSS variables.")],
+            GitHub = [("pr", "#12 Dark mode")],
+            PullRequest = "acme/widgets#12",
+        }).ReplaceLineEndings("\n");
+
+        Assert.Contains("<task>\nAdd a dark mode toggle.\n</task>", input, StringComparison.Ordinal);
+        Assert.Contains("<output tool=\"discover\" format=\"text\">\nThe app uses CSS variables.\n</output>", input, StringComparison.Ordinal);
+        Assert.Contains("<github data=\"pr\">\n#12 Dark mode\n</github>", input, StringComparison.Ordinal);
+        Assert.Contains("acme/widgets#12", input, StringComparison.Ordinal);
+        Assert.DoesNotContain("<change>", input, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Input_says_so_when_there_is_nothing()
+    {
+        Assert.Contains("There is no input", PromptBuilder.BuildInput(new ToolInput()), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Verdict_tools_are_told_to_return_a_verdict()
     {
         Assert.Contains("`verdict`", PromptBuilder.BuildInstructions(Tool(OutputFormat.Verdict)), StringComparison.Ordinal);
@@ -225,11 +272,22 @@ public class OutputValidatorTests
     }
 
     [Fact]
-    public void Output_formats_the_runner_cant_use_yet_are_invalid()
+    public void Text_output_is_valid_unless_empty()
     {
-        var result = OutputValidator.Validate(Tool(OutputFormat.Text), Ok("some text"), null);
+        Assert.True(OutputValidator.Validate(Tool(OutputFormat.Text), Ok("some text"), null).IsValid);
+        Assert.False(OutputValidator.Validate(Tool(OutputFormat.Text), Ok("  "), null).IsValid);
+    }
 
-        Assert.False(result.IsValid);
-        Assert.Contains("not supported", result.Errors[0], StringComparison.Ordinal);
+    [Fact]
+    public void Json_output_must_be_json_and_match_the_schema()
+    {
+        Assert.True(OutputValidator.Validate(Tool(OutputFormat.Json), Ok("""{ "findings": [] }"""), BuiltSchema()).IsValid);
+        Assert.True(OutputValidator.Validate(Tool(OutputFormat.Json), Ok("""[1, 2]"""), null).IsValid);
+
+        var notJson = OutputValidator.Validate(Tool(OutputFormat.Json), Ok("here you go"), null);
+        Assert.False(notJson.IsValid);
+        Assert.Contains("not JSON", notJson.Errors[0], StringComparison.Ordinal);
+
+        Assert.False(OutputValidator.Validate(Tool(OutputFormat.Json), Ok("""{ "other": 1 }"""), BuiltSchema()).IsValid);
     }
 }

@@ -4,12 +4,14 @@ using Mcc.Cli.Rendering;
 using Mcc.Core;
 using Mcc.Core.Findings;
 using Mcc.Core.Instances;
+using Mcc.Core.Pipelines;
 using Mcc.Core.Serialization;
 using Mcc.Core.Telemetry;
 using Mcc.Core.Tools;
 using Mcc.GitHub;
 using Mcc.Runner.Context;
 using Mcc.Runner.Execution;
+using Mcc.Runner.Inputs;
 using Mcc.Runner.Outputs;
 using Mcc.Runner.Telemetry;
 using Mcc.Runner.Tools;
@@ -20,14 +22,26 @@ namespace Mcc.Cli.Commands;
 
 public sealed class RunSettings : CommonSettings
 {
-    [CommandArgument(0, "<INSTANCE>")]
-    [Description("Instance name (looked up in <repo>/.mcc/instances/, then ~/.mcc/instances/) or path to its YAML file.")]
-    public string Instance { get; init; } = "";
+    [CommandArgument(0, "<PIPELINE>")]
+    [Description("Pipeline name (looked up in <repo>/.mcc/instances/, then ~/.mcc/instances/) or path to its YAML file.")]
+    public string Pipeline { get; init; } = "";
+
+    [CommandOption("-t|--task <TEXT>")]
+    [Description("What the pipeline should do, for pipelines and tools that take a task.")]
+    public string? Task { get; init; }
+
+    [CommandOption("--task-file <PATH>")]
+    [Description("Read the task from a file instead (e.g. a longer description in Markdown).")]
+    public string? TaskFile { get; init; }
 
     [CommandOption("-d|--diff <REF>")]
-    [Description("What to compare against. HEAD (default) reviews uncommitted changes; a branch like main reviews everything since the branch point.")]
+    [Description("What to compare against. HEAD (default) means uncommitted changes; a branch like main means everything since the branch point.")]
     [DefaultValue("HEAD")]
     public string Diff { get; init; } = "HEAD";
+
+    [CommandOption("--pr <NUMBER>")]
+    [Description("A pull request in this repository (its origin remote) to fetch GitHub data from, for tools with github: inputs. Needs GITHUB_TOKEN or GH_TOKEN.")]
+    public int? PullRequest { get; init; }
 
     [CommandOption("--mode <MODE>")]
     [Description("local (default) or repo.")]
@@ -54,11 +68,23 @@ public sealed class RunSettings : CommonSettings
     [Description("Print the result as JSON instead of text.")]
     public bool Json { get; init; }
 
-    public override ValidationResult Validate() =>
-        Mode is "local" or "repo" ? ValidationResult.Success() : ValidationResult.Error("--mode must be local or repo");
+    public override ValidationResult Validate()
+    {
+        if (Mode is not ("local" or "repo"))
+        {
+            return ValidationResult.Error("--mode must be local or repo");
+        }
+
+        if (Task is not null && TaskFile is not null)
+        {
+            return ValidationResult.Error("pass the task with --task or --task-file, not both");
+        }
+
+        return PullRequest is <= 0 ? ValidationResult.Error("--pr must be a pull request number") : ValidationResult.Success();
+    }
 }
 
-[Description("Run an instance on the current change and print its findings.")]
+[Description("Run a pipeline in this repository: on the current change, a task, or both.")]
 public sealed class RunCommand(IAnsiConsole console) : AsyncCommand<RunSettings>
 {
     private static readonly JsonSerializerOptions IndentedJson = new(MccJson.Options) { WriteIndented = true };
@@ -66,52 +92,88 @@ public sealed class RunCommand(IAnsiConsole console) : AsyncCommand<RunSettings>
 
     public override async Task<int> ExecuteAsync(CommandContext context, RunSettings settings, CancellationToken cancellationToken)
     {
-        // Instance and tools
-        var instance = await LoadInstanceAsync(settings, cancellationToken);
-        if (instance.Error is not null)
+        // Pipeline and tools
+        var loaded = await LoadPipelineAsync(settings, cancellationToken);
+        if (loaded.Error is not null)
         {
-            return Error(instance.Error);
+            return Error(loaded.Error);
         }
 
-        var parsed = InstanceConfigParser.Parse(instance.Yaml!);
+        var parsed = PipelineParser.Parse(loaded.Yaml!);
         if (!parsed.IsValid)
         {
-            return Error($"{instance.Source} is invalid:\n" + string.Join('\n', parsed.Errors.Select(e => "  " + e)));
+            return Error($"{loaded.Source} is invalid:\n" + string.Join('\n', parsed.Errors.Select(e => "  " + e)));
         }
 
+        var pipeline = parsed.Value;
         var (tools, toolsLabel) = ToolSource(settings);
         if (tools is null)
         {
             return Error("No tools directory found. Pass --tools <dir> or set MCC_TOOLS, or publish tools to the API and set MCC_API_URL.");
         }
 
+        string? task = settings.Task;
+        if (settings.TaskFile is { } taskFile)
+        {
+            if (!File.Exists(taskFile))
+            {
+                return Error($"Task file '{taskFile}' not found.");
+            }
+
+            task = await File.ReadAllTextAsync(taskFile, cancellationToken);
+        }
+
         var telemetryDir = Locations.TelemetryDirectory(settings.Telemetry, Environment.GetEnvironmentVariable(Locations.TelemetryVariable), Locations.HomeDirectory);
         var fileSink = new JsonlTelemetrySink(telemetryDir);
         var request = new RunRequest
         {
-            Instance = parsed.Value,
+            Pipeline = pipeline,
             Mode = settings.Mode == "repo" ? RunMode.Repo : RunMode.Local,
             RepositoryPath = settings.StartDirectory,
             BaseRef = settings.Diff,
+            Task = task,
             Actor = Environment.UserName,
-            InstanceHash = InstanceConfigHash.Compute(instance.Yaml!),
+            InstanceHash = InstanceConfigHash.Compute(loaded.Yaml!),
         };
 
-        // Repo mode publishes to the pull request GitHub Actions is running for; anywhere else it only previews.
+        // The pull request: in repo mode, the one GitHub Actions is running for (its comments are published unless
+        // --dry-run); locally, --pr. Either way it supplies GitHub data to tools that ask for it.
         IOutputPublisher? publisher = null;
         string? notPublishing = null;
-        if (request.Mode == RunMode.Repo && settings.DryRun)
-        {
-            notPublishing = "--dry-run";
-        }
-        else if (request.Mode == RunMode.Repo)
+        if (request.Mode == RunMode.Repo)
         {
             var pr = PullRequestContext.FromEnvironment(Environment.GetEnvironmentVariable, out notPublishing);
             if (pr is not null)
             {
-                publisher = new GitHubPublisher(GitHubHttp, pr);
-                request = request with { Trigger = pr.Trigger, Actor = pr.Actor ?? request.Actor, PullRequest = pr.Number };
+                request = request with
+                {
+                    Trigger = pr.Trigger, Actor = pr.Actor ?? request.Actor, PullRequest = pr.Number,
+                    GitHub = new GitHubPullRequestData(GitHubHttp, pr),
+                };
+                if (settings.DryRun)
+                {
+                    notPublishing = "--dry-run";
+                }
+                else
+                {
+                    publisher = new GitHubPublisher(GitHubHttp, pr);
+                }
             }
+            else if (settings.DryRun)
+            {
+                notPublishing = "--dry-run";
+            }
+        }
+
+        if (settings.PullRequest is { } number && request.GitHub is null)
+        {
+            var (source, error) = await LocalPullRequestAsync(settings, number, cancellationToken);
+            if (source is null)
+            {
+                return Error(error!);
+            }
+
+            request = request with { GitHub = source, PullRequest = number };
         }
 
         // Run
@@ -119,26 +181,26 @@ public sealed class RunCommand(IAnsiConsole console) : AsyncCommand<RunSettings>
         if (settings.Json)
         {
             result = await new PipelineRunner(tools, settings.Adapters(), fileSink, publisher).RunAsync(request, cancellationToken);
-            WriteJson(result);
+            WriteJson(result, task);
             await UploadAsync(settings, telemetryDir, quiet: true, cancellationToken);
             return ExitCode(result);
         }
 
-        console.MarkupLine($"[grey]Running {Markup.Escape(parsed.Value.Name)} with {Markup.Escape(parsed.Value.Adapter)} · config from {Markup.Escape(instance.Source)} · tools from {Markup.Escape(toolsLabel)}[/]");
-        foreach (var note in instance.Notes)
+        console.MarkupLine($"[grey]Running {Markup.Escape(pipeline.Name)} with {Markup.Escape(pipeline.Adapter)} · config from {Markup.Escape(loaded.Source)} · tools from {Markup.Escape(toolsLabel)}[/]");
+        foreach (var note in loaded.Notes)
         {
             console.MarkupLine($"[yellow]{Markup.Escape(note)}[/]");
         }
+
+        var total = pipeline.AllTools.Count();
         result = await console.Status().StartAsync("Starting…", async status =>
         {
             var done = 0;
-            var total = 0;
             var sink = new ProgressTelemetrySink(fileSink, e =>
             {
                 switch (e)
                 {
-                    case RunStarted started:
-                        total = started.ResolvedTools.Count;
+                    case RunStarted:
                         status.Status($"Running {total} tool{(total == 1 ? "" : "s")}…");
                         break;
                     case ToolCompleted completed:
@@ -173,9 +235,15 @@ public sealed class RunCommand(IAnsiConsole console) : AsyncCommand<RunSettings>
             return ExitCodes.Failed;
         }
 
-        RunRenderer.Header(console, parsed.Value.Name, result);
+        RunRenderer.Header(console, pipeline.Name, result, isolated: pipeline.Workspace == WorkspaceMode.Isolated);
         console.WriteLine();
-        RunRenderer.Findings(console, result.Findings);
+        RunRenderer.Outputs(console, result);
+        var reportsFindings = result.ToolRuns.Any(r => r.OutputFormat is OutputFormat.Findings or OutputFormat.Verdict);
+        if (reportsFindings)
+        {
+            RunRenderer.Findings(console, result.Findings);
+        }
+
         if (request.Mode == RunMode.Repo)
         {
             if (notPublishing is not null)
@@ -183,31 +251,37 @@ public sealed class RunCommand(IAnsiConsole console) : AsyncCommand<RunSettings>
                 console.MarkupLine($"[grey]Not publishing to GitHub: {Markup.Escape(notPublishing)}[/]");
             }
 
-            RunRenderer.Outputs(console, result, previewOnly: publisher is null);
+            RunRenderer.Published(console, result, previewOnly: publisher is null);
         }
 
-        RunRenderer.Summary(console, result, fileSink.EventsPath);
+        RunRenderer.Changes(console, result);
+        if (pipeline.Adapter == Mcc.Adapters.ClaudeCode.ClaudeCodeAdapter.AdapterName)
+        {
+            RunRenderer.Sessions(console, result);
+        }
+
+        RunRenderer.Summary(console, result, fileSink.EventsPath, reportsFindings);
         await UploadAsync(settings, telemetryDir, quiet: false, cancellationToken);
         return ExitCode(result);
     }
 
-    private sealed record LoadedInstance(string? Yaml, string Source, IReadOnlyList<string> Notes, string? Error = null);
+    private sealed record LoadedPipeline(string? Yaml, string Source, IReadOnlyList<string> Notes, string? Error = null);
 
     /// <summary>
-    /// The instance config to run. A path means exactly that file. A name, with an API configured, means the
-    /// instance's latest saved config (identified by the name and this repository's origin remote), falling back to
-    /// the file when the API is unreachable or has no config saved. Without an API, the file.
+    /// The pipeline file to run. A path means exactly that file. A name, with an API configured, means the pipeline's
+    /// latest saved version (identified by the name and this repository's origin remote), falling back to the file when
+    /// the API is unreachable or has none saved. Without an API, the file.
     /// </summary>
-    private static async Task<LoadedInstance> LoadInstanceAsync(RunSettings settings, CancellationToken ct)
+    private static async Task<LoadedPipeline> LoadPipelineAsync(RunSettings settings, CancellationToken ct)
     {
-        var path = Locations.FindInstance(settings.Instance, settings.RepositoryRoot, Locations.HomeDirectory, out var searched);
+        var path = Locations.FindInstance(settings.Pipeline, settings.RepositoryRoot, Locations.HomeDirectory, out var searched);
         var notes = new List<string>();
-        var isName = Identifiers.IsSlug(settings.Instance);
+        var isName = Identifiers.IsSlug(settings.Pipeline);
         var api = isName ? ApiConnection.Resolve(settings.ApiUrl, settings.ApiToken, out _) : null;
         if (api is not null)
         {
             var repo = await ChangeContextBuilder.DetectRepositoryAsync(settings.StartDirectory, ct);
-            var fromApi = await api.Tools().GetInstanceAsync(settings.Instance, repo, ct);
+            var fromApi = await api.Tools().GetInstanceAsync(settings.Pipeline, repo, ct);
             if (fromApi.Succeeded)
             {
                 var latest = fromApi.Value!;
@@ -216,22 +290,46 @@ public sealed class RunCommand(IAnsiConsole console) : AsyncCommand<RunSettings>
                     notes.Add($"{path} differs from the API's version {latest.Version} (a pull request may be waiting); pass the file's path to run it instead.");
                 }
 
-                return new LoadedInstance(latest.Yaml, $"API (version {latest.Version})", notes);
+                return new LoadedPipeline(latest.Yaml, $"API (version {latest.Version})", notes);
             }
 
             if (fromApi.Failure!.Kind != ApiFailureKind.NotFound || path is null)
             {
-                notes.Add($"Config not taken from the API: {fromApi.Failure.Message}");
+                notes.Add($"Pipeline not taken from the API: {fromApi.Failure.Message}");
             }
         }
 
         if (path is null)
         {
-            return new LoadedInstance(null, "", notes,
-                $"Instance '{settings.Instance}' not found. Looked in:\n" + string.Join('\n', searched.Select(s => "  " + s)));
+            return new LoadedPipeline(null, "", notes,
+                $"Pipeline '{settings.Pipeline}' not found. Looked in:\n" + string.Join('\n', searched.Select(s => "  " + s)));
         }
 
-        return new LoadedInstance(await File.ReadAllTextAsync(path, ct), path, notes);
+        return new LoadedPipeline(await File.ReadAllTextAsync(path, ct), path, notes);
+    }
+
+    /// <summary>
+    /// <c>--pr</c> outside GitHub Actions: the pull request in this repository's origin, read with <c>GITHUB_TOKEN</c> or
+    /// <c>GH_TOKEN</c>. The token stays with MCC; agents only get the text it fetches.
+    /// </summary>
+    private static async Task<(IGitHubDataSource? Source, string? Error)> LocalPullRequestAsync(RunSettings settings, int number, CancellationToken ct)
+    {
+        var repo = await ChangeContextBuilder.DetectRepositoryAsync(settings.StartDirectory, ct);
+        if (repo is null || repo.Split('/') is not [var owner, var name])
+        {
+            return (null, "--pr needs a repository with a GitHub origin remote, to know whose pull request it is.");
+        }
+
+        var token = Environment.GetEnvironmentVariable("GITHUB_TOKEN") is { Length: > 0 } t ? t : Environment.GetEnvironmentVariable("GH_TOKEN");
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return (null, "--pr needs a GitHub token to read the pull request: set GITHUB_TOKEN or GH_TOKEN (read access to the repository is enough).");
+        }
+
+        var apiUrl = Environment.GetEnvironmentVariable("GITHUB_API_URL") is { Length: > 0 } custom
+            ? new Uri(custom.TrimEnd('/') + "/")
+            : PullRequestContext.DefaultApiUrl;
+        return (new GitHubPullRequestData(GitHubHttp, new PullRequestContext(apiUrl, owner, name, number, HeadSha: "", token)), null);
     }
 
     /// <summary>
@@ -295,14 +393,15 @@ public sealed class RunCommand(IAnsiConsole console) : AsyncCommand<RunSettings>
     };
 
     /// <summary>Everything a script needs, without the diff text.</summary>
-    private void WriteJson(RunResult result)
+    private void WriteJson(RunResult result, string? task)
     {
         var output = new
         {
             result.RunId,
             result.Status,
             result.Error,
-            Base = result.Change?.BaseRef,
+            Task = task,
+            Base = result.Change is { IsCompared: true } change ? change.BaseRef : null,
             HeadSha = result.Change?.HeadSha,
             CommitSha = result.Change?.CommitSha,
             ChangedFiles = result.Change?.ChangedFiles.Select(f => f.Path),
@@ -318,6 +417,10 @@ public sealed class RunCommand(IAnsiConsole console) : AsyncCommand<RunSettings>
             result.Outputs,
             result.OutputErrors,
             result.Usage,
+            Changes = result.Changes is { } changes
+                ? new { changes.Workspace, changes.Folder, changes.Before, changes.After, changes.Files, changes.DiffTruncated }
+                : null,
+            result.ChangesProblem,
             result.DurationMs,
         };
 

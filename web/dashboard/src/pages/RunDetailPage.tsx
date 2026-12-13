@@ -159,7 +159,7 @@ function ToolRuns({ toolRuns }: { toolRuns: Schemas["ToolRunDetail"][] }) {
         <Table.Thead>
           <Table.Tr>
             <Table.Th>Tool</Table.Th>
-            <Table.Th>Stage</Table.Th>
+            <Table.Th>Car</Table.Th>
             <Table.Th>Agent</Table.Th>
             <Table.Th>Output</Table.Th>
             <Table.Th ta="right">Findings</Table.Th>
@@ -237,7 +237,7 @@ function Skipped({ skipped }: { skipped: Schemas["SkipDetail"][] }) {
         <Table.Thead>
           <Table.Tr>
             <Table.Th>Tool</Table.Th>
-            <Table.Th>Stage</Table.Th>
+            <Table.Th>Car</Table.Th>
             <Table.Th>Why it was skipped</Table.Th>
           </Table.Tr>
         </Table.Thead>
@@ -331,7 +331,7 @@ export function RunDetailPage() {
           <>
             <Breadcrumbs mb="sm">
               <Anchor component={Link} to="/instances" size="sm">
-                Instances
+                Pipelines
               </Anchor>
               <Anchor component={Link} to={`/instances/${detail.run.instance_id}`} size="sm">
                 {detail.run.instance}

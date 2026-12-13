@@ -2230,6 +2230,14 @@
           }
         }
       },
+      "OutputFormat": {
+        "enum": [
+          "text",
+          "json",
+          "findings",
+          "verdict"
+        ]
+      },
       "PromoteResponse": {
         "required": [
           "version",
@@ -2777,8 +2785,47 @@
           "condition",
           "adaptive",
           "budget",
-          "missing_input"
+          "missing_input",
+          "earlier_step_failed",
+          "no_earlier_result"
         ]
+      },
+      "ToolAbility": {
+        "enum": [
+          "read",
+          "edit",
+          "run",
+          "web"
+        ]
+      },
+      "ToolAbout": {
+        "required": [
+          "description",
+          "model",
+          "abilities",
+          "output_format"
+        ],
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "model": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "abilities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ToolAbility"
+            }
+          },
+          "output_format": {
+            "$ref": "#/components/schemas/OutputFormat"
+          }
+        }
       },
       "ToolCheckResponse": {
         "required": [
@@ -3233,6 +3280,16 @@
           "first_seen_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "about": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ToolAbout"
+              }
+            ]
           }
         }
       },

@@ -27,7 +27,8 @@ public sealed class MockAdapter : IAgentAdapter
     }
 
     /// <summary>
-    /// Loads responses from a directory: <c>&lt;tool-id&gt;.json</c> files become successful JSON outputs.
+    /// Loads responses from a directory: <c>&lt;tool-id&gt;.json</c> files become successful JSON outputs, and
+    /// <c>&lt;tool-id&gt;.txt</c> files successful text answers (for tools whose output is text).
     /// Lets the CLI run a pipeline end to end without an agent.
     /// </summary>
     public static MockAdapter FromDirectory(string directory)
@@ -36,6 +37,11 @@ public sealed class MockAdapter : IAgentAdapter
         foreach (var file in Directory.EnumerateFiles(directory, "*.json"))
         {
             adapter.Respond(Path.GetFileNameWithoutExtension(file), MockResponse.Json(File.ReadAllText(file)));
+        }
+
+        foreach (var file in Directory.EnumerateFiles(directory, "*.txt"))
+        {
+            adapter.Respond(Path.GetFileNameWithoutExtension(file), MockResponse.Text(File.ReadAllText(file)));
         }
 
         return adapter;
@@ -59,6 +65,8 @@ public sealed class MockAdapter : IAgentAdapter
         {
             await Task.Delay(response.Delay, cancellationToken);
         }
+
+        response.OnRun?.Invoke(request);
 
         return new AgentResult
         {
@@ -101,8 +109,11 @@ public sealed record MockResponse
 
     public string? Model { get; init; } = "mock-model";
 
-    /// <summary>Simulated run time, e.g. to test parallel stages.</summary>
+    /// <summary>Simulated run time, e.g. to test parallel steps.</summary>
     public TimeSpan Delay { get; init; }
+
+    /// <summary>Something the "agent" does while it runs, e.g. write a file in the request's working directory (tests).</summary>
+    public Action<AgentRequest>? OnRun { get; init; }
 
     /// <summary>A successful run that returned <paramref name="json"/>.</summary>
     public static MockResponse Json(string json) => new() { Output = json };

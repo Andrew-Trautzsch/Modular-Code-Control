@@ -1,4 +1,5 @@
-import { Anchor, Card, Code, Group, Stack, Table, Text } from "@mantine/core";
+import { Anchor, Button, Card, Code, Group, Stack, Table, Text } from "@mantine/core";
+import { IconPlus } from "@tabler/icons-react";
 import { Link, useNavigate } from "react-router";
 import type { Schemas } from "../api/client";
 import { useTools } from "../api/queries";
@@ -62,7 +63,15 @@ export function ToolsPage() {
   const tools = useTools();
   return (
     <>
-      <PageHeader title="Tools" description="Versioned agent instruction packages. Runs get each tool's live version." />
+      <PageHeader
+        title="Tools"
+        description="Versioned agent tasks: what an agent does, what it can do, what it gets, and what it returns. Runs get each tool's live version."
+        actions={
+          <Button component={Link} to="/tools/new" leftSection={<IconPlus size={16} />}>
+            New tool
+          </Button>
+        }
+      />
       <QueryState query={tools}>
         {(list) =>
           list.length === 0 ? (

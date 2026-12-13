@@ -59,18 +59,17 @@ public sealed class InstanceConfigTests : IAsyncDisposable
 
     private static string UniqueRepo() => "octo/inst-" + Guid.NewGuid().ToString("N")[..8];
 
-    private static string Yaml(string name = "pr-review", string model = "sonnet", string toolVersion = "^1.0.0") => $"""
+    private static string Yaml(string name = "pr-review", string model = "sonnet", string toolVersion = "^1.0.0", string track = "none") => $"""
         # Review pipeline
         name: {name}
         modes: [repo, local]
         adapter: claude-code
         model: {model}
-        stages:
+        track: {track}
+        cars:
           - name: review
-            parallel: true
-            tools:
-              - id: security-review
-                version: "{toolVersion}"
+            steps:
+              - tool: security-review@{toolVersion}
         outputs:
           - pr_summary_comment
 
@@ -113,7 +112,11 @@ public sealed class InstanceConfigTests : IAsyncDisposable
 
         var (_, bad) = await PostAsync("/api/instance-configs/validate", new CheckInstanceRequest("name: x\nadapter: 5\nstages: oops\n"));
         Assert.False(bad.GetProperty("valid").GetBoolean());
-        Assert.NotEmpty(bad.GetProperty("errors").EnumerateArray());
+        Assert.Contains("cars:", bad.GetProperty("errors")[0].GetProperty("message").GetString(), StringComparison.Ordinal); // the old format is explained
+
+        // Tracks are tools too: an unpublished one is a warning.
+        var (_, tracked) = await PostAsync("/api/instance-configs/validate", new CheckInstanceRequest(Yaml(track: "house-rules@^1")));
+        Assert.Contains(tracked.GetProperty("warnings").EnumerateArray(), w => w.GetString()!.StartsWith("house-rules", StringComparison.Ordinal));
     }
 
     [Fact]

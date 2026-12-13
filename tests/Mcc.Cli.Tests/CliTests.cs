@@ -11,16 +11,15 @@ public sealed class CliTests : IAsyncLifetime
         name: pr-review
         modes: [local]
         adapter: mock
-        stages:
+        track: none
+        cars:
           - name: review
-            parallel: true
-            tools:
-              - id: security-review
-                version: "^1.0.0"
-              - id: migration-check
-                version: "*"
-                when:
-                  paths_changed: ["**/migrations/**"]
+            steps:
+              - parallel:
+                  - tool: security-review@^1.0.0
+                  - tool: migration-check
+                    when:
+                      paths_changed: ["**/migrations/**"]
         """;
 
     private const string Finding = """
@@ -144,7 +143,7 @@ public sealed class CliTests : IAsyncLifetime
         var (exitCode, output) = await RunAsync("run", "nope", "--repo", _repo.Root, "--tools", _tools.Root, "--telemetry", TelemetryDir);
 
         Assert.Equal(ExitCodes.Failed, exitCode);
-        Assert.Contains("Instance 'nope' not found", output, StringComparison.Ordinal);
+        Assert.Contains("Pipeline 'nope' not found", output, StringComparison.Ordinal);
         Assert.Contains("nope.yaml", output, StringComparison.Ordinal);
     }
 
@@ -156,6 +155,54 @@ public sealed class CliTests : IAsyncLifetime
         Assert.Equal(ExitCodes.Failed, exitCode);
         Assert.Contains("Run failed", output, StringComparison.Ordinal);
         Assert.Contains("no-such-branch", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Run_prints_text_answers_and_passes_the_task()
+    {
+        _tools.AddTextTool("say-hello", extra: "inputs: [task]");
+        _tools.AddTextTool("say-the-opposite");
+        await File.WriteAllTextAsync(Path.Combine(MockDir, "say-hello.txt"), "Hello, [bold]world[/]!", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(MockDir, "say-the-opposite.txt"), "Goodbye, world.", TestContext.Current.CancellationToken);
+        _repo.Write(".mcc/instances/hello.yaml", """
+            name: hello
+            adapter: mock
+            track: none
+            input: { task: required, change: none }
+            cars:
+              - name: greet
+                steps:
+                  - tool: say-hello
+                  - tool: say-the-opposite
+                    after: pipe
+            """);
+
+        var (exitCode, output) = await RunAsync(
+            "run", "hello", "--task", "Greet the world.", "--repo", _repo.Root, "--tools", _tools.Root,
+            "--mock-responses", MockDir, "--telemetry", TelemetryDir);
+
+        Assert.Equal(ExitCodes.Ok, exitCode);
+        Assert.Contains("say-hello greet · step 1 · text", output, StringComparison.Ordinal);
+        Assert.Contains("say-the-opposite greet · step 2 · piped · text", output, StringComparison.Ordinal);
+        Assert.Contains("Hello, [bold]world[/]!", output, StringComparison.Ordinal); // printed as text, not markup
+        Assert.Contains("Goodbye, world.", output, StringComparison.Ordinal);
+        Assert.Contains("no code change", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("findings", output, StringComparison.Ordinal);
+        Assert.Contains("Run succeeded: 2 ran, 0 skipped", output, StringComparison.Ordinal);
+
+        var (missingTask, why) = await RunAsync(
+            "run", "hello", "--repo", _repo.Root, "--tools", _tools.Root, "--mock-responses", MockDir, "--telemetry", TelemetryDir);
+        Assert.Equal(ExitCodes.Failed, missingTask);
+        Assert.Contains("needs a task", why, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Run_with_a_pull_request_needs_a_github_origin()
+    {
+        var (exitCode, output) = await RunAsync(RunArgs("--pr", "12"));
+
+        Assert.Equal(ExitCodes.Failed, exitCode);
+        Assert.Contains("origin remote", output, StringComparison.Ordinal);
     }
 
     [Fact]

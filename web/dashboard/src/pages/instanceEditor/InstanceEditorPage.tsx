@@ -34,7 +34,8 @@ import { ExternalLink } from "../../components/ExternalLink";
 import { QueryState } from "../../components/QueryState";
 import { useUnsavedChanges } from "../../components/UnsavedChanges";
 import { CodeDiff, CodeEditor } from "../../editor";
-import { type Edit, editYaml, errorLocation, newInstanceYaml, parseInstance } from "../../lib/instanceYaml";
+import { errorLocation, newPipelineYaml, parsePipeline } from "../../lib/pipelineYaml";
+import { type Edit, editYaml } from "../../lib/yamlEdit";
 import { type BoardProblems, PipelineBoard } from "./PipelineBoard";
 import { SettingsForm } from "./SettingsForm";
 
@@ -58,14 +59,14 @@ function push<K>(map: Map<K, string[]>, key: K, message: string) {
 }
 
 function problemsFrom(check: Schemas["InstanceCheckResponse"] | undefined): BoardProblems {
-  const problems: BoardProblems = { stage: new Map(), tool: new Map(), warnings: new Map() };
+  const problems: BoardProblems = { car: new Map(), step: new Map(), tool: new Map(), warnings: new Map() };
   for (const error of check?.errors ?? []) {
     const at = errorLocation(error.path);
     if (!at) continue;
-    const field = error.path.replace(/^stages\[\d+\](\.tools\[\d+\])?\.?/, "");
-    const message = field ? `${field}: ${error.message}` : error.message;
-    if (at.tool === undefined) push(problems.stage, at.stage, message);
-    else push(problems.tool, `${at.stage}/${at.tool}`, message);
+    const message = at.field ? `${at.field}: ${error.message}` : error.message;
+    if (at.step === undefined) push(problems.car, at.car, message);
+    else if (at.tool === undefined) push(problems.step, `${at.car}/${at.step}`, message);
+    else push(problems.tool, `${at.car}/${at.step}/${at.tool}`, message);
   }
 
   for (const warning of check?.warnings ?? []) {
@@ -136,7 +137,7 @@ function SaveModal({
             <TextInput
               label="What changed"
               description="Goes into the commit, the pull request description, and the version history"
-              placeholder="e.g. Run the SQL reviewer on migrations"
+              placeholder="e.g. Pipe the discovery notes into the builders"
               value={message}
               onChange={(e) => setMessage(e.currentTarget.value)}
               data-autofocus
@@ -156,8 +157,8 @@ function SaveModal({
               )
             ) : (
               <Text size="sm">
-                This instance is local only, so there's no repository to open a pull request in. <code>mcc run {name}</code> picks up
-                the saved config from the API.
+                This pipeline is local only, so there's no repository to open a pull request in. <code>mcc run {name}</code> picks up
+                the saved version from the API.
               </Text>
             )}
             {save.error && (
@@ -222,7 +223,7 @@ function Status({
     <Stack gap="xs">
       {renamed && (
         <Alert color="yellow" icon={<IconAlertTriangle />}>
-          The name changed from {renamed}: saving creates a separate instance, and {renamed} keeps its config and history.
+          The name changed from {renamed}: saving creates a separate pipeline, and {renamed} keeps its versions and history.
         </Alert>
       )}
       {!check.valid ? (
@@ -267,7 +268,7 @@ function Editor({ instance, baseYaml, from }: EditorProps) {
   const [notice, setNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const parsed = useMemo(() => parseInstance(yaml), [yaml]);
+  const parsed = useMemo(() => parsePipeline(yaml), [yaml]);
   const [checked] = useDebouncedValue(yaml, validateDelayMs);
   const check = useInstanceConfigCheck(checked, parsed.ok);
   const checking = checked !== yaml || check.isFetching;
@@ -289,19 +290,19 @@ function Editor({ instance, baseYaml, from }: EditorProps) {
     setYaml((current) => editYaml(current, change));
   };
 
-  const title = instance ? `Edit ${instance.name}` : "New instance";
+  const title = instance ? `Edit ${instance.name}` : "New pipeline";
   return (
     <>
       <Breadcrumbs mb="sm">
         <Anchor component={Link} to="/instances" size="sm">
-          Instances
+          Pipelines
         </Anchor>
         {instance && (
           <Anchor component={Link} to={`/instances/${instance.id}?tab=config`} size="sm">
             {instance.name}
           </Anchor>
         )}
-        <Text size="sm">{instance ? "Edit config" : "New"}</Text>
+        <Text size="sm">{instance ? "Edit" : "New"}</Text>
       </Breadcrumbs>
       <Group justify="space-between" align="flex-start" mb="md">
         <Stack gap={4}>
@@ -323,7 +324,7 @@ function Editor({ instance, baseYaml, from }: EditorProps) {
           ) : (
             <Autocomplete
               label="Repository"
-              description="owner/name: saving opens a pull request there. Empty: a local-only instance."
+              description="owner/name: saving opens a pull request there. Empty: a local-only pipeline."
               placeholder="owner/name"
               data={[...new Set((instances.data ?? []).map((i) => i.repo).filter((r): r is string => !!r))]}
               value={repo}
@@ -358,6 +359,12 @@ function Editor({ instance, baseYaml, from }: EditorProps) {
           {name} already exists{repoValue ? ` in ${repoValue}` : " locally"}: saving adds a new version of it.
         </Alert>
       )}
+      {parsed.ok && parsed.view.oldFormat && (
+        <Alert color="yellow" icon={<IconAlertTriangle />} mt="xs" title="Old pipeline format">
+          This version uses <code>stages:</code>, which MCC no longer runs. Pipelines are now cars of steps (<code>cars:</code>); rewrite it
+          in the YAML tab, or start a new pipeline and build it on the board.
+        </Alert>
+      )}
       {notice && (
         <Alert color="blue" icon={<IconInfoCircle />} mt="xs" withCloseButton onClose={() => setNotice(null)}>
           {notice}
@@ -379,14 +386,16 @@ function Editor({ instance, baseYaml, from }: EditorProps) {
           {parsed.ok && (
             <QueryState query={tools}>
               {(library) => (
-                <PipelineBoard stages={parsed.view.stages} library={library} problems={problems} onEdit={edit} onNotice={setNotice} />
+                <PipelineBoard cars={parsed.view.cars} track={parsed.view.track} library={library} problems={problems} onEdit={edit} onNotice={setNotice} />
               )}
             </QueryState>
           )}
         </Tabs.Panel>
-        <Tabs.Panel value="settings">{parsed.ok && <SettingsForm view={parsed.view} canRename={!instance} onEdit={edit} />}</Tabs.Panel>
+        <Tabs.Panel value="settings">
+          {parsed.ok && <SettingsForm view={parsed.view} canRename={!instance} library={tools.data ?? []} onEdit={edit} />}
+        </Tabs.Panel>
         <Tabs.Panel value="yaml">
-          <CodeEditor path={`instance/${instance?.id ?? "new"}.yaml`} value={yaml} language="yaml" label="Instance config YAML" onChange={setYaml} />
+          <CodeEditor path={`instance/${instance?.id ?? "new"}.yaml`} value={yaml} language="yaml" label="Pipeline YAML" onChange={setYaml} />
         </Tabs.Panel>
         <Tabs.Panel value="changes">
           <CodeDiff
@@ -434,7 +443,7 @@ export function EditInstancePage() {
     <QueryState query={instance}>
       {(detail) =>
         from === null ? (
-          <Alert color="yellow" icon={<IconAlertTriangle />} title="No saved config to edit">
+          <Alert color="yellow" icon={<IconAlertTriangle />} title="No saved version to edit">
             {detail.instance.name}'s runs use the repository's <code>.mcc/instances/{detail.instance.name}.yaml</code>. Import it first
             (run <code>mcc instances publish</code> in the repository with <code>MCC_API_URL</code> set), then edit it here.
           </Alert>
@@ -448,8 +457,8 @@ export function EditInstancePage() {
   );
 }
 
-/** Creates an instance from a template. */
+/** Creates a pipeline from a template. */
 export function NewInstancePage() {
-  const template = useMemo(() => newInstanceYaml("new-pipeline"), []);
+  const template = useMemo(() => newPipelineYaml("new-pipeline"), []);
   return <Editor baseYaml={template} />;
 }

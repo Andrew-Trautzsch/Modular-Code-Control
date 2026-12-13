@@ -1,7 +1,9 @@
 # ADR-0006: The instance editor is a board (dnd-kit) that edits the YAML in place
 
-- **Status:** Accepted
+- **Status:** Accepted; the board's layout was updated for pipelines v2 on 2026-12-13
 - **Date:** 2026-11-09
+
+> **Update (milestone 5, step 5).** Pipelines are now cars of steps ([ADR-0008](0008-pipelines-v2.md)). The board keeps this decision (dnd-kit, the YAML as the source of truth, edits in place), with cars as columns and steps stacked inside each car. A step with several tools shows them side by side. The editing code is `web/dashboard/src/lib/pipelineYaml.ts`, with shared helpers in `yamlEdit.ts`.
 
 ## Context
 

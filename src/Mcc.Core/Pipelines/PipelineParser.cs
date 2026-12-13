@@ -12,6 +12,9 @@ namespace Mcc.Core.Pipelines;
 /// </summary>
 public static class PipelineParser
 {
+    public static readonly IReadOnlySet<string> KnownPullRequestEvents =
+        new HashSet<string> { "opened", "synchronize", "reopened", "ready_for_review" };
+
     public static ParseResult<Pipeline> Parse(string yaml)
     {
         if (MccYaml.TopLevelKeys(yaml).Contains("stages"))
@@ -37,7 +40,7 @@ public static class PipelineParser
         v.Slug(yaml.Adapter, "adapter");
         Model(yaml.Model, "model", v);
         v.NoDuplicates(yaml.Outputs, "outputs");
-        InstanceConfigParser.ValidateTriggers(yaml.Triggers, v);
+        Triggers(yaml.Triggers, v);
 
         if (yaml.Budget is { MaxCostUsd: { } maxCost })
         {
@@ -232,6 +235,21 @@ public static class PipelineParser
         {
             v.Check(Identifiers.IsModelName(model), path, $"'{model}' isn't a model name (e.g. haiku, sonnet, opus, or a full model ID)");
         }
+    }
+
+    private static void Triggers(InstanceTriggers? triggers, Validator v)
+    {
+        if (triggers?.Repo is not { } repo)
+        {
+            return;
+        }
+
+        foreach (var evt in repo.PullRequest.Where(e => !KnownPullRequestEvents.Contains(e)))
+        {
+            v.Error("triggers.repo.pull_request", $"unknown event '{evt}' (allowed: {string.Join(", ", KnownPullRequestEvents)})");
+        }
+
+        v.Check(repo.Push.All(b => !string.IsNullOrWhiteSpace(b)), "triggers.repo.push", "must not contain empty branch patterns");
     }
 
     private static void When(ToolCondition? when, string path, Validator v)

@@ -74,8 +74,9 @@ if ($dashboardStopped) {
 # 2. API: by saved process ID, then (fallback) whatever Mcc.Api process holds the port.
 $stopped = Stop-Saved $pidFile 'Mcc.Api'
 
+# SilentlyContinue: a process found here may still be exiting from the stop above, and be gone a moment later.
 Get-Process -Name 'Mcc.Api' -ErrorAction SilentlyContinue | ForEach-Object {
-    Stop-Process -Id $_.Id -Force
+    Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue
     $stopped = $true
 }
 

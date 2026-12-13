@@ -29,7 +29,9 @@ public class OutputPlannerTests
     {
         ToolRunId = Guid.CreateVersion7(),
         Tool = tool.Ref,
-        Stage = "review",
+        Car = "review",
+        Step = 1,
+        Relation = Mcc.Core.Pipelines.Relation.Independent,
         ExitStatus = ToolExitStatus.Ok,
         ValidOutput = valid,
         Verdict = verdict,

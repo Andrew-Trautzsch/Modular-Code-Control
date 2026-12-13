@@ -8,9 +8,27 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Mcc.Api.Endpoints;
 
+/// <param name="About">What the version is, from its <c>tool.yaml</c>; null when its content hasn't arrived or doesn't parse.</param>
 public sealed record ToolVersionSummary(
     Guid Id, string Version, string ContentHash, ToolVersionStatus Status, ToolVersionSource Source, bool HasContent,
-    DateTimeOffset FirstSeenAt);
+    DateTimeOffset FirstSeenAt, ToolAbout? About = null);
+
+/// <summary>A tool version's description and what it can do, read from its manifest, for the tool library and pipeline editor.</summary>
+public sealed record ToolAbout(string Description, string? Model, IReadOnlyList<ToolAbility> Abilities, OutputFormat OutputFormat)
+{
+    public static ToolAbout? From(string? manifest)
+    {
+        if (manifest is null)
+        {
+            return null;
+        }
+
+        var parsed = ToolManifestParser.Parse(manifest);
+        return parsed.IsValid
+            ? new ToolAbout(parsed.Value.Description, parsed.Value.Model, parsed.Value.Abilities, parsed.Value.Output.Format)
+            : null;
+    }
+}
 
 public sealed record ToolSummary(string Id, DateTimeOffset FirstSeenAt, IReadOnlyList<ToolVersionSummary> Versions);
 
@@ -90,16 +108,24 @@ public static class ToolsEndpoints
 
     private static async Task<IResult> ListAsync(MccDbContext db, CancellationToken ct)
     {
-        var tools = await db.Tools.AsNoTracking()
+        var rows = await db.Tools.AsNoTracking()
             .OrderBy(t => t.Id)
-            .Select(t => new ToolSummary(
+            .Select(t => new
+            {
                 t.Id,
                 t.FirstSeenAt,
-                t.Versions
+                Versions = t.Versions
                     .OrderByDescending(v => v.FirstSeenAt)
-                    .Select(v => new ToolVersionSummary(v.Id, v.Version, v.ContentHash, v.Status, v.Source, v.Manifest != null, v.FirstSeenAt))
-                    .ToList()))
+                    .Select(v => new { v.Id, v.Version, v.ContentHash, v.Status, v.Source, v.Manifest, v.FirstSeenAt })
+                    .ToList(),
+            })
             .ToListAsync(ct);
+
+        var tools = rows.Select(t => new ToolSummary(
+            t.Id,
+            t.FirstSeenAt,
+            [.. t.Versions.Select(v => new ToolVersionSummary(
+                v.Id, v.Version, v.ContentHash, v.Status, v.Source, v.Manifest != null, v.FirstSeenAt, ToolAbout.From(v.Manifest)))])).ToList();
 
         return Results.Ok(tools);
     }

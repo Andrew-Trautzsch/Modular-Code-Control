@@ -180,8 +180,8 @@ For each tool run, in this order:
 
 - Each tool run gets a session ID that MCC chooses up front (`--session-id <uuid>`). **Every session is kept**, replacing today's `--no-session-persistence` (answer to question 5), so the developer can open any tool run's session.
 - The run page shows each session ID with the command to open it, `claude --resume <id>`. Showing the conversation inside the dashboard can come later.
-- `continue` runs `claude -p --resume <id>`, adding `--fork-session` when more than one tool continues the same session.
-  - A fork gets the session ID MCC chooses: `--resume <id> --fork-session --session-id <new>`.
+- `continue` runs `claude -p --resume <id> --fork-session --session-id <new>`.
+  - *Refined in step 4:* every continuing tool gets a fork, not only when several continue the same session. Each tool run then has its own session, named after the tool run, and each session stays as its tool left it, so it can be opened on its own.
   - A resumed session's system prompt can't change: an appended one is ignored, as checked live. So a continuing tool's instructions go at the start of its message, under "Next task (from MCC)". Implemented in step 3.
 - Sessions are saved in the configuration folder of the account the run uses: the developer's Claude Code folder for `mcc`, or MCC's own folder for the app's account.
 
@@ -266,6 +266,26 @@ cars:
           - tool: correctness-review@^1
 outputs: [pr_review_comment, pr_summary_comment]
 ```
+
+## Implementation notes (step 4, 2026-12-13)
+
+Decisions made while building the runner, within this design:
+- **Telemetry keeps the name `stage`** for the car (on `tool.completed` and `tool.skipped`), so the API and older telemetry files read unchanged; `step` is new.
+- **Steps where nothing ran are passed over.** `continue` and `pipe` take from the last step where a tool ran. With nothing to take from, the tool is skipped (new skip reason `no_earlier_result`). A failure skips with `earlier_step_failed`.
+- **Inputs.**
+  - A tool that needs the change, the task, or GitHub data the run doesn't have is skipped (`missing_input`).
+  - `input.change: required` with no change skips every tool, as the review pipelines did before.
+  - `input.task: required` without a task, or `none` with one, fails the run before anything starts.
+- **GitHub data** is plain text per kind. `issues` means issues mentioned as `#N` in the pull request's title or description, up to 10. Each text is cut at 4,000 characters, and 60,000 in all.
+- **`mcc-default-track` ships with step 4**, because every pipeline uses it unless it says otherwise. A run whose tools folder lacks it fails with a hint to copy it or set `track: none`.
+- **`workspace: isolated`** ran in place until step 6.
+
+Decisions made in step 6 (the workspace):
+- **Changes are recorded per step.** One snapshot can't tell apart tools writing at the same moment, so a step's writing tools share its changes (`changes_shared`). A writing tool's `tool.completed` waits for its step's snapshot.
+- **Run records live in the repository:** `.git/mcc/runs/<run id>.json`, in the shared git folder (so worktrees see them too), never tracked. Undo works as long as git keeps the snapshot trees, which it prunes when unreferenced (two weeks by default). Nothing references them, so they don't show up in history or `git log --all`.
+- **Undo and apply never overwrite later work.** A file is only set back (or forward) if it still matches the run's starting side; `--force` overrides. Files are written the way git checks them out.
+- **An isolated copy has the repository's files, not its ignored ones** (dependencies, build output). Tools that need those should run in place.
+- **Recording is best effort:** if git fails partway, the run goes on and says it stopped recording.
 
 ## Consequences
 

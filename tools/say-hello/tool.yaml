@@ -1,0 +1,11 @@
+# Example tool: the first step of the hello-opposite pipeline (.mcc/instances/hello-opposite.yaml).
+id: say-hello
+version: 1.0.0
+description: Says hello to the world in one sentence.
+model: haiku
+abilities: []                   # needs no files or commands
+output:
+  format: text
+budget:
+  max_turns: 2
+  timeout_seconds: 120

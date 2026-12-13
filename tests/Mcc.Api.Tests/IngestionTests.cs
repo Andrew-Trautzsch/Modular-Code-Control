@@ -57,6 +57,25 @@ public sealed class IngestionTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task A_runs_changes_are_kept_with_the_run()
+    {
+        var sample = new SampleRun();
+        var changes = new RunChanges
+        {
+            InstanceId = "pr-review", RunId = sample.RunId, Mode = RunMode.Repo, Repo = sample.Repo,
+            Workspace = Core.Pipelines.WorkspaceMode.InPlace, Files = [new FileChange("src/app.js", FileChangeStatus.Modified, 1, 1)],
+            Diff = "--- a/src/app.js\n+++ b/src/app.js\n", Timestamp = sample.RunCompleted.Timestamp.AddSeconds(-1),
+        };
+
+        var (status, body) = await PostAsync([.. sample.Events, changes]);
+
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Empty(body.GetProperty("rejected").EnumerateArray());
+        await using var db = api.CreateDbContext();
+        Assert.True(await db.Events.AnyAsync(e => e.EventId == changes.EventId && e.Type == "run.changes", Ct));
+    }
+
+    [Fact]
     public async Task Snapshots_fill_in_tool_version_content()
     {
         var sample = new SampleRun();

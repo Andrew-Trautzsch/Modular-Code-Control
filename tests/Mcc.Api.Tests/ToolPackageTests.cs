@@ -57,6 +57,13 @@ public sealed class ToolPackageTests(ApiFixture api)
 
         var all = await _client.GetFromJsonAsync<JsonElement>("/api/tool-packages", Ct);
         Assert.Contains(all.EnumerateArray(), p => p.GetProperty("tool_id").GetString() == id);
+
+        // The tool list says what each version is and can do, for the library and the pipeline editor.
+        var tools = await _client.GetFromJsonAsync<JsonElement>("/api/tools", Ct);
+        var about = tools.EnumerateArray().Single(t => t.GetProperty("id").GetString() == id).GetProperty("versions")[0].GetProperty("about");
+        Assert.Equal(expected.Manifest.Description, about.GetProperty("description").GetString());
+        Assert.Equal("findings", about.GetProperty("output_format").GetString());
+        Assert.Equal(["read"], about.GetProperty("abilities").EnumerateArray().Select(a => a.GetString()));
     }
 
     [Fact]

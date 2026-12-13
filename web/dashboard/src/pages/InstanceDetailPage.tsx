@@ -89,7 +89,7 @@ export function InstanceDetailPage() {
         <>
           <Breadcrumbs mb="sm">
             <Anchor component={Link} to="/instances" size="sm">
-              Instances
+              Pipelines
             </Anchor>
             <Text size="sm">{detail.instance.name}</Text>
           </Breadcrumbs>

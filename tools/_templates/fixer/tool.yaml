@@ -1,6 +1,5 @@
 # Fixer starting point. Copy this folder to tools/<your-tool-id>/ and replace every TODO.
-# Edits files in the workspace and answers with a short summary. Note: the runner runs text output from pipelines v2
-# on (ADR-0008); until then it reports this tool's output as unsupported.
+# Edits files in the workspace and answers with a short summary (text output, which a later tool can get piped in).
 id: example-fixer               # TODO: must match the folder name and SKILL.md name
 version: 0.1.0
 description: TODO one sentence on what this fixer changes.

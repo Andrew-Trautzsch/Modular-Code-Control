@@ -1,14 +1,14 @@
 # Guide for agents working on MCC
 
-Start here if you are an AI coding agent (Claude Code loads this through `CLAUDE.md`; Cursor and others read it directly). It covers how to work with the developer, the machine, everyday commands, and traps already hit. Last updated 2026-12-06.
+Start here if you are an AI coding agent (Claude Code loads this through `CLAUDE.md`; Cursor and others read it directly). It covers how to work with the developer, the machine, everyday commands, and traps already hit. Last updated 2026-12-13.
 
 ## Read first
 
 1. **This file.**
 2. **[PROJECT_CONTEXT.md](PROJECT_CONTEXT.md), the whole file.** It is the source of truth for the idea (§1), the design (§§2–12), and the plan (§13: each milestone's steps with what was done). §13 ends with **"Current state and next steps"**: a map of what's built and what isn't, the state of the repositories, the next steps, and draft plans for the milestones not started yet. §14 has the coding rules, §15 the open decisions.
-3. **[docs/PLAN.md](docs/PLAN.md)**: the forward plan. It has the developer's direction (untyped tools, pipelines as trains of cars, writing without permanent actions, a model per tool, tracks: universal tools for a pipeline or a car) and milestones 4–8 with each step's status. **Now: milestone 5, pipelines v2, built one step at a time from [docs/adr/0008-pipelines-v2.md](docs/adr/0008-pipelines-v2.md) (accepted).**
+3. **[docs/PLAN.md](docs/PLAN.md)**: the forward plan. It has the developer's direction (untyped tools, pipelines as trains of cars, writing without permanent actions, a model per tool, tracks: universal tools for a pipeline or a car) and milestones 4–8 with each step's status. **Now: milestone 5, pipelines v2, built one step at a time from [docs/adr/0008-pipelines-v2.md](docs/adr/0008-pipelines-v2.md) (accepted). Steps 2–6 are done (formats, adapter, runner switch, editors, workspace); next is step 7, the API and database.**
 4. **[README.md](README.md)**: how to build, run, and use everything (CLI, dev environment, dashboard and its Settings page, API, GitHub Action).
-5. **[docs/adr/](docs/adr/)**: recorded decisions (stack, tool storage, Python benchmark, PostgreSQL, CI telemetry via artifacts, instance editor, accounts in the dashboard, and the pipelines v2 design).
+5. **[docs/adr/](docs/adr/)**: recorded decisions (stack, tool storage, Python benchmark, PostgreSQL, CI telemetry via artifacts, the pipeline editor board, accounts in the dashboard, and the pipelines v2 design).
 
 ## Working with the developer
 
@@ -32,12 +32,13 @@ The developer is Andrew Trautzsch (GitHub `Andrew-Trautzsch`, git user `Bluehipp
 - Windows 11. Shells: **Windows PowerShell 5.1** (primary) and Git Bash.
 - .NET SDK 10.0.401 (`global.json` pins 10.0.100 with `latestFeature`).
 - **Docker Desktop**: needed for the dev database and for the API tests (Testcontainers).
-- Node 22.23 via fnm; npm. Python 3.14; the benchmark has its own venv in `benchmark/.venv` (see `benchmark/README.md`).
+- Node 22.23 via fnm; npm. Python 3.14 through the `py` launcher (`py -3`; `python` on PATH is only the Microsoft Store stub, as of 2026-12-13); the benchmark has its own venv in `benchmark/.venv` (see `benchmark/README.md`).
 - Claude Code 2.1.303, logged in with the developer's subscription, which the `claude-code` adapter uses.
 - `mcc` is installed as a global .NET tool from this repo. Reinstall it after CLI changes:
   ```powershell
   dotnet pack src/Mcc.Cli -o artifacts
-  dotnet tool update --global Mcc.Cli --add-source ./artifacts
+  dotnet tool uninstall --global Mcc.Cli
+  dotnet tool install --global Mcc.Cli --add-source ./artifacts
   ```
 - **`gh` (GitHub CLI) is not installed.** Open PRs on github.com. Both repositories are private, so GitHub's API can't be read without a token.
 - Repositories:
@@ -54,6 +55,8 @@ From the MCC repository root:
 | Dashboard tests and build | `cd web/dashboard` then `npm test` · `npm run build` |
 | Start / stop the dev environment | `.\dev-start.ps1` · `.\dev-stop.ps1` |
 | Free pipeline run (canned answers) | make any uncommitted change, then `mcc run demo-mock` |
+| Two-step pipeline (haiku, about a cent) | `mcc run hello-opposite` (no change needed) |
+| A run's file changes | `mcc diff <run>` · `mcc undo <run>` · `mcc apply <run>` (in the repository the run worked on) |
 | Real review (uses the Claude plan) | in a repo with `.mcc/instances/pr-review.yaml`: `mcc run pr-review` |
 | Telemetry | `mcc telemetry status` · `flush` · `import <zip>` |
 | Publish to the dashboard | `mcc tools publish` (MCC repo) · `mcc instances publish` (any repo with `.mcc/instances`) |
@@ -95,7 +98,7 @@ cd web/dashboard; npm run api:generate; npm run build
   - The repo stores LF, but this machine checks out CRLF (`core.autocrlf=true`, `* text=auto`).
   - C# raw-string fixtures inherit the file's line endings, so a test that depends on them must normalize first (`.ReplaceLineEndings("\n")`). That was the cause of the one test failure found on 2026-11-30.
   - When rewriting files with scripts, keep each file's existing line endings.
-- **Escaping through shells.** Writing code that contains `\n` through heredocs or inline Python has turned escapes into real line breaks inside strings several times. Prefer an editor tool, or a script file run with `python -I`, and check the result.
+- **Escaping through shells.** Writing code that contains `\n` through heredocs or inline Python has turned escapes into real line breaks inside strings several times. Prefer an editor tool, or a script file run with `py -3 -I`, and check the result.
 - **Windows PowerShell 5.1.**
   - Keep `.ps1` files ASCII-only.
   - Don't pipe a long-running native command into `Select-Object -First N`: it kills the process early. That's how run `01a1a96d…` got stuck as "running".

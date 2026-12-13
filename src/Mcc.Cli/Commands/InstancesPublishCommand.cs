@@ -9,7 +9,7 @@ namespace Mcc.Cli.Commands;
 public sealed class InstancesPublishSettings : CommonSettings
 {
     [CommandArgument(0, "[INSTANCES]")]
-    [Description("Instance names to publish. Defaults to every config in <repo>/.mcc/instances/.")]
+    [Description("Pipeline names to publish. Defaults to every file in <repo>/.mcc/instances/.")]
     public string[] Names { get; init; } = [];
 
     [CommandOption("--api-url <URL>")]
@@ -21,7 +21,7 @@ public sealed class InstancesPublishSettings : CommonSettings
     public string? ApiToken { get; init; }
 }
 
-[Description("Import the repository's instance configs into the dashboard API as each instance's latest version.")]
+[Description("Import the repository's pipelines (.mcc/instances/) into the dashboard API as each one's latest version.")]
 public sealed class InstancesPublishCommand(IAnsiConsole console) : AsyncCommand<InstancesPublishSettings>
 {
     public override async Task<int> ExecuteAsync(CommandContext context, InstancesPublishSettings settings, CancellationToken cancellationToken)

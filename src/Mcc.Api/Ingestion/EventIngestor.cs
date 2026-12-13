@@ -39,7 +39,8 @@ public sealed class EventIngestor(MccDbContext db, TimeProvider time)
         [typeof(ToolCompleted)] = 3,
         [typeof(FindingCreated)] = 4,
         [typeof(OutputExecuted)] = 5,
-        [typeof(RunCompleted)] = 6,
+        [typeof(RunChanges)] = 6,
+        [typeof(RunCompleted)] = 7,
     };
 
     public async Task<IngestResult> IngestAsync(IReadOnlyList<JsonElement> batch, CancellationToken cancellationToken)
@@ -288,6 +289,11 @@ public sealed class EventIngestor(MccDbContext db, TimeProvider time)
                 run.Error = e.Error;
                 break;
 
+            case RunChanges e:
+                // Kept in the event log; shown with the run from milestone 5 step 7.
+                await RequireRunAsync(e.RunId, ct);
+                break;
+
             default:
                 throw new IngestException($"event type {evt.GetType().Name} is not supported");
         }
@@ -343,6 +349,7 @@ public sealed class EventIngestor(MccDbContext db, TimeProvider time)
         ToolCompleted => "tool.completed",
         FindingCreated => "finding.created",
         OutputExecuted => "output.executed",
+        RunChanges => "run.changes",
         RunCompleted => "run.completed",
         _ => evt.GetType().Name,
     };

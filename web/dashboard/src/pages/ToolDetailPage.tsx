@@ -14,7 +14,7 @@ import {
   Title,
   Tooltip,
 } from "@mantine/core";
-import { IconAlertTriangle, IconCheck, IconEdit } from "@tabler/icons-react";
+import { IconAlertTriangle, IconCheck, IconCopy, IconEdit } from "@tabler/icons-react";
 import { useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import type { Schemas } from "../api/client";
@@ -443,6 +443,15 @@ function VersionPanel({ toolId, version, versions }: { toolId: string; version: 
               Edit
             </Button>
           </Tooltip>
+          <Button
+            component={Link}
+            to={`/tools/new?from=${toolId}&version=${version.id}`}
+            variant="default"
+            leftSection={<IconCopy size={16} />}
+            disabled={!hasContent(version)}
+          >
+            Copy as new tool
+          </Button>
           {version.status === "candidate" && (
             <Button variant="default" color="red" onClick={() => setModal("retire")}>
               Retire

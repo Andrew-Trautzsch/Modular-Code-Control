@@ -73,6 +73,46 @@ public class TelemetryTests
     }
 
     [Fact]
+    public void Tool_runs_carry_their_place_in_the_pipeline_and_their_output()
+    {
+        var key = "AKIA" + "IOSFODNN7EXAMPLE";
+        TelemetryEvent evt = new ToolCompleted
+        {
+            InstanceId = "dev-feature", RunId = RunId, Mode = RunMode.Local,
+            ToolRunId = Guid.CreateVersion7(), Tool = Tool, Stage = "feature", Step = 2, Relation = Pipelines.Relation.Continue,
+            SessionId = "0198f6e0-0000-7000-8000-000000000000", Abilities = [ToolAbility.Read, ToolAbility.Edit],
+            OutputFormat = OutputFormat.Text, Output = $"Done. The key was {key}.", DeniedTools = ["Bash"],
+            DurationMs = 1, ExitStatus = ToolExitStatus.Ok, ValidOutput = true,
+        };
+
+        using var doc = JsonDocument.Parse(JsonSerializer.Serialize(TelemetryRedactor.Redact(evt), MccJson.Options));
+        var root = doc.RootElement;
+
+        Assert.Equal(2, root.GetProperty("step").GetInt32());
+        Assert.Equal("continue", root.GetProperty("relation").GetString());
+        Assert.Equal("text", root.GetProperty("output_format").GetString());
+        Assert.Equal(["read", "edit"], root.GetProperty("abilities").EnumerateArray().Select(a => a.GetString()));
+        Assert.Equal("Done. The key was [REDACTED:aws-key].", root.GetProperty("output").GetString());
+        Assert.Equal("Bash", root.GetProperty("denied_tools")[0].GetString());
+    }
+
+    [Fact]
+    public void Format_v1_tool_events_still_read()
+    {
+        var json = $$"""
+            { "type": "tool.completed", "instance_id": "x", "run_id": "{{RunId}}", "mode": "local",
+              "tool_run_id": "{{Guid.CreateVersion7()}}", "tool": { "tool_id": "t", "version": "1.0.0", "content_hash": "h" },
+              "stage": "review", "duration_ms": 1, "exit_status": "ok", "valid_output": true }
+            """;
+
+        var back = Assert.IsType<ToolCompleted>(JsonSerializer.Deserialize<TelemetryEvent>(json, MccJson.Options));
+
+        Assert.Equal("review", back.Stage);
+        Assert.Null(back.Step);
+        Assert.Null(back.Output);
+    }
+
+    [Fact]
     public void Events_can_be_read_when_type_is_not_the_first_property()
     {
         var json = $$"""

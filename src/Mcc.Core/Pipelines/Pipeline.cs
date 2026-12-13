@@ -46,6 +46,13 @@ public sealed record Pipeline
 
     /// <summary>Every tool entry in the pipeline, in run order.</summary>
     public IEnumerable<StepTool> AllTools => Cars.SelectMany(c => c.Steps).SelectMany(s => s.Tools);
+
+    /// <summary>The tracks in use: the pipeline's, then each car's, without repeats.</summary>
+    public IEnumerable<ToolReference> Tracks =>
+        new[] { Track }.Concat(Cars.Select(c => c.Track)).OfType<ToolReference>().Distinct();
+
+    /// <summary>Every tool the pipeline needs, tracks included, without repeats: what a run resolves before it starts.</summary>
+    public IEnumerable<ToolReference> AllReferences => AllTools.Select(t => t.Tool).Concat(Tracks).Distinct();
 }
 
 /// <summary>Whether a run needs, may have, or ignores the task description and the code change.</summary>

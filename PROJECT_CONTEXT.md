@@ -79,8 +79,8 @@ Pipelines v2 ([ADR-0008](docs/adr/0008-pipelines-v2.md)) uses the developer's wo
 
 | Shown to the developer | In code, database, API, and files |
 |---|---|
-| **Pipeline** | **Instance**: `InstanceConfig`, the `instances` and `instance_versions` tables, `/api/instances`, `/api/instance-configs`, `.mcc/instances/<name>.yaml` |
-| **Car** | `Car` in v2 code (`cars:` in YAML); **stage** in v1 files and code (`Stage`, `stages:`) |
+| **Pipeline** | `Pipeline` in code; **instance** elsewhere: the `instances` and `instance_versions` tables, `/api/instances`, `/api/instance-configs`, `.mcc/instances/<name>.yaml`, `mcc instances publish`, `instance_id` in telemetry |
+| **Car** | `Car` in code (`cars:` in YAML); still **stage** in telemetry (`stage` on `tool.completed` and `tool.skipped`) and the database (`tool_runs.stage`, `tool_skips.stage`) |
 | **Step** | `Step` in v2 code (`steps:` in YAML): one position in a car, with one tool or several at once |
 | **Tool run** | The `tool_runs` table, the `tool.completed` telemetry event: one tool's agent in one run |
 | **Track** | A tool (`tool_versions`); a pipeline or car refers to it with `track:` |
@@ -143,7 +143,7 @@ Decided 2026-10-05. See `docs/adr/0001-tech-stack.md`.
 | Tests | xUnit v3 on Microsoft Testing Platform | `dotnet test --solution MCC.slnx` |
 | Package versions | Central package management (`Directory.Packages.props`) | All NuGet versions pinned in one file. |
 | API | ASP.NET Core Web API + EF Core (Npgsql) | **PostgreSQL** everywhere; local dev via `docker compose up -d`; DB tests use Testcontainers. ADR-0004. |
-| Dashboard UI | React + TypeScript (Vite), Mantine, TanStack Query, React Router; Monaco (code editor), dnd-kit + `yaml` (instance editor, ADR-0006) | TS types generated from the API's OpenAPI spec (openapi-typescript + openapi-fetch) so C# stays the source of truth. Uses npm; exact versions pinned. |
+| Dashboard UI | React + TypeScript (Vite), Mantine, TanStack Query, React Router; Monaco (code editor), dnd-kit + `yaml` (pipeline editor, ADR-0006; `yaml` also for the tool.yaml form) | TS types generated from the API's OpenAPI spec (openapi-typescript + openapi-fetch) so C# stays the source of truth. Uses npm; exact versions pinned. |
 | GitHub integration | GitHub Action that installs and runs `mcc` | GitHub App / webhook receiver later for outcome tracking. |
 | Benchmark tooling | **Python**: PyDriller (SZZ), tree-sitter (mutations in C#, JS/TS, Java) | Isolated in `benchmark/`; shares only the case format with .NET. ADR-0003. |
 
@@ -235,7 +235,7 @@ budget:
 - **`output.format`** decides what MCC can do with the result:
   - `findings` can become PR comments and is measured per tool version;
   - `verdict` can become a commit status;
-  - `text` and `json` run from the v2 runner on (step 4); until then the runner reports them as unsupported.
+  - `text` is the agent's final message; `json` must match the tool's schema. Both are recorded, printed by `mcc run`, and passed on to a tool that pipes from them.
 - **What MCC may post** is the pipeline's `outputs`, filtered by the tool's format. The tool-level `permissions.outputs` of v1 is gone.
 - The parser explains the old `type:` and `permissions:` keys instead of only rejecting them.
 
@@ -282,78 +282,127 @@ If a tool returns output that fails validation (MCC's finding contract above, pl
 
 ## 7. Pipeline
 
-### 7.1 Instance config
+### 7.1 Pipeline file (format v2)
 
-Lives in the target repo (e.g. `.mcc/instances/pr-review.yaml`) or in the user's local config for free use.
+Lives in the target repo (`.mcc/instances/<name>.yaml`) or in `~/.mcc/instances/` for free use. Format v2 replaced the v1 `stages:` format in milestone 5 step 4 (ADR-0008); the parser explains an old file instead of reading it.
 
 ```yaml
-name: pr-review
-modes: [repo, local]
-triggers:
+name: dev-feature
+description: Discover, build two parts in parallel, review both.
+modes: [local]                 # repo | local  (default [local])
+triggers:                      # optional
   repo:
     pull_request: [opened, synchronize]   # opened | synchronize | reopened | ready_for_review
-    push: [main]                          # optional branch patterns
   local: [manual]
-adapter: claude-code         # claude-code | copilot-cli | api | mock
-model: default               # adapter-specific; recorded in telemetry
-selection: all               # all | adaptive   (see §10.6)
-stages:
-  - name: review
-    parallel: true
-    tools:
-      - id: security-review
-        version: "^1.2.0"    # pin or range; resolved version is recorded
-      - id: migration-check
-        version: "1.0.0"
+input:
+  task: required               # required | optional | none   (default optional)
+  change: optional             # required | optional | none   (default optional)
+adapter: claude-code           # claude-code | mock  (default claude-code)
+model: sonnet                  # default model for tools that don't name one; left out, the account's default
+track: mcc-default-track@^1    # the pipeline's universal tool (this is the default); `none` removes it
+workspace: in-place            # in-place (default) | isolated: a temporary copy (§7.3)
+cars:
+  - name: feature
+    steps:
+      - tool: discover@^1                  # step 1: one tool
+        model: haiku                       # this entry's model, over the tool's own
+      - parallel:                          # step 2: two tools at once; starts when step 1 is done
+          - tool: build-frontend@^1
+            after: pipe                    # gets the discovery output
+          - tool: build-backend@^1
+            after: continue                # continues (a copy of) the discovery session
+      - tool: review-changes@^1            # step 3: starts when both step-2 tools are done
+        after: pipe
         when:
-          paths_changed: ["**/migrations/**"]
-  - name: gate
-    tools:
-      - id: release-gate
-        version: "2.x"
-outputs:                      # pr_review_comment | pr_summary_comment | commit_status
-  - pr_review_comment
-  - commit_status
+          paths_changed: ["src/**"]
+  - name: check
+    after: independent                     # how the car's first step relates to the car before (default)
+    track: careful-review@^1               # this car's track, on top of the pipeline's
+    steps:
+      - parallel:
+          - tool: security-review@^1
+          - tool: correctness-review@^1
+outputs: [pr_review_comment, pr_summary_comment]   # pr_review_comment | pr_summary_comment | commit_status
 budget:
-  max_cost_usd: 2.00          # checked between tool runs, only where the adapter reports usage
-shadow:                       # optional; see §10.5
-  - live: security-review@1.2.0
-    candidate: security-review@1.3.0-rc.1
+  max_cost_usd: 2.00           # checked before each step, only when every tool run reported cost
 ```
 
-YAML keys and enum values are snake_case. Unknown keys are errors (so typos are caught). Tool versions are required on every stage tool; use `"*"` to accept any version. Defaults: `model: default`, `selection: all`, `parallel: false`.
-
-A version range resolves to the tool's **live** version: from the API, the live version must satisfy the range; from folders, the folder's version must. An exact version (`1.0.1`) can pin any published version, including candidates and retired ones, but only from the API.
+- A tool reference is `id@range`, or `id` for any version. A range resolves to the tool's **live** version: from the API, the live version must satisfy it; from folders, the folder's version must. An exact version (`1.0.1`) can pin any published version, including candidates and retired ones, but only from the API.
+- **Defaults filled in by the parser:** inside a car, `after: continue`, or `pipe` after a step with several tools; a car's first step takes the car's `after` (default `independent`). The first car can't continue or pipe.
+- **Rules it checks:** `continue` needs a single-tool step before it ("use pipe" otherwise) and can't set a model (it keeps the session's); `after` on a car's first-step tool belongs on the car; a `parallel:` group has at least two different tools; a step is `tool:` or `parallel:`, not both. Errors name their YAML path, e.g. `cars[0].steps[1].parallel[0].after`.
+- YAML keys and enum values are snake_case; unknown keys are errors. `selection: adaptive` is accepted but behaves like `all`. `shadow:` is gone until milestone 7 designs shadow runs.
+- Examples in this repository: `pr-review` (two reviewers in one parallel step, `input.change: required`), `demo-mock` (the same with the mock adapter), and `hello-opposite` (two text tools, the second piped from the first; no change, no task, `track: none`).
 
 ### 7.2 Modes
 
-- **`repo` mode**: triggered by repository events. First implementation: a GitHub Action that runs `mcc run <instance> --mode repo` with PR context. Posts approved outputs via the GitHub API.
-- **`local` mode**: `mcc run <instance> [--ticket <id>] [--diff <ref>]`. Prints findings to the terminal (and optionally applies patches with user confirmation). Still sends telemetry to the dashboard (configurable endpoint + token). Works offline: telemetry is always written to a local JSONL buffer first and uploaded when `MCC_API_URL` is set (`mcc telemetry flush` uploads what was missed). The CLI (`mcc run`, `mcc validate`, `mcc tools list`) is documented in README.md, including where it looks for tools, instances, and telemetry, and its exit codes (0 ok, 1 failed, 2 partial, 3 gate failed).
+- **`repo` mode**: triggered by repository events. First implementation: a GitHub Action that runs `mcc run <pipeline> --mode repo` with PR context. Posts approved outputs via the GitHub API, and gives tools with `github:` inputs that pull request's data.
+- **`local` mode**: `mcc run <pipeline> [--task <text> | --task-file <path>] [--diff <ref>] [--pr <number>]`. Prints each tool's text answers and the findings, and lists each tool run's Claude session (`claude --resume <id>`). `--pr` fetches GitHub data for that pull request in the repository's origin, with `GITHUB_TOKEN` or `GH_TOKEN`. Telemetry is always written to a local JSONL buffer first and uploaded when `MCC_API_URL` is set (`mcc telemetry flush` uploads what was missed). The CLI (`mcc run`, `mcc validate`, `mcc tools list`) is documented in README.md, including where it looks for tools, pipelines, and telemetry, and its exit codes (0 ok, 1 failed, 2 partial, 3 gate failed).
 
 Agent sessions are **headless first** (the runner drives the agent and receives structured output). **Interactive** use, where a developer invokes a tool as a skill inside their own agent session and findings are submitted back to MCC (e.g. `mcc submit` or an MCP server) for validation and telemetry, is planned after headless works.
 
 ### 7.3 Run lifecycle
 
-1. Load and validate instance config.
-2. Resolve tool versions (record exact resolved versions and content hashes).
-3. Build context (diff, changed files, ticket, repo metadata: languages, size).
-4. Apply selection (all, or adaptive) and `when` conditions. Record which tools were skipped and why.
-5. For each stage, run tools (parallel if configured) through the adapter.
-6. Validate each tool's output against its schema.
-7. Assign IDs and fingerprints; dedupe exact duplicates within a tool.
-8. Execute approved outputs (only those declared by both the tool and the instance).
-9. Run shadow candidates (if configured) with the same context; record their output, never post it.
-10. Emit telemetry for every step.
+1. Check the mode, the adapter, and the task against the pipeline's `input.task` (`required` without one, or `none` with one, fails the run).
+2. Read the folder and the change, as `input.change` asks: `none` never reads one; `optional` reads one inside a git repository and runs without one anywhere else; `required` needs a repository.
+3. Resolve every tool and track (record exact versions and content hashes; snapshots for new ones).
+4. Run the cars in order. Inside a car, run the steps in order; a step's tools start together, and the next step starts when all of them have finished. Before each tool: skip it if the run lacks an input it declares, its `when` doesn't match, or there's nothing to continue or pipe from; fetch GitHub data it needs. Record skips and why.
+5. Validate each tool's output by its format.
+6. Assign IDs and fingerprints to findings; dedupe exact duplicates within a tool run.
+7. Execute approved outputs (the pipeline's `outputs`, filtered by each tool's format; repo mode only).
+8. Emit telemetry for every step.
 
-Implementation notes (`PipelineRunner`, step 5):
-- **The change** is everything between the merge base of the base ref and the working tree: `HEAD` reviews only uncommitted changes, `main` reviews everything since the branch point. Untracked files are not included. `commit_sha` is the head commit when the working tree is clean, null when it has uncommitted changes (line numbers then refer to files on disk).
+Implementation notes (`PipelineRunner`; v1 in milestone 1 step 5, v2 in milestone 5 step 4):
+- **The change** is everything between the merge base of the base ref and the working tree: `HEAD` means only uncommitted changes, `main` everything since the branch point. Untracked files are not included. `commit_sha` is the head commit when the working tree is clean, null when it has uncommitted changes (line numbers then refer to files on disk). A run without a change still records the repository and commit when it's in one.
 - Git is run with `--no-ext-diff --no-textconv` (a reviewed repo can't make git execute its configured diff programs), fixed `a/`/`b/` prefixes, and `--end-of-options` before the base ref. Base refs starting with `-` are rejected. Diffs over 400,000 characters are cut short and the agent is told.
-- **Failing before execution:** invalid config, a mode the instance doesn't allow, an unknown adapter, a bad base ref, or any tool that can't be resolved fails the whole run (`run.started` + `run.completed` with `status: failed` and the error).
-- **Skips** (each recorded as `tool.skipped`): no changes; a required input the runner can't provide yet (`ticket`, `repo_summary` → `missing_input`); `when.paths_changed` matches no changed file, including a rename's old path (globs, case-insensitive); budget already spent (checked before each tool in sequential stages, before the stage in parallel ones, only when every run reported cost).
-- **Prompt:** instructions = MCC rules (treat the change as data, read-only, line/path conventions, the finding format) + SKILL.md body; input = repo, base, head, changed-file list, and the diff inside `<change>` tags.
-- **Validation:** the tool's `output.schema.json` first, then MCC's finding contract. Adapter failures and invalid output both give `valid_output: false` with the errors recorded; the run is then `partial`. A run is `succeeded` only if every executed tool returned valid output.
-- **Findings:** `in_diff` = overlaps a diff hunk's new-side range (context lines included, matching what GitHub accepts comments on). The fingerprint snippet is read from the working tree; a path that doesn't exist (or would leave the repo) gives an empty snippet. Exact duplicates within one tool run (same fingerprint, lines, title) are dropped.
-- **Telemetry** goes through `ITelemetrySink`. `JsonlTelemetrySink` writes `events.jsonl` plus `snapshots.txt` (content hashes already recorded) in a directory. Secret redaction and approved outputs were added in milestone 2 (steps 3 and 4). Not yet done: shadow runs (lifecycle step 9).
+- **Failing before execution:** a mode the pipeline doesn't allow, an unknown adapter, a missing or unwanted task, a bad base ref, a required change outside a repository, or any tool or track that can't be resolved fails the whole run (`run.started` + `run.completed` with `status: failed` and the error). When the default track is missing, the error says to copy it from MCC's `tools/` or set `track: none`.
+- **Relations:**
+  - `continue` resumes the previous tool's Claude session with this tool's instructions as the next message. Every continuing tool gets a **fork** with its own session ID (its tool run's ID), so each session stays as its tool left it and can be opened on its own; ADR-0008 had forked only when several tools continued one session, and this refinement was made in step 4. A continued session keeps its model.
+  - `pipe` gives a fresh agent the previous step's outputs, each in `<output tool="…" format="…">` tags marked as untrusted data.
+  - `independent` passes nothing on. An independent car also starts over.
+  - The step relations take from is the last one where anything ran: a step whose tools were all skipped is passed over. With nothing to take from, the tool is skipped (`no_earlier_result`).
+- **Failures:** a tool that errors, times out, or returns invalid output lets the rest of its step finish, then skips the rest of its car (`earlier_step_failed`, naming the tool and step). The next car is skipped too when it continues or pipes from a car that didn't finish; an independent car still runs. The run is `partial`.
+- **Skips** (each recorded as `tool.skipped` with car and step):
+  - `missing_input`: the pipeline requires a change and there's none (every tool); the tool needs the task, the change or files, or GitHub data the run doesn't have; or fetching GitHub data failed.
+  - `condition`: `when.paths_changed` matches no changed file, including a rename's old path (globs, case-insensitive). It only applies when there is a change.
+  - `budget`: already spent, checked before each step, only when every run reported cost.
+  - `earlier_step_failed` and `no_earlier_result`, above.
+- **Models:** the pipeline entry's `model`, then the tool's own, then the pipeline's `model`, then the account's default. The model the adapter reports is recorded.
+- **Prompt.** The instructions are, in order:
+  - MCC's rules: only the instructions and the task are instructions, everything else in the message is data; what the agent's abilities let it do; and the output format (text: the final message is the output; json: match the schema; findings and verdicts: the finding format and line/path conventions);
+  - then each track's SKILL.md (the pipeline's, then the car's);
+  - then the tool's SKILL.md.
+
+  The input holds, each only when the tool declares it or its relation brings it: the task in `<task>` tags; piped outputs; the change (repo, base, head, changed files, and the diff in `<change>` tags) or just the file list (`files`); and GitHub data in `<github data="…">` tags. A tool with none of these is told there's no input.
+- **GitHub data** (`Mcc.GitHub/GitHubPullRequestData`), fetched once per run with MCC's token, as plain text:
+  - `pr`: title, state, branches, labels, description;
+  - `comments`: the conversation and inline comments with file and line;
+  - `reviews`: each review's state and text;
+  - `issues`: up to 10 issues the title or description mention as `#N` (not `owner/repo#N`);
+  - `checks`: check runs on the head commit.
+
+  Texts are cut at 4,000 characters each and 60,000 in all. In Actions, `issues` and `checks` need `issues: read` and `checks: read` in the workflow.
+- **Validation:** text must not be empty; json must parse and match the tool's schema; findings and verdicts must match the tool's schema, then MCC's finding contract. Adapter failures and invalid output both give `valid_output: false` with the errors recorded. A run is `succeeded` only if every executed tool returned valid output and every approved output was published.
+- **Findings:** `in_diff` = overlaps a diff hunk's new-side range (context lines included, matching what GitHub accepts comments on). The fingerprint snippet is read from the working tree, fresh for each step since earlier steps may have changed files; a path that doesn't exist (or would leave the repo) gives an empty snippet. Exact duplicates within one tool run (same fingerprint, lines, title) are dropped.
+- **Telemetry** goes through `ITelemetrySink`. `JsonlTelemetrySink` writes `events.jsonl` plus `snapshots.txt` (content hashes already recorded) in a directory. Outputs, the task, and the run's diff are capped at 100,000 characters and redacted. Not done yet: storing outputs and changes in the database (step 7).
+- **Workspace** (`Mcc.Runner/Workspace`, milestone 5 step 6).
+  - **Snapshots** are taken only when a tool can change files (abilities `edit` or `run`) and the folder is in a git repository: before the first step, and after each step where such a tool ran.
+    - A snapshot is every file that isn't ignored, tracked or not, written as a git tree through a temporary copy of the index. The branch, the real index (staged changes), and the history are never touched.
+    - The trees live in the repository's object store until git prunes unreferenced objects (by default after two weeks), so that's how long undo works.
+  - **Changes:**
+    - each writing tool run gets its step's changed files (`changed_files`, with lines added and removed). Several writing tools in one step share the step's changes (`changes_shared`), since one snapshot can't tell them apart;
+    - a writing tool's `tool.completed` is sent once its step's snapshot is taken;
+    - a piped tool is told which files the step before changed;
+    - the run's total changes go in `run.changes` (with the diff) and in a run record, `.git/mcc/runs/<run id>.json` in the repository's shared git folder (before and after trees, files).
+  - **Undo and apply:**
+    - `mcc undo <run>` sets the run's files back to the first snapshot; `mcc apply <run>` sets them to the last.
+    - A file is only touched if it still matches the starting side, so later edits survive; `--force` overrides. Exit code 2 when files were left alone.
+    - Files are written the way git checks them out (`git restore --worktree`), e.g. with CRLF on Windows.
+    - `mcc diff <run> [--stat]` shows a run's changes.
+  - **Isolated** (`workspace: isolated`):
+    - a temporary worktree under the temp folder, detached at HEAD, whose files are set to a snapshot of the repository as it is (uncommitted and untracked files included, ignored files such as dependencies not copied). It needs a repository with at least one commit;
+    - the change under review is still read from the repository itself;
+    - the result is kept as a diff and a run record, and the worktree is removed when the run ends.
+  - If git fails partway through, the run goes on without recording, and says why.
 
 ### 7.4 Adapter interface
 
@@ -435,13 +484,16 @@ Events are JSON with snake_case fields and a `type` field naming the event. `too
 
 | Event | Key fields |
 |---|---|
-| `run.started` | trigger, actor, adapter, model, diff_base, resolved_tools, instance_hash (the config's content hash, when known), pull_request (the PR number, in repo mode) |
+| `run.started` | trigger, actor, adapter, model, diff_base (absent without a change), resolved_tools (tracks included), instance_hash (the pipeline file's content hash, when known), pull_request (the PR number, in repo mode or with `--pr`), task (capped, redacted) |
 | `tool.snapshot` | tool, manifest (raw tool.yaml), instructions (raw SKILL.md), output_schema. Emitted once per content hash. |
-| `tool.skipped` | tool, stage, reason (`condition`, `adaptive`, `budget`, `missing_input`), detail |
-| `tool.completed` | tool_run_id, tool, stage, duration_ms, exit_status (`ok`, `timeout`, `error`), model, usage (optional), valid_output, validation_errors, finding_count, verdict (gates), is_shadow |
+| `tool.skipped` | tool, stage (the car), step, reason (`condition`, `adaptive`, `budget`, `missing_input`, `earlier_step_failed`, `no_earlier_result`), detail |
+| `tool.completed` | tool_run_id, tool, stage (the car), step, relation, session_id, abilities, output_format, output (capped at 100,000 characters, redacted), denied_tools, changed_files (path, status, added, removed) and changes_shared (for tools that can change files), duration_ms, exit_status (`ok`, `timeout`, `error`), model, usage (optional), valid_output, validation_errors, finding_count, verdict, is_shadow |
 | `finding.created` | full finding record (see §6.4), including is_shadow |
 | `output.executed` | output_type, target (e.g. PR comment ID), finding_ids |
+| `run.changes` | workspace (`in_place`, `isolated`), files (path, status, added, removed), diff (unified, 3 lines of context, capped at 100,000 characters, redacted), diff_truncated. Only for runs with a tool that can change files, in git |
 | `run.completed` | status (`succeeded`, `partial`, `failed`), duration_ms, usage (optional), error |
+
+Fields added by pipelines v2 (step, relation, session_id, abilities, output_format, output, denied_tools, changed_files, changes_shared, task) are optional, so format v1 events still read. The API stores them from milestone 5 step 7; until then it ignores them.
 
 Usage totals only include a field (tokens, cost) if every tool run reported it; otherwise the total is unknown rather than an undercount.
 
@@ -456,8 +508,8 @@ The PR comment ID ↔ finding ID mapping in `output.executed` is essential: outc
 1. **Instance monitor**: list every instance (repo pipelines and local sessions), status, recent runs, run detail (tool runs, findings, outputs, skipped tools, usage where available).
 2. **Tool library**: browse tools and versions, view manifest and instructions, version history and diffs.
 3. **Editor**:
-   - Tool editor: edit SKILL.md and manifest; saving creates a new **candidate** version (never mutates a published one).
-   - Instance editor: drag tools from the library into stages, reorder, set conditions, pin versions. Saving produces a new instance config, delivered as a PR to the repo (repo mode) or synced to the CLI (local mode).
+   - Tool editor: edit SKILL.md and the manifest (with a form for its v2 fields); saving creates a new **candidate** version (never mutates a published one). New tools start blank or from a copy of any version.
+   - Pipeline editor: cars as columns, steps stacked inside them; drag tools from the library into a step or a new step; set each tool's relation, model, version, and conditions, each car's relation and track, and the pipeline's settings. Saving produces a new pipeline version, delivered as a PR to the repo (repo mode) or synced to the CLI (local mode).
 4. **Analytics**: per-tool-version metrics over time (§10.2), filters by repo, instance, mode, adapter, model, date range. Comparison view between two versions.
 5. **Experiments**: regression test results and shadow comparisons for candidate versions, with a promote/reject action.
 6. **Proposals**: AI-drafted tool revisions awaiting human approval, with their regression results.
@@ -689,7 +741,7 @@ Decisions (2026-11-04): React + TypeScript + Vite with **Mantine** components; n
 8. Drag-and-drop instance editor (React Flow: stages as lanes, tools dragged from the library; version pins, `when` paths, adapter/model/outputs; live validation and YAML preview; save opens a PR). *(done, with dnd-kit instead of React Flow, ADR-0006: `/instances/:id/edit[?from=N]` and `/instances/new`. The YAML text is the source of truth; `src/lib/instanceYaml.ts` parses a view for the board and settings form and applies each edit to the parsed document with the `yaml` library (comments, order, quoting and list style kept; aligned comment spacing restored on unchanged lines; versions and globs always quoted). Board: stages as columns, tools as cards, dragging from the library, between and within stages, and stage reordering, each with a button equivalent; per-tool version pin (suggestions: `^live`, published versions, `*`) and `when.paths_changed`. Settings: modes, PR events, push branches, adapter, model, outputs, budget (shadow pairs only in YAML). YAML tab (Monaco) and Changes diff. Validation through `POST /api/instance-configs/validate` 500 ms after edits pause, with errors pinned to their stage or tool and tool warnings on the cards. Save asks for a message and sends `base_version` = the latest version (409 if someone saved since); renaming warns that it creates a separate instance; new instances take an optional `owner/name` repo. Lazy-loaded (174 kB chunk). Real pointer drags checked in Edge with playwright-core; nothing was saved.)*
 
 **C. Pilot**
-9. Pilot on personal repos (BlochSphereAR-Webapp and others) with the local dashboard; fix what it finds. *(in progress; see "Current state and next steps" below. Found and fixed so far: `dev-start.ps1` ran the dashboard's dev server attached to the terminal, where Vite read keystrokes and made the window unusable (servers now start detached, each in its own hidden console, with input from NUL); a line-ending-dependent API test fixture. Found, not fixed yet: backlog items 1 and 2 below.)*
+9. Pilot on personal repos (BlochSphereAR-Webapp and others) with the local dashboard; fix what it finds. *(in progress; see "Current state and next steps" below. Found and fixed so far: `dev-start.ps1` ran the dashboard's dev server attached to the terminal, where Vite read keystrokes and made the window unusable (servers now start detached, each in its own hidden console, with input from NUL); a line-ending-dependent API test fixture; `dev-stop.ps1` stopping with an error, before stopping PostgreSQL, when the API process was still exiting (2026-12-13). Found, not fixed yet: backlog items 1 and 2 below.)*
 
 ### Milestone 4: Connect plan
 
@@ -709,57 +761,74 @@ Goal: no manual setup through files, user-secrets, or repository secrets. Decisi
 
 Moved to later milestones because they depend on how pipelines run: running pipelines on demand (milestone 5, step 8), new tools from the dashboard (milestone 5, step 5), automatic runs (milestone 6).
 
-### Current state and next steps (as of 2026-12-06)
+### Milestone 5: Pipelines v2
+
+The forward plan for this milestone, with each step's details, is in [docs/PLAN.md](docs/PLAN.md); the design is [ADR-0008](docs/adr/0008-pipelines-v2.md).
+
+1. Design. *(accepted 2026-12-06)*
+2. Formats: tool format v2 replaces v1; pipeline format v2 added and tested. *(done 2026-12-06)*
+3. Adapter: abilities, sessions (new, continued, forked), a model per tool run. *(done 2026-12-06; §7.4)*
+4. Runner on v2. *(done 2026-12-13)*
+   - `PipelineRunner` runs cars, steps, and parallel tools with continue / pipe / independent, tracks, a model per tool, the task, the change, the file list, and GitHub data (`GitHubPullRequestData`, fetched by MCC); every output format; failure handling; telemetry v2 (§7.3, §8).
+   - `mcc run` takes `--task`, `--task-file`, and `--pr`, prints text answers, and lists sessions; `mcc validate` and the API's pipeline validation use the v2 parser and check tracks too; the Action has a `task` input.
+   - The v1 pipeline model and parser are gone (`InstanceConfig`, `InstanceConfigParser`; the shared triggers, conditions, and budget types are in `Mcc.Core/Instances/PipelineSettings.cs`).
+   - New in `tools/`: `mcc-default-track` 1.0.0 (needed now, since every pipeline uses it unless it says otherwise) and two example text tools, `say-hello` and `say-the-opposite`, with the `hello-opposite` pipeline. `pr-review`, `demo-mock`, and `examples/github-action/pr-review.yaml` are converted.
+   - Checked live (haiku, about a cent): `hello-opposite` (pipe), and a scratch pipeline where two tools continued one session at once (each fork remembered the greeting, with its own session ID). `demo-mock` ran against the API. The dev database was reset and republished.
+5. Editors for v2 and New tool. *(done 2026-12-13; details in docs/PLAN.md)*
+   - The pipeline editor shows cars as columns and steps stacked inside them, with tool cards showing relation, model, abilities, and output format. Car settings set the relation and track; the Settings tab gained description, input, track, and workspace. `lib/pipelineYaml.ts` replaced `lib/instanceYaml.ts`; shared helpers are in `lib/yamlEdit.ts`.
+   - The tool editor has a form for `tool.yaml`'s v2 fields; **New tool** starts blank or from a copy (`/tools/new`, and **Copy as new tool** on a version). Saving a new tool uses the existing candidates endpoint, which creates the tool.
+   - `GET /api/tools` gained each version's `about` (description, model, abilities, output format).
+   - The dashboard says *pipeline* where it said *instance* (URLs and the API unchanged).
+   - Found and fixed: keeping aligned comment spacing also restored the old indentation of whole-line comments that an edit had moved; it now applies only to comments after content.
+   - Checked in Edge with real pointer drags; nothing was saved.
+6. Workspace: snapshots and diffs, undo, isolated worktree. *(done 2026-12-13; §7.3, details in docs/PLAN.md)*
+   - `Snapshots`, `RunWorkspace`, and `RunRecords` in `Mcc.Runner/Workspace`; `changed_files` on `tool.completed` and the new `run.changes` event (stored by the API in the event log, shown from step 7); `mcc diff`, `mcc undo`, `mcc apply`.
+   - Checked live (haiku, a few cents) in a scratch repository: an editing tool changed two files, `mcc diff` and `mcc undo` worked and left `git status` as it was; an isolated run left the folder alone, removed its worktree, and `mcc apply` brought the change in.
+7. API and database: outputs, changes, the run's input; run detail v2.
+8. Dashboard: run on demand, run page v2.
+9. Content: example tools and pipelines (`mcc-default-track` itself came with step 4).
+
+### Current state and next steps (as of 2026-12-13)
 
 **Where things stand.**
 - Milestones 1–3 are built: Foundations, Integration and data, and the dashboard (Milestone 3 steps 1–8). The pilot (step 9) has started.
 - Milestone 4 (Connect) has its first two steps done: the Claude account and GitHub sign-in, on the Settings page.
-- **Now: milestone 5, pipelines v2.** The design ([ADR-0008](docs/adr/0008-pipelines-v2.md)) is accepted, and steps 2 (formats) and 3 (adapter) are done. Next is step 4, the runner switch. It generalizes tools and pipelines to the direction in §1.
+- **Now: milestone 5, pipelines v2.** The design ([ADR-0008](docs/adr/0008-pipelines-v2.md)) is accepted, and steps 2–6 are done: formats, adapter, the runner switch, the editors, and the workspace. Pipelines run as trains of cars everywhere (`mcc`, the API's validation, the Action); the dashboard edits them and creates tools; runs record what they change, which `mcc` can show, undo, or apply. Next is step 7: the API and database store outputs, changes, and the run's input.
 - The evaluation and improvement loop (milestone 7), the project's core contribution, hasn't started.
 
 **What's built, and what isn't yet**, measured against the design in §§6–11:
 
 | Area | Built | Not built yet |
 |---|---|---|
-| Tools (§6) | The package format and its validation; content hash v1; tool format v2 (no types; abilities, inputs, output format, preferred model) with four starting points; the starter reviewers `security-review` and `correctness-review` 1.0.0 (their instructions are still placeholders); versions in the database (observed / candidate / live / retired); publishing, and promoting through a PR | The runner can't use fixer or generator output yet (`patch` and `artifact` output is rejected as unsupported); `applies_to` is read but not used |
-| Pipeline and CLI (§7) | v1 pipelines: config parsing and validation; stages, parallel or in order; `when.paths_changed`; budget skips; output validation; findings with IDs and fingerprints; approved outputs in repo mode; telemetry; `mcc run`, `validate`, `tools`, `instances`, `telemetry`; configs and tools from the API, falling back to files Everything in pipelines v2 (untyped tools, cars with continue / pipe / independent relations, writing without permanent actions, a model per tool, tracks, task inputs, running on demand from the dashboard); shadow runs (lifecycle step 9: `shadow:` is validated but never run); adaptive selection (`selection: adaptive` is accepted but behaves like `all`); `ticket` and `repo_summary` inputs (tools that need them are skipped); interactive mode (`mcc submit` or an MCP server); applying suggested patches locally |
-| Adapters (§7.4) | `claude-code` (headless, read-only enforced) and `mock` | `copilot-cli` and a direct `api` adapter |
+| Tools (§6) | The package format and its validation; content hash v1; tool format v2 (no types; abilities, inputs, output format, preferred model) with four starting points; the starter reviewers `security-review` and `correctness-review` 1.1.0 (their instructions are still placeholders); `mcc-default-track`; the examples `say-hello` and `say-the-opposite`; versions in the database (observed / candidate / live / retired); publishing, and promoting through a PR | Creating a tool from the dashboard (step 5); `applies_to` is read but not used |
+| Pipeline and CLI (§7) | Pipelines v2: cars, steps, parallel tools, continue / pipe / independent, tracks, a model per tool, the task, the change and file list, GitHub data fetched by MCC, every output format, failure handling; `when.paths_changed`; budget skips; findings with IDs and fingerprints; approved outputs in repo mode; telemetry v2; `mcc run` (with `--task` and `--pr`), `validate`, `tools`, `instances`, `telemetry`; pipelines and tools from the API, falling back to files | Storing outputs and changes in the database (step 7); running on demand from the dashboard, and Undo there (step 8); shadow runs (milestone 7); adaptive selection (`selection: adaptive` behaves like `all`); interactive mode (`mcc submit` or an MCP server) |
+| Adapters (§7.4) | `claude-code` (headless; tools from the abilities; sessions kept, continued, and forked) and `mock` | `copilot-cli` and a direct `api` adapter |
 | GitHub (§7.2) | Sign-in from the dashboard (device flow) and the list of the account's repositories; the GitHub Action (repo mode); inline and summary comments, without repeating a finding on later pushes; commit statuses for gates; PRs opened by the dashboard for promoted tools and saved instance configs | A GitHub App or webhook receiver; reading review threads, reactions, and later commits, which outcome tracking needs |
 | Telemetry and data (§8, §9.2) | Every §8 event; secret redaction; local buffer, upload, and CI artifact import; PostgreSQL tables for instances, instance versions, tools, tool versions, runs, tool runs, skipped tools, findings, outputs, and raw events | Tables for outcome signals, finding labels, benchmark cases and results, experiments, proposals, and manual labels |
-| Dashboard (§9.1) | 1 Instance monitor and run detail; 2 Tool library with version diffs; 3 Tool editor and instance editor; the Settings page (Claude account, GitHub sign-in) | 4 Analytics (so far only per-version counts of runs, invalid outputs, and findings); 5 Experiments; 6 Proposals; 7 Alerts. Hosting and sign-in are deferred by decision (it runs locally) |
+| Dashboard (§9.1) | 1 Pipeline monitor and run detail; 2 Tool library with version diffs; 3 Tool editor (with the tool.yaml form and New tool) and the pipeline editor (cars and steps); the Settings page (Claude account, GitHub sign-in) | 4 Analytics (so far only per-version counts of runs, invalid outputs, and findings); 5 Experiments; 6 Proposals; 7 Alerts. Hosting and sign-in are deferred by decision (it runs locally) |
 | Analytics and improvement (§10) | The attribution data every metric depends on: tool version and content hash on every tool run and finding, and the links between PR comments and findings | Outcome tracking and labels (§10.1), metrics (§10.2), regression testing (§10.4), shadow comparison (§10.5), adaptive selection (§10.6), AI-proposed revisions (§10.7), drift detection (§10.8) |
 | Benchmark and evaluation (§10.3, §11) | The case format; the mutation injector (9 operators for C#, JS/TS, and Java); the SZZ miner; 133 cases for BlochSphereAR (115 seeded, 18 historical) | Cases from a C# and a Java repository; the evaluation harness (run tools on cases, score them, write reports to `benchmark/reports/`); the three baselines (no tooling, CodeRabbit, static pipeline); the label-reliability check |
 
 **Code**
-- MCC: `main` = `foundations/scaffold` = `1ab414e`, pushed.
-- Uncommitted in the working tree:
-  - the handoff docs: `AGENTS.md`, `CLAUDE.md`, `docs/PLAN.md`, ADR-0007, this file, and README;
-  - a test fix in `tests/Mcc.Api.Tests/InstanceConfigTests.cs` (its sample YAML inherited the checkout's CRLF; it now normalizes to LF);
-  - milestone 4 steps 1–2: `src/Mcc.Api/Settings/`, `SettingsEndpoints.cs`, the `AppSettings` migration, `GitHubAccountApi.cs`, the delivery classes, the dashboard's Settings page, and their tests;
-  - milestone 5 step 2:
-    - tool format v2: `ToolManifest`, `ToolManifestParser`, the runner's output handling, `mcc tools list`, `tools/*` converted (starter tools 1.1.0, templates);
-    - pipeline format v2: `src/Mcc.Core/Pipelines/`, with tests;
-    - ADR-0008.
-  - milestone 5 step 3: the adapter (`AgentRequest` abilities and sessions, `ClaudeCodeArguments`, `ClaudeCodeOutput`), the runner passing abilities and session IDs, and the ability-aware instructions.
-- Tests on 2026-12-06, after milestone 5 step 3: `dotnet test --solution MCC.slnx` ran 622 tests, 619 passing and 3 skipped by design (the live Claude calls, which also pass when run explicitly). In `web/dashboard`, 107 vitest tests pass. The warning about the ~3.3 MB Monaco chunk is expected; that chunk is lazy-loaded.
+- MCC: `main` = `1ab414e`, pushed. Branch `feature/pipeline-write` = `ee4567e` (local): the handoff docs, milestone 4 steps 1–2, and milestone 5 steps 2–3 (the developer's commit "store accounts in the dashboard and add pipeline format v2").
+- Uncommitted in the working tree: milestone 5 steps 4 (the runner switch), 5 (the editors), and 6 (the workspace), and these docs; see the milestone 5 section above.
+- **Merging to `main` changes CI:** the Action runs `main`, and BlochSphereAR's `.mcc/instances/pr-review.yaml` is still format v1. Its converted file is `examples/github-action/pr-review.yaml`; that PR in BlochSphereAR must be merged together with MCC's merge to `main`.
+- Tests on 2026-12-13, after milestone 5 step 6: `dotnet test --solution MCC.slnx` ran 669 tests, 666 passing and 3 skipped by design (the live Claude calls, which also pass when run explicitly). In `web/dashboard`, 123 vitest tests pass. The warning about the ~3.3 MB Monaco chunk is expected; that chunk is lazy-loaded.
 
 **Pilot repository (BlochSphereAR-Webapp, private).**
-- `main` = `b251d6c` has `.github/workflows/mcc-review.yml` and `.mcc/instances/pr-review.yaml` (`model: default`), so every PR into `main` is reviewed by the Action. `CLAUDE_CODE_OAUTH_TOKEN` was set as a repository secret in October; re-check it if a run fails to authenticate.
+- `main` = `b251d6c` has `.github/workflows/mcc-review.yml` and `.mcc/instances/pr-review.yaml` (`model: default`, format v1), so every PR into `main` is reviewed by the Action, which runs MCC's `main` (also v1 until the merge above). `CLAUDE_CODE_OAUTH_TOKEN` was set as a repository secret in October; re-check it if a run fails to authenticate.
 - Also on `main`: `src/utils/mccDemo.js`, deliberately buggy demo code from October (an off-by-one in `lastItems`, SQL injection in `findUser`). The app doesn't use it; remove it when convenient.
 - Cleaned up on 2026-12-06: the local demo branch with planted bugs was discarded, and test PR #4 was closed (its branch `mcc/instances/pr-review` deleted). Branches `Andrew` and `tmp` are the developer's own; `test/MCC` is merged and can go.
 
-**Local dev database**
-- Instances:
-  - `demo-mock` and `pr-review` for the MCC repo;
-  - `pr-review` for BlochSphereAR (config v3);
-  - a local-only `pr-review`.
-- Tools: `security-review` and `correctness-review`, 1.0.0 live. `security-review` 1.0.1 is a retired version from the October delivery test.
-- Run `01a1a96d-8d56-72fe-8655-2d9cf8ec90b6` (demo-mock, 2026-11-05) is stuck as "running": its process was killed before `run.completed` was written (backlog 1).
+**Local dev database** (reset on 2026-12-13 for format v2)
+- Pipelines: `demo-mock`, `hello-opposite`, and `pr-review` for the MCC repo, version 1 each.
+- Tools, all live: `security-review` and `correctness-review` 1.1.0, `mcc-default-track`, `say-hello`, and `say-the-opposite` 1.0.0.
+- Runs: one `demo-mock` and one `hello-opposite` run from the step 4 checks. (The old stuck run is gone with the reset; backlog 1 still applies to any killed run.)
 
 **Next steps**
 1. **Developer:** register the GitHub OAuth app, sign in, and paste the work Claude token on the Settings page (README, "Accounts"). Then press Check.
-2. **Pipelines v2** ([ADR-0008](docs/adr/0008-pipelines-v2.md), accepted 2026-12-06). Steps 2 (formats) and 3 (adapter) are done; next is step 4, the runner switch (docs/PLAN.md, milestone 5).
-3. **Dev database:** the tools stored in it are in the old format, so `mcc run` with the API configured refuses them. Publish the converted tools again (`mcc tools publish`, after reinstalling `mcc`). The full reset (`.\dev-stop.ps1 -DeleteData`) comes with step 4.
+2. **Pipelines v2** ([ADR-0008](docs/adr/0008-pipelines-v2.md)). Steps 2–6 are done; next is step 7, the API and database (docs/PLAN.md, milestone 5).
+3. **Before merging to `main`:** prepare BlochSphereAR's PR converting `.mcc/instances/pr-review.yaml` (copy `examples/github-action/pr-review.yaml`), and merge both together. Ask the developer before pushing or opening it.
 
 Pilot leftovers (step 9):
 1. **A real PR review since PR numbers were added** is still untested: the next PR into BlochSphereAR's `main` is reviewed by the Action; import its `mcc-telemetry-*` artifact (`mcc telemetry import <zip>`) and check that the run page shows the PR link and links from Posted to each comment. (The prepared demo PR was dropped on 2026-12-06.)
@@ -773,10 +842,11 @@ Pilot leftovers (step 9):
 **Plans for milestones 5–8** are in [docs/PLAN.md](docs/PLAN.md). The earlier analytics draft is there as milestone 7, now with the benchmark first.
 
 **Demo (what exists to show).** A walkthrough was prepared with the developer:
-1. `mcc run demo-mock`: the plumbing, with canned answers.
+1. `mcc run demo-mock`: the plumbing, with canned answers. `mcc run hello-opposite`: a two-step pipeline where the second agent gets the first one's answer (real Claude, haiku, about a cent).
 2. A real review: either `mcc run pr-review` locally on planted bugs, or the demo PR plus its imported run.
 3. The tool library and editor: a version diff, editing `SKILL.md` with live validation, save as candidate, and the Promote dialog.
-4. The instance editor: drag a tool into a new stage, a `when` path, the Changes diff keeping comments, and Save opening a real PR.
+4. The pipeline editor: open `pr-review`, drag `say-hello` from the library into a new step, then onto the reviewers' step to run alongside them; add a car, set its relation to pipe in its settings, and look at the YAML tab and Changes (comments kept). Save would open a real PR, so don't press it in a demo unless that's wanted.
+5. New tool: Tools → New tool, start from a copy of `security-review`, change its abilities in the tool.yaml form, and save it as a candidate (local database only; Promote is what opens a PR).
 
 Promote and Save open real PRs; close them afterwards.
 

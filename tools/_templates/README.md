@@ -6,10 +6,10 @@ Tools have no types (ADR-0008): a tool is any agent task, described by its abili
 |---|---|---|---|
 | `reviewer/` | read | `findings` | Post PR comments; measure findings per tool version |
 | `gate/` | read | `verdict` (+ optional findings) | Set a commit status that can block a merge |
-| `fixer/` | read, edit | `text` | Record the files it changed as a diff (pipelines v2) |
-| `generator/` | read, edit | `text` | Record the files it wrote as a diff (pipelines v2) |
+| `fixer/` | read, edit | `text` | Pass its summary to the next tool; record the files it changed as a diff (milestone 5, step 6) |
+| `generator/` | read, edit | `text` | Pass its summary to the next tool; record the files it wrote as a diff (milestone 5, step 6) |
 
-Until the pipelines v2 runner arrives, only `findings` and `verdict` tools run; `text` and `json` output is reported as unsupported.
+Every output format runs: a `text` answer is printed by `mcc run` and passed on to a tool that pipes from it; `json` must match the tool's schema. See also the example tools `say-hello` and `say-the-opposite`, and `mcc-default-track` (a track: a tool whose instructions are added to every agent in a pipeline).
 
 ## Make a new tool
 

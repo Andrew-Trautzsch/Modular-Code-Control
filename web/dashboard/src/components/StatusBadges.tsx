@@ -95,7 +95,9 @@ export const skipReasonLabel: Record<Schemas["SkipReason"], string> = {
   condition: "Its `when` condition didn't match",
   adaptive: "Adaptive selection left it out",
   budget: "Over the run's budget",
-  missing_input: "Needs an input the runner can't provide yet",
+  missing_input: "Needs an input this run doesn't have",
+  earlier_step_failed: "An earlier step it depends on failed",
+  no_earlier_result: "Nothing ran in the step it continues or pipes from",
 };
 
 export const outputLabel: Record<Schemas["ApprovedOutput"], string> = {

@@ -33,11 +33,32 @@ public sealed class GitClient(string workingDirectory)
     }
 
     /// <summary>Runs git and returns the raw result, for commands where a non-zero exit is meaningful.</summary>
-    public async Task<ProcessResult> TryRunAsync(IEnumerable<string> args, CancellationToken cancellationToken = default)
+    public Task<ProcessResult> TryRunAsync(IEnumerable<string> args, CancellationToken cancellationToken = default) =>
+        TryRunAsync(args, null, "", cancellationToken);
+
+    /// <summary>
+    /// Runs <c>git &lt;args&gt;</c> with extra environment variables (e.g. <c>GIT_INDEX_FILE</c>) and input on stdin, and
+    /// returns stdout. Throws <see cref="GitException"/> on a non-zero exit.
+    /// </summary>
+    public async Task<string> RunAsync(IEnumerable<string> args, IReadOnlyDictionary<string, string?>? environment, string standardInput = "",
+        CancellationToken cancellationToken = default)
+    {
+        var list = args.ToList();
+        var result = await TryRunAsync(list, environment, standardInput, cancellationToken);
+        if (result.ExitCode != 0)
+        {
+            throw new GitException($"git {string.Join(' ', list)} failed: {result.StandardError.Trim()}");
+        }
+
+        return result.StandardOutput;
+    }
+
+    private async Task<ProcessResult> TryRunAsync(IEnumerable<string> args, IReadOnlyDictionary<string, string?>? environment, string standardInput,
+        CancellationToken cancellationToken)
     {
         try
         {
-            var result = await ProcessRunner.RunAsync("git", [.. SafeConfig, .. args], "", WorkingDirectory, Timeout, cancellationToken: cancellationToken);
+            var result = await ProcessRunner.RunAsync("git", [.. SafeConfig, .. args], standardInput, WorkingDirectory, Timeout, environment, cancellationToken);
             return result.TimedOut ? throw new GitException($"git {string.Join(' ', args)} timed out") : result;
         }
         catch (Win32Exception)

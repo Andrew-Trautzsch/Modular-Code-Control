@@ -1839,6 +1839,8 @@ export interface components {
             /** Format: date-time */
             executed_at: string;
         };
+        /** @enum {unknown} */
+        OutputFormat: "text" | "json" | "findings" | "verdict";
         PromoteResponse: {
             version: components["schemas"]["ToolVersionChange"];
             previously_live: null | string;
@@ -1967,7 +1969,15 @@ export interface components {
             detail: null | string;
         };
         /** @enum {unknown} */
-        SkipReason: "condition" | "adaptive" | "budget" | "missing_input";
+        SkipReason: "condition" | "adaptive" | "budget" | "missing_input" | "earlier_step_failed" | "no_earlier_result";
+        /** @enum {unknown} */
+        ToolAbility: "read" | "edit" | "run" | "web";
+        ToolAbout: {
+            description: string;
+            model: null | string;
+            abilities: components["schemas"]["ToolAbility"][];
+            output_format: components["schemas"]["OutputFormat"];
+        };
         ToolCheckResponse: {
             valid: boolean;
             tool_id: null | string;
@@ -2081,6 +2091,7 @@ export interface components {
             has_content: boolean;
             /** Format: date-time */
             first_seen_at: string;
+            about?: null | components["schemas"]["ToolAbout"];
         };
         ToolVersionWithRuns: {
             version: components["schemas"]["ToolVersionDetail"];

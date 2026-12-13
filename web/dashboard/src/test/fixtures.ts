@@ -268,9 +268,9 @@ export function toolRoutes(): Record<string, object> {
   return routes;
 }
 
-// Instance configs
+// Pipelines (called instance configs in the API)
 
-/** A config with comments in the places editors must keep them. */
+/** A pipeline with comments in the places editors must keep them. */
 export const prReviewYaml = `# Default review pipeline.
 name: pr-review
 modes: [repo, local]
@@ -278,19 +278,42 @@ triggers:
   repo:
     pull_request: [opened, synchronize, reopened]
   local: [manual]
+input:
+  change: required
 adapter: claude-code
 model: sonnet # pinned for comparable analytics
 selection: all
-stages:
+cars:
   - name: review
-    parallel: true
-    tools:
-      # the security reviewer first
-      - id: security-review
-        version: "^1.0.0"
-      - id: correctness-review
-        version: "^1.0.0"
+    steps:
+      - parallel:
+          # the security reviewer first
+          - tool: security-review@^1.0.0
+          - tool: correctness-review@^1.0.0
 outputs:
   - pr_review_comment
   - pr_summary_comment
+`;
+
+/** ADR-0008's example: discover, two builders at once, a review of both; then an independent car with its own track. */
+export const devFeatureYaml = `name: dev-feature
+input:
+  task: required
+model: sonnet
+cars:
+  - name: feature
+    steps:
+      - tool: discover@^1 # gathers context
+        model: haiku
+      - parallel:
+          - tool: build-frontend@^1
+            after: pipe
+          - tool: build-backend@^1
+            after: continue
+      - tool: review-changes@^1
+        after: pipe
+  - name: check
+    track: careful-review@^1
+    steps:
+      - tool: security-review@^1
 `;

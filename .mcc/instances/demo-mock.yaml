@@ -3,13 +3,14 @@
 #   (make any uncommitted change first, e.g. add a line to README.md)
 #   mcc run demo-mock
 name: demo-mock
+description: pr-review with canned answers, for trying MCC for free.
 modes: [local]
+input:
+  change: required
 adapter: mock
-stages:
+cars:
   - name: review
-    parallel: true
-    tools:
-      - id: security-review
-        version: "^1.0.0"
-      - id: correctness-review
-        version: "^1.0.0"
+    steps:
+      - parallel:
+          - tool: security-review@^1
+          - tool: correctness-review@^1

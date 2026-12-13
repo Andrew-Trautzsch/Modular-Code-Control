@@ -1,6 +1,6 @@
 using System.Text.Json;
 using Mcc.Core.Findings;
-using Mcc.Core.Instances;
+using Mcc.Core.Pipelines;
 using Mcc.Runner.Tools;
 
 namespace Mcc.Runner.Tests;
@@ -35,6 +35,7 @@ public class RepositoryToolsTests
         Assert.All(results, r => Assert.True(r.IsValid, $"{r.ToolId}: {string.Join("; ", r.Errors)}"));
         Assert.Contains(results, r => r.ToolId == "security-review");
         Assert.Contains(results, r => r.ToolId == "correctness-review");
+        Assert.Contains(results, r => r.ToolId == Pipeline.DefaultTrack.Id);
     }
 
     [Theory]
@@ -99,7 +100,7 @@ public class RepositoryToolsTests
     }
 
     [Fact]
-    public async Task Repository_instances_are_valid_and_their_tools_resolve()
+    public async Task Repository_pipelines_are_valid_and_their_tools_and_tracks_resolve()
     {
         var files = Directory.GetFiles(Path.Combine(RepoRoot, ".mcc", "instances"), "*.yaml");
         Assert.NotEmpty(files);
@@ -107,15 +108,24 @@ public class RepositoryToolsTests
         var tools = new FileToolSource(ToolsDir);
         foreach (var file in files)
         {
-            var parsed = InstanceConfigParser.Parse(await File.ReadAllTextAsync(file, Ct));
+            var parsed = PipelineParser.Parse(await File.ReadAllTextAsync(file, Ct));
             Assert.True(parsed.IsValid, $"{file}: {string.Join("; ", parsed.Errors)}");
 
-            foreach (var stageTool in parsed.Value.Stages.SelectMany(s => s.Tools))
+            foreach (var reference in parsed.Value.AllReferences)
             {
-                var resolved = await tools.ResolveAsync(stageTool.Id, stageTool.Version, Ct);
-                Assert.True(resolved.IsValid, $"{file}: {stageTool.Id}: {string.Join("; ", resolved.Errors)}");
+                var resolved = await tools.ResolveAsync(reference.Id, reference.Version, Ct);
+                Assert.True(resolved.IsValid, $"{file}: {reference.Id}: {string.Join("; ", resolved.Errors)}");
             }
         }
+    }
+
+    [Fact]
+    public async Task The_example_pipeline_for_reviewed_repositories_is_valid()
+    {
+        var parsed = PipelineParser.Parse(await File.ReadAllTextAsync(Path.Combine(RepoRoot, "examples", "github-action", "pr-review.yaml"), Ct));
+
+        Assert.True(parsed.IsValid, string.Join("; ", parsed.Errors));
+        Assert.Equal(Pipeline.DefaultTrack, parsed.Value.Track);
     }
 
     private static JsonDocument Findings(string category) => JsonDocument.Parse($$"""

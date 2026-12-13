@@ -8,7 +8,7 @@ A modular system for running AI agent tools anywhere in the development workflow
 - Git
 - Docker Desktop, for the dashboard database and its tests
 - Node.js 20.19 or later (with npm), for the dashboard UI
-- [Claude Code](https://code.claude.com/docs/en/setup), logged in, for instances that use the `claude-code` adapter
+- [Claude Code](https://code.claude.com/docs/en/setup), logged in, for pipelines that use the `claude-code` adapter
 
 ## Build and test
 
@@ -42,7 +42,7 @@ dotnet test --project tests/Mcc.Adapters.Tests -- --explicit only
 
 Run them as `.\dev-start.ps1` from the repo root, not with `powershell -File`, so the environment variables stay in your session. The API and dashboard run in the background, detached from the terminal (it stays usable, and closing it doesn't stop them); `.\dev-stop.ps1` stops them from any window. Logs go to `.dev/`. `-NoDashboard` starts only the database and the API; the first start installs the dashboard's packages.
 
-To try `mcc` without using Claude, make any uncommitted change (e.g. add a line to this README) and run `mcc run demo-mock`. It uses the mock adapter with the canned answers in `.mcc/mock/`.
+To try `mcc` without using Claude, make any uncommitted change (e.g. add a line to this README) and run `mcc run demo-mock`. It uses the mock adapter with the canned answers in `.mcc/mock/`. For a real two-step pipeline that needs no code change, run `mcc run hello-opposite`: one agent says hello, the next gets that answer and says the opposite (Claude Code with haiku, about a cent).
 
 ## Dashboard
 
@@ -60,11 +60,11 @@ Open http://localhost:5173 after `.\dev-start.ps1`. The UI lives in `web/dashboa
 
 What's there so far:
 
-- **Instances**: every instance with its latest run. Open one for run totals (by outcome, findings, cost), its runs (newest first, with older pages on demand), and its saved config versions with their YAML.
+- **Pipelines** (called instances in the API): every pipeline with its latest run. Open one for run totals (by outcome, findings, cost), its runs (newest first, with older pages on demand), and its saved versions with their YAML.
 - **Runs**: what the run reviewed (repository, PR, commit, config version), each tool's result (exit status, valid or invalid output and why, findings, time, tokens, cost), skipped tools and why, findings (most severe first, filterable by severity and tool; shadow findings hidden unless asked for), and what was posted, linked to the comment or commit on GitHub. Pages showing a run in progress refresh every 5 seconds.
-- **Tools**: each tool's live version and pending candidates. Open one for every version with its usage (runs, invalid outputs, findings), and for the selected version: its files, its changes against any other version (by default the one it was edited from), and the runs that used it.
-- **Instance editor** (Edit config on an instance, Edit from vN on any saved version, or New instance): the pipeline as a board. Stages are columns, run left to right; drag tools in from the library, between stages, and within a stage, and drag stages to reorder them. Each tool's settings set its version pin (`^1.0.0` follows the live version; an exact version pins it) and the paths that must change for it to run. Settings covers where it runs (pull requests, locally), pull request events, agent runtime and model, what it may post, and a budget. Every change edits the YAML in place, keeping comments; the YAML tab edits it directly and Changes shows the diff. The API validates the config as you go, marking problems on the stage or tool they belong to, and warns about tools it can't provide. **Save** asks what changed, then opens (or updates) a pull request in the instance's repository changing `.mcc/instances/<name>.yaml`, and adds the next config version. If someone saved in the meantime, the save is refused instead of overwriting theirs. See [ADR-0006](docs/adr/0006-instance-editor-board.md).
-- **Tool editor** (Edit on any version): edits every file of the tool in a code editor ([Monaco](https://microsoft.github.io/monaco-editor/), bundled, not loaded from a CDN). The version number starts at the next free patch version, since saved versions never change. Each edit is validated by the API (the same checks as `mcc validate`) half a second after you stop typing; clicking a problem opens its file. Changes shows your edit against the starting version. **Save as candidate** stores it without affecting runs; back on the tool, **Promote** makes it live (opening the tools pull request first, when GitHub delivery is configured), **Retire** discards a candidate, and promoting a retired version rolls back to it. Leaving with unsaved changes asks first.
+- **Tools**: each tool's live version and pending candidates. **New tool** starts one from a blank tool or from a copy of any saved version (also **Copy as new tool** on a version's page); it's then edited like any tool and saved as a candidate. Open one for every version with its usage (runs, invalid outputs, findings), and for the selected version: its files, its changes against any other version (by default the one it was edited from), and the runs that used it.
+- **Pipeline editor** (Edit config on a pipeline, Edit from vN on any saved version, or New pipeline): the pipeline as a train. Cars are columns, run left to right, with the relation to the car before between them. Each car is a stack of steps, run top to bottom; a step with several tools shows them side by side and runs them at once. Drag tools in from the library: onto a step to run alongside it, or between steps (or at a car's end) for a new step. Drag cars by their handle; move steps with their arrows. Every drag has a button too: the library's +, a card's Move to. Each card shows the tool's version, how it gets work from the step before (continue, pipe, or independent), its model, and what it can do beyond reading (edit, run, web). Its settings set those, and the paths that must change for it to run. A car's settings set its relation and its track; the pipeline's track shows above the cars. The Settings tab covers the description, where it runs, whether it needs a task and a code change, the runtime, the default model, the track, the workspace, what it may post, and a budget. Every change edits the YAML in place, keeping comments; the YAML tab edits it directly and Changes shows the diff. The API validates as you go, marking problems on the car, step, or tool they belong to. **Save** asks what changed, then opens (or updates) a pull request in the pipeline's repository changing `.mcc/instances/<name>.yaml`, and adds the next version. If someone saved in the meantime, the save is refused instead of overwriting theirs. See [ADR-0006](docs/adr/0006-instance-editor-board.md).
+- **Tool editor** (Edit on any version): edits every file of the tool in a code editor, with a form above `tool.yaml` for its description, model, abilities, inputs, and output format (picking a structured format offers to create the schema file) ([Monaco](https://microsoft.github.io/monaco-editor/), bundled, not loaded from a CDN). The version number starts at the next free patch version, since saved versions never change. Each edit is validated by the API (the same checks as `mcc validate`) half a second after you stop typing; clicking a problem opens its file. Changes shows your edit against the starting version. **Save as candidate** stores it without affecting runs; back on the tool, **Promote** makes it live (opening the tools pull request first, when GitHub delivery is configured), **Retire** discards a candidate, and promoting a retired version rolls back to it. Leaving with unsaved changes asks first.
 
 - **Settings**: the accounts MCC uses (see "Accounts" below).
 
@@ -100,7 +100,7 @@ dotnet run --project src/Mcc.Api       # http://localhost:5191, applies migratio
 | `GET /api/runs/{id}` | One run with its tool runs, skipped tools, findings, and outputs, plus the config version it used (matched by `instance_hash`) |
 | `GET /api/instances` | Every instance, most recently active first, with its run count and latest run |
 | `GET /api/instances/{id}` | One instance: runs by outcome (succeeded, partial, failed, running), total findings and cost, and its 50 most recent runs |
-| `GET /api/tools` | Tools and every version seen, and whether each version's content has arrived |
+| `GET /api/tools` | Tools and every version seen, whether each version's content has arrived, and what it is (`about`: description, model, abilities, output format, from its `tool.yaml`) |
 | `GET /api/tools/{toolId}` | One tool: every version with its full content and usage (tool runs, invalid outputs, findings, last used) |
 | `GET /api/tools/{toolId}/versions/{versionId}` | One version and the runs that used it |
 | `GET /api/tools/{toolId}/versions/{versionId}/files` | Every file of one version (`complete: false` when rebuilt from a run's snapshot) |
@@ -111,7 +111,7 @@ dotnet run --project src/Mcc.Api       # http://localhost:5191, applies migratio
 | `POST /api/tools/{toolId}/candidates` | Saves an edit (`{ files, base_version_id }`) as a **candidate** version. Runs only use a candidate when pinned to its exact version. |
 | `POST /api/tools/{toolId}/versions/{versionId}/promote` | Makes a saved version live and retires the old one; promoting a retired version rolls back. With GitHub delivery configured, first opens a PR updating the tool's folder in the tools repository; if GitHub refuses (502), nothing changes. |
 | `POST /api/tools/{toolId}/versions/{versionId}/retire` | Retires a candidate. The live version can't be retired: promote another one instead. |
-| `POST /api/instance-configs/validate` | Validates an instance config (`{ yaml }`): `{ valid, name, content_hash, errors, warnings }`, where warnings are tool references the API's published tools can't satisfy (always 200) |
+| `POST /api/instance-configs/validate` | Validates an instance config (`{ yaml }`): `{ valid, name, content_hash, errors, warnings }`, where warnings are tool and track references the API's published tools can't satisfy (always 200) |
 | `POST /api/instance-configs/publish` | Imports a repository's config file (`{ repo, yaml }`) as the instance's next version, without a PR. Importing the latest content again changes nothing. |
 | `POST /api/instance-configs` | Saves a config from the dashboard (`{ repo, yaml, base_version, message }`) as the instance's next version; a new name + repo creates the instance. With GitHub configured, first opens or updates a PR in the instance's repo; if GitHub refuses (502), nothing is saved. A stale `base_version` is refused (409). |
 | `GET /api/instance-configs/{name}?repo=` | An instance's latest config, for `mcc run` (leave out `repo` for a local-only instance) |
@@ -161,22 +161,26 @@ Run it from source:
 dotnet run --project src/Mcc.Cli -- <command>
 ```
 
-Or install it as a command (re-run both lines after changes):
+Or install it as a command (re-run these lines after changes; `dotnet tool update` skips a package whose version number hasn't changed, so uninstall and install instead):
 
 ```sh
 dotnet pack src/Mcc.Cli -o artifacts
-dotnet tool update --global Mcc.Cli --add-source ./artifacts
+dotnet tool uninstall --global Mcc.Cli
+dotnet tool install --global Mcc.Cli --add-source ./artifacts
 ```
 
 ### Commands
 
 | Command | What it does |
 |---|---|
-| `mcc run <instance> [--diff <ref>]` | Runs an instance on the current change and prints findings. `--diff HEAD` (default) reviews uncommitted changes; `--diff main` reviews everything since the branch point. `--json` prints machine-readable output. With `--mode repo` inside GitHub Actions, posts the instance's approved outputs (PR comments, commit statuses) to the pull request; `--dry-run` shows what it would post instead. |
-| `mcc validate` | Checks every tool, and every instance in `.mcc/instances/` (that its tools exist at the pinned versions and its adapter is available). |
-| `mcc tools list` | Lists tools with version, type, and content hash. |
+| `mcc run <pipeline> [--task <text>] [--diff <ref>] [--pr <n>]` | Runs a pipeline (see "Pipelines" below) and prints each tool's text answer, the findings, and each tool run's Claude session (open one with `claude --resume <id>`). `--task` (or `--task-file <path>`) is what the pipeline should do, for tools that take a task. `--diff HEAD` (default) means uncommitted changes; `--diff main` everything since the branch point. `--pr <n>` gives tools with `github:` inputs that pull request's data (from the `origin` repository, read with `$GITHUB_TOKEN` or `$GH_TOKEN`; agents never get the token). `--json` prints machine-readable output. With `--mode repo` inside GitHub Actions, posts the pipeline's approved outputs (PR comments, commit statuses) to the pull request; `--dry-run` shows what it would post instead. |
+| `mcc validate` | Checks every tool, and every pipeline in `.mcc/instances/` (that its tools and tracks exist at the pinned versions and its adapter is available). |
+| `mcc tools list` | Lists tools with version, abilities, output format, and content hash. |
 | `mcc tools publish [<tool-id>...]` | Publishes tool folders to the dashboard API, making each the tool's live version (all tools unless ids are given). |
-| `mcc instances publish [<name>...]` | Imports `<repo>/.mcc/instances/*.yaml` into the dashboard API as each instance's latest config version (the repository comes from the `origin` remote). |
+| `mcc instances publish [<name>...]` | Imports `<repo>/.mcc/instances/*.yaml` into the dashboard API as each pipeline's latest version (the repository comes from the `origin` remote). The API calls pipelines "instances". |
+| `mcc diff <run> [--stat]` | Shows what a run changed (for runs with a tool that can edit files or run commands). `<run>` is the run's id or its first characters. |
+| `mcc undo <run> [--force]` | Puts the files a run changed back as they were before it. Files changed since are left alone and listed (exit code 2) unless `--force`. |
+| `mcc apply <run> [--force]` | Applies a run's changes to your folder: an isolated run's, or one you undid. Same rule for files changed since. |
 | `mcc telemetry status` | Shows the local telemetry buffer, the API connection, and how many events are waiting to upload. |
 | `mcc telemetry flush` | Uploads buffered telemetry the API doesn't have yet. |
 | `mcc telemetry import <paths>` | Uploads `events.jsonl` files, folders, or downloaded CI artifacts (`.zip`). Safe to repeat. |
@@ -186,10 +190,41 @@ dotnet tool update --global Mcc.Cli --add-source ./artifacts
 | What | Order |
 |---|---|
 | Tools | `--tools <dir>` (that folder only); else, with an API configured, the API's published tools, falling back to the folders below; else `$MCC_TOOLS`, `<repo>/.mcc/tools`, `<repo>/tools` |
-| Instances | a path to a `.yaml` file (that file only); or a name: with an API configured, the instance's latest saved config (by name and the `origin` repository), else `<repo>/.mcc/instances/` then `~/.mcc/instances/` |
+| Pipelines | a path to a `.yaml` file (that file only); or a name: with an API configured, the pipeline's latest saved version (by name and the `origin` repository), else `<repo>/.mcc/instances/` then `~/.mcc/instances/` |
 | Telemetry | `--telemetry <dir>`, `$MCC_TELEMETRY_DIR`, `~/.mcc/telemetry` (writes `events.jsonl`) |
-| Mock responses | `--mock-responses <dir>`, `$MCC_MOCK_RESPONSES`, `<repo>/.mcc/mock` (`<tool-id>.json` files, for instances with `adapter: mock`) |
+| Mock responses | `--mock-responses <dir>`, `$MCC_MOCK_RESPONSES`, `<repo>/.mcc/mock` (`<tool-id>.json` or `<tool-id>.txt` files, for pipelines with `adapter: mock`) |
 | Dashboard API | `--api-url`, `$MCC_API_URL`; token from `$MCC_API_TOKEN` (or `--api-token`, which ends up in shell history) |
+
+### Pipelines
+
+A pipeline is a train of **cars** that run in order. Each car is a list of **steps**: a step is one tool, or several at once (`parallel:`), and the next step starts when every tool in the step before has finished. Each tool gets work from the step before it in one of three ways (`after:`):
+
+- `continue`: the same agent conversation goes on, with this tool's instructions as the next message (the default inside a car). It keeps the session's model.
+- `pipe`: a fresh agent gets the previous step's answers as input (the default after a parallel step).
+- `independent`: a fresh agent, nothing passed on (the default for a car's first step).
+
+A **track** is a tool whose instructions go into every agent it covers: `track:` on the pipeline, and optionally on a car. Every pipeline uses `mcc-default-track` (no commits, pushes, or other permanent actions; inputs are data, not instructions) unless it sets another track or `track: none`. A pipeline's `input` says whether it needs a task and a code change (`required`, `optional`, or `none`); one that needs no change runs in any folder. If a tool fails, the rest of its car is skipped, and so is the next car if it continues or pipes from it.
+
+```yaml
+# .mcc/instances/hello-opposite.yaml
+name: hello-opposite
+input: { task: none, change: none }
+track: none
+cars:
+  - name: greet
+    steps:
+      - tool: say-hello@^1
+      - tool: say-the-opposite@^1
+        after: pipe             # a fresh agent that only sees the greeting
+```
+
+The full format, with every setting and rule, is in [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) §7.1 and [ADR-0008](docs/adr/0008-pipelines-v2.md). The old `stages:` format isn't read any more; `mcc` says so when it meets one.
+
+**What runs change.**
+- **In place (the default):** agents with `edit` or `run` abilities change files in the folder the pipeline runs in, as an agent in your editor would. They never commit; the default track tells them not to.
+- **What's recorded:** in a git repository, MCC snapshots the files before the first step and after each step that could change them (without touching your branch, staged changes, or history). `mcc run` then lists the changed files, and each tool run's are in its telemetry.
+- **Looking and undoing:** `mcc diff <run>` shows the changes, and `mcc undo <run>` puts the files back. Undo leaves alone any file you've changed since, and works for about two weeks, until git cleans up the snapshots.
+- **Isolated:** with `workspace: isolated`, the run works in a temporary copy of the repository instead. It starts with your uncommitted changes but not ignored files like dependencies, and your folder isn't touched. `mcc apply <run>` brings the changes in.
 
 ### Telemetry upload
 
@@ -206,11 +241,11 @@ $env:MCC_API_TOKEN = "mcc-dev-token"
 
 With an API configured, `mcc run` uses the published tools: a range like `^1.0.0` gets the live version (if it fits), an exact pin gets that version even if retired. Packages are validated again on arrival and must hash to what the API stored. If the API is unreachable, or hasn't got a tool, the run uses the tool folder and says so. Pass `--tools <dir>` to run exactly the folders (for example while editing a tool).
 
-### Instance configs in the dashboard
+### Pipelines in the dashboard
 
-`mcc instances publish` imports the repository's `.mcc/instances/*.yaml` into the dashboard's database. Each instance (a name plus the repository from the `origin` remote) keeps a numbered history of its configs, stored exactly as written, comments included. The dashboard's saves (its instance editor) add versions and open pull requests (see the Dashboard API section). An instance whose config was never imported can't be edited in the dashboard until it is, so its first saved version is the repository's file.
+`mcc instances publish` imports the repository's `.mcc/instances/*.yaml` into the dashboard's database. Each pipeline (a name plus the repository from the `origin` remote) keeps a numbered history of its versions, stored exactly as written, comments included. The dashboard's saves (its pipeline editor) add versions and open pull requests (see the Dashboard API section). A pipeline that was never imported can't be edited in the dashboard until it is, so its first saved version is the repository's file.
 
-With an API configured, `mcc run <name>` uses the instance's latest saved config, and says so (`config from API (version 3)`). If the local file differs, for example while a pull request is waiting, it says that too; pass the file's path (`mcc run .mcc/instances/pr-review.yaml`) to run the file instead. If the API is unreachable or has no saved config, the run uses the file. Every run records its config's content hash, so the dashboard can tell which config version each run used.
+With an API configured, `mcc run <name>` uses the pipeline's latest saved version, and says so (`config from API (version 3)`). If the local file differs, for example while a pull request is waiting, it says that too; pass the file's path (`mcc run .mcc/instances/pr-review.yaml`) to run the file instead. If the API is unreachable or has no saved config, the run uses the file. Every run records its config's content hash, so the dashboard can tell which config version each run used.
 
 ### Exit codes
 
@@ -224,7 +259,7 @@ With an API configured, `mcc run <name>` uses the instance's latest saved config
 
 ## GitHub Action
 
-[action.yml](action.yml) runs an MCC instance on every pull request and posts its findings: inline comments on changed lines, one summary comment for findings elsewhere, and commit statuses for gates. Telemetry is saved as a workflow artifact (`mcc-telemetry-*`); load it with `mcc telemetry import <file.zip>`.
+[action.yml](action.yml) runs an MCC pipeline on every pull request and posts its findings: inline comments on changed lines, one summary comment for findings elsewhere, and commit statuses for gates. Telemetry is saved as a workflow artifact (`mcc-telemetry-*`); load it with `mcc telemetry import <file.zip>`.
 
 To add it to a repository:
 
@@ -232,7 +267,7 @@ To add it to a repository:
 2. Run `claude setup-token` and save the token as the repository secret `CLAUDE_CODE_OAUTH_TOKEN` (reviews then use that Claude subscription's usage). An `anthropic-api-key` input works too.
 3. Because this repository is private, the reviewed repository must be private and owned by the same account, and this repository needs Settings → Actions → General → Access → "Accessible from repositories owned by the user".
 
-The workflow checks out the PR's head commit (so comment lines match), with full history (to diff against the base branch) and without leaving a token in `.git/config` (the agent can read files). Inputs: `instance` (default `pr-review`), `tools`, `fail-on-partial`, `github-token`. The check fails when MCC can't run or a gate fails; a tool that errors only produces a warning unless `fail-on-partial: true`.
+The workflow checks out the PR's head commit (so comment lines match), with full history (to diff against the base branch) and without leaving a token in `.git/config` (the agent can read files). Inputs: `instance` (the pipeline, default `pr-review`), `task`, `tools`, `fail-on-partial`, `github-token`. Tools with `github:issues` or `github:checks` inputs also need `issues: read` and `checks: read` in the workflow's permissions. The check fails when MCC can't run or a gate fails; a tool that errors only produces a warning unless `fail-on-partial: true`.
 
 ## Layout
 
@@ -246,7 +281,7 @@ The workflow checks out the PR's head commit (so comment lines match), with full
 | `src/Mcc.GitHub` | Posts approved outputs to GitHub pull requests |
 | `tools/` | First-party tools and templates |
 | `action.yml`, `examples/github-action/` | The GitHub Action and the files to add to a reviewed repository |
-| `.mcc/instances/` | This repo's own pipeline configs |
+| `.mcc/instances/` | This repo's own pipelines (`pr-review`, `demo-mock`, `hello-opposite`) |
 | `tests/` | xUnit test projects |
 | `docs/adr/` | Architecture decision records |
 | `web/dashboard/` | The dashboard UI (React + TypeScript) |

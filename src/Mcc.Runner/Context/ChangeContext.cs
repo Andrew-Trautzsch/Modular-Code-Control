@@ -16,17 +16,20 @@ public enum ChangeKind
 public sealed record ChangedFile(string Path, ChangeKind Kind, string? OldPath = null);
 
 /// <summary>
-/// The change a run reviews: everything that differs between the merge base of <see cref="BaseRef"/> and the
-/// working tree (committed and uncommitted changes to tracked files; untracked files are not included).
+/// The folder a run works in and the change it works on: everything that differs between the merge base of
+/// <see cref="BaseRef"/> and the working tree (committed and uncommitted changes to tracked files; untracked files are
+/// not included). A run without a change (the pipeline doesn't use one, or the folder isn't a repository) has an empty
+/// <see cref="BaseRef"/> and no changed files.
 /// </summary>
 public sealed record ChangeContext
 {
-    /// <summary>Absolute path of the repository root.</summary>
+    /// <summary>Absolute path of the repository root, or of the folder when it isn't a repository.</summary>
     public required string RepositoryRoot { get; init; }
 
     /// <summary><c>owner/name</c> from the origin remote, when there is one.</summary>
     public string? Repository { get; init; }
 
+    /// <summary>What the change was compared against; empty when the run has no change.</summary>
     public required string BaseRef { get; init; }
 
     public required string HeadSha { get; init; }
@@ -47,6 +50,9 @@ public sealed record ChangeContext
     public required IReadOnlyDictionary<string, IReadOnlyList<LineRange>> Hunks { get; init; }
 
     public bool HasChanges => ChangedFiles.Count > 0;
+
+    /// <summary>Whether the run looked for a change at all (false when the pipeline doesn't use one, or there's no repository).</summary>
+    public bool IsCompared => BaseRef.Length > 0;
 
     /// <summary>Whether a finding's lines fall inside the diff, i.e. could be posted as an inline PR comment.</summary>
     public bool IsInDiff(string path, int lineStart, int lineEnd) =>

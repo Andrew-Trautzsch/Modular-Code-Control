@@ -12,7 +12,7 @@ function EmptyState() {
   return (
     <Card withBorder padding="lg">
       <Stack gap="xs">
-        <Text fw={600}>No instances yet</Text>
+        <Text fw={600}>No pipelines yet</Text>
         <Text size="sm" c="dimmed">
           An instance shows up here after its first run reports to the API, or when its config is imported. From a
           repository with MCC set up, with <Code>MCC_API_URL</Code> set (<Code>.\dev-start.ps1</Code> does that):
@@ -66,7 +66,7 @@ function InstanceRow({ instance }: { instance: Schemas["InstanceSummary"] }) {
         {instance.config_version ? (
           <Badge variant="default">v{instance.config_version}</Badge>
         ) : (
-          <Tooltip label="No config saved in the API yet; runs use the repository's file. Import it with mcc instances publish.">
+          <Tooltip label="No version saved in the API yet; runs use the repository's file. Import it with mcc instances publish.">
             <Text size="sm" c="dimmed">
               file only
             </Text>
@@ -82,11 +82,11 @@ export function InstancesPage() {
   return (
     <>
       <PageHeader
-        title="Instances"
+        title="Pipelines"
         description="Pipelines that run MCC's tools, most recently active first."
         actions={
           <Button component={Link} to="/instances/new" leftSection={<IconPlus size={16} />}>
-            New instance
+            New pipeline
           </Button>
         }
       />
@@ -99,7 +99,7 @@ export function InstancesPage() {
               <Table verticalSpacing="sm" highlightOnHover>
                 <Table.Thead>
                   <Table.Tr>
-                    <Table.Th>Instance</Table.Th>
+                    <Table.Th>Pipeline</Table.Th>
                     <Table.Th>Last run</Table.Th>
                     <Table.Th>Last run's findings</Table.Th>
                     <Table.Th>Runs</Table.Th>

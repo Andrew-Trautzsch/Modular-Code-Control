@@ -4,11 +4,16 @@ import {
   Anchor,
   Breadcrumbs,
   Button,
+  Checkbox,
   Group,
   List,
   Loader,
   Modal,
+  MultiSelect,
+  Paper,
   SegmentedControl,
+  Select,
+  SimpleGrid,
   Stack,
   Tabs,
   Text,
@@ -21,7 +26,8 @@ import { IconAlertTriangle, IconCheck, IconFilePlus, IconTrash } from "@tabler/i
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import type { Schemas } from "../api/client";
-import { useSaveCandidate, useTool, useToolCheck, useToolFiles } from "../api/queries";
+import { useSaveCandidate, useTool, useToolCheck, useToolFiles, useTools } from "../api/queries";
+import { CommitField } from "../components/CommitField";
 import { QueryState } from "../components/QueryState";
 import { useUnsavedChanges } from "../components/UnsavedChanges";
 import { VersionStatusBadge } from "../components/StatusBadges";
@@ -40,6 +46,23 @@ import {
   skillPath,
   type ToolFile,
 } from "../lib/toolFiles";
+import {
+  abilities,
+  abilityHelp,
+  copyToolFiles,
+  formatHelp,
+  newToolFiles,
+  newToolIdProblem,
+  outputFormats,
+  parseManifest,
+  setAbilities,
+  setFormat,
+  setInputs,
+  setSchema,
+  starterSchema,
+  toolInputs,
+} from "../lib/toolManifest";
+import { editYaml, setValue } from "../lib/yamlEdit";
 
 type Version = Schemas["ToolVersionDetail"];
 
@@ -104,16 +127,125 @@ function startingFiles(base: ToolFile[], versions: Version[]): ToolFile[] {
   });
 }
 
+const defaultSchemaPath = "output.schema.json";
+
+/**
+ * tool.yaml's v2 settings as a form: description, model, abilities, inputs, and output. Each change rewrites tool.yaml
+ * in place (comments kept), so the form and the code editor below it always agree.
+ */
+function ManifestForm({ yaml, paths, onChange, onAddFile }: {
+  yaml: string;
+  paths: string[];
+  onChange: (yaml: string) => void;
+  onAddFile: (path: string, content: string) => void;
+}) {
+  const parsed = parseManifest(yaml);
+  if (!parsed.ok) {
+    return (
+      <Alert color="yellow" icon={<IconAlertTriangle />}>
+        tool.yaml can't be read ({parsed.error}), so its form is hidden until it can.
+      </Alert>
+    );
+  }
+
+  const view = parsed.view;
+  const edit = (...edits: Parameters<typeof editYaml>[1][]) => onChange(edits.reduce((text, e) => editYaml(text, e), yaml));
+  const structured = view.format !== "text";
+  const missingSchema = structured && view.schema && !paths.includes(view.schema) ? view.schema : null;
+
+  return (
+    <Paper withBorder p="sm" aria-label="tool.yaml settings" role="group">
+      <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
+        <CommitField
+          key={`description:${view.description}`}
+          label="Description"
+          description="One sentence: what the tool does"
+          value={view.description}
+          onCommit={(v) => edit(setValue(["description"], v))}
+        />
+        <CommitField
+          key={`model:${view.model ?? ""}`}
+          label="Model"
+          description="The model it prefers; a pipeline can override it. Empty: the pipeline's"
+          value={view.model ?? ""}
+          data={["haiku", "sonnet", "opus"]}
+          onCommit={(v) => edit(setValue(["model"], v || null))}
+        />
+        <Checkbox.Group
+          label="Abilities"
+          description="What the agent can do. None: it only answers from its input"
+          value={view.abilities}
+          onChange={(values) => edit(setAbilities(abilities.filter((a) => values.includes(a))))}
+        >
+          <Stack gap={4} mt={6}>
+            {abilities.map((a) => (
+              <Checkbox key={a} value={a} label={a} description={abilityHelp[a]} />
+            ))}
+          </Stack>
+        </Checkbox.Group>
+        <Stack gap="sm">
+          <MultiSelect
+            label="Inputs"
+            description="What MCC prepares for it (GitHub data is fetched by MCC; the agent never gets a token)"
+            data={toolInputs}
+            value={view.inputs}
+            onChange={(values) => edit(setInputs(values))}
+          />
+          <Select
+            label="Output"
+            description={formatHelp[view.format as keyof typeof formatHelp] ?? ""}
+            data={[...outputFormats]}
+            value={view.format}
+            allowDeselect={false}
+            onChange={(format) => {
+              if (!format) return;
+              // Structured output needs a schema file; text output can't have one.
+              if (format === "text") edit(setFormat(format), setSchema(null));
+              else edit(setFormat(format), setSchema(view.schema ?? defaultSchemaPath));
+            }}
+          />
+          {structured && (
+            <CommitField
+              key={`schema:${view.schema ?? ""}`}
+              label="Schema file"
+              description="The JSON Schema its answer must match, in the tool's folder"
+              value={view.schema ?? ""}
+              onCommit={(v) => edit(setSchema(v || null))}
+            />
+          )}
+          {missingSchema && (
+            <Group gap="xs">
+              <Text size="sm" c="yellow.8">
+                {missingSchema} doesn't exist yet.
+              </Text>
+              <Button size="xs" variant="light" onClick={() => onAddFile(missingSchema, starterSchema)}>
+                Create it
+              </Button>
+            </Group>
+          )}
+        </Stack>
+      </SimpleGrid>
+    </Paper>
+  );
+}
+
 interface EditorProps {
   toolId: string;
   versions: Version[];
-  base: Version;
-  baseFiles: Schemas["ToolVersionFiles"];
+  /** The version the edit starts from; undefined for a new tool. */
+  base?: Version;
+  /** The files to start from. */
+  baseFiles: ToolFile[];
+  /** False when the base version's files were rebuilt from a run's snapshot. */
+  complete?: boolean;
+  /** For a new tool: what it started from, e.g. "a blank tool". */
+  startLabel?: string;
 }
 
-function Editor({ toolId, versions, base, baseFiles }: EditorProps) {
+function Editor({ toolId, versions, base, baseFiles, complete = true, startLabel }: EditorProps) {
   const navigate = useNavigate();
-  const initial = useMemo(() => startingFiles(baseFiles.files, versions), [baseFiles, versions]);
+  const isNew = !base;
+  const initial = useMemo(() => (isNew ? orderFiles(baseFiles) : startingFiles(baseFiles, versions)), [isNew, baseFiles, versions]);
   const [files, setFiles] = useState(initial);
   const [active, setActive] = useState(files.some((f) => f.path === skillPath) ? skillPath : (files[0]?.path ?? ""));
   const [mode, setMode] = useState<"edit" | "changes">("edit");
@@ -127,12 +259,13 @@ function Editor({ toolId, versions, base, baseFiles }: EditorProps) {
   const manifest = files.find((f) => f.path === manifestPath);
   const version = manifest ? readManifestVersion(manifest.content) : null;
   const dirty = files !== initial;
-  const changes = compareFiles(baseFiles.files, files);
+  const changes = compareFiles(baseFiles, files);
 
   // Content changes other than the version number: a new version that only renumbers the old one isn't worth saving.
-  const baseVersion = readManifestVersion(baseFiles.files.find((f) => f.path === manifestPath)?.content ?? "");
+  // A new tool is new content however much it was changed.
+  const baseVersion = readManifestVersion(baseFiles.find((f) => f.path === manifestPath)?.content ?? "");
   const renumbered = baseVersion && manifest ? files.map((f) => (f === manifest ? { ...f, content: setManifestVersion(f.content, baseVersion) } : f)) : files;
-  const changedContent = [...compareFiles(baseFiles.files, renumbered).values()].some((c) => c !== "unchanged");
+  const changedContent = isNew || [...compareFiles(baseFiles, renumbered).values()].some((c) => c !== "unchanged");
 
   const result = checking ? undefined : check.data;
   const clash = result?.valid
@@ -153,20 +286,28 @@ function Editor({ toolId, versions, base, baseFiles }: EditorProps) {
 
   const submit = () =>
     save.mutate(
-      { files, base_version_id: base.id },
+      { files, base_version_id: base?.id ?? null },
       {
         onSuccess: (saved) => {
           unsaved.allowLeaving();
           void navigate(`/tools/${toolId}?version=${saved.version_id}`, {
             state: {
-              saved: saved.changed
-                ? `Saved ${saved.version} as a candidate. Compare it under Changes, then promote it when it's ready.`
-                : `${saved.version} was already saved with this content.`,
+              saved: !saved.changed
+                ? `${saved.version} was already saved with this content.`
+                : isNew
+                  ? `Created ${toolId} ${saved.version} as a candidate. Add it to a pipeline by its exact version to try it, then promote it when it's ready.`
+                  : `Saved ${saved.version} as a candidate. Compare it under Changes, then promote it when it's ready.`,
             },
           });
         },
       },
     );
+
+  const addFile = (path: string, content = "") => {
+    setFiles((current) => [...current, { path, content, encoding: "utf-8" }]);
+    setActive(path);
+    setMode("edit");
+  };
 
   const shown = files.find((f) => f.path === active) ?? files[0];
   const removed = [...changes].filter(([, c]) => c === "removed").map(([p]) => p);
@@ -178,23 +319,25 @@ function Editor({ toolId, versions, base, baseFiles }: EditorProps) {
         <Anchor component={Link} to="/tools" size="sm">
           Tools
         </Anchor>
-        <Anchor component={Link} to={`/tools/${toolId}?version=${base.id}`} size="sm">
-          {toolId}
-        </Anchor>
-        <Text size="sm">Edit</Text>
+        {base ? (
+          <Anchor component={Link} to={`/tools/${toolId}?version=${base.id}`} size="sm">
+            {toolId}
+          </Anchor>
+        ) : null}
+        <Text size="sm">{base ? "Edit" : "New"}</Text>
       </Breadcrumbs>
       <Group justify="space-between" align="flex-start" mb="md">
         <Stack gap={4}>
-          <Title order={2}>Edit {toolId}</Title>
+          <Title order={2}>{base ? `Edit ${toolId}` : `New tool ${toolId}`}</Title>
           <Group gap={6}>
             <Text size="sm" c="dimmed">
-              Starting from {base.version}
+              Starting from {base ? base.version : startLabel}
             </Text>
-            <VersionStatusBadge status={base.status} />
+            {base && <VersionStatusBadge status={base.status} />}
           </Group>
         </Stack>
         <Group gap="xs">
-          <Button variant="default" component={Link} to={`/tools/${toolId}?version=${base.id}`}>
+          <Button variant="default" component={Link} to={base ? `/tools/${toolId}?version=${base.id}` : "/tools"}>
             Cancel
           </Button>
           <Tooltip label="Fix the problems first" disabled={canSave || !result || result.valid}>
@@ -205,7 +348,7 @@ function Editor({ toolId, versions, base, baseFiles }: EditorProps) {
         </Group>
       </Group>
 
-      {!baseFiles.complete && (
+      {!complete && base && (
         <Alert color="yellow" icon={<IconAlertTriangle />} mb="sm">
           {base.version} was only seen in a run, so its files are rebuilt from the run's snapshot. Any other files it had
           aren't known; add them before saving if it needs them.
@@ -227,7 +370,7 @@ function Editor({ toolId, versions, base, baseFiles }: EditorProps) {
           onChange={(v) => setMode(v as "edit" | "changes")}
           data={[
             { value: "edit", label: "Edit" },
-            { value: "changes", label: `Changes from ${base.version}` },
+            { value: "changes", label: base ? `Changes from ${base.version}` : "Changes from the start" },
           ]}
         />
         <Button variant="default" leftSection={<IconFilePlus size={16} />} onClick={() => setAdding(true)}>
@@ -280,19 +423,24 @@ function Editor({ toolId, versions, base, baseFiles }: EditorProps) {
               Binary file; it's kept as it is.
             </Text>
           ) : mode === "edit" ? (
-            <CodeEditor
+            <>
+              {shown.path === manifestPath && (
+                <ManifestForm yaml={shown.content} paths={files.map((f) => f.path)} onChange={(content) => update(manifestPath, content)} onAddFile={addFile} />
+              )}
+              <CodeEditor
               path={`edit/${toolId}/${shown.path}`}
               value={shown.content}
               language={languageFor(shown.path)}
               label={shown.path}
               onChange={(content) => update(shown.path, content)}
-            />
+              />
+            </>
           ) : (
             <CodeDiff
-              original={baseFiles.files.find((f) => f.path === shown.path)?.content ?? ""}
+              original={baseFiles.find((f) => f.path === shown.path)?.content ?? ""}
               modified={shown.content}
               language={languageFor(shown.path)}
-              originalLabel={`${shown.path} in ${base.version}`}
+              originalLabel={`${shown.path} in ${base ? base.version : "the start"}`}
               modifiedLabel={`${shown.path} (your edit)`}
             />
           )}
@@ -303,11 +451,7 @@ function Editor({ toolId, versions, base, baseFiles }: EditorProps) {
         opened={adding}
         existing={files.map((f) => f.path)}
         onClose={() => setAdding(false)}
-        onAdd={(path) => {
-          setFiles((current) => [...current, { path, content: "", encoding: "utf-8" }]);
-          setActive(path);
-          setMode("edit");
-        }}
+        onAdd={(path) => addFile(path)}
       />
 
       {unsaved.prompt}
@@ -418,10 +562,137 @@ export function ToolEditorPage() {
 
         return (
           <QueryState query={files}>
-            {(baseFiles) => <Editor key={base.id} toolId={detail.id} versions={detail.versions} base={base} baseFiles={baseFiles} />}
+            {(baseFiles) => (
+              <Editor key={base.id} toolId={detail.id} versions={detail.versions} base={base} baseFiles={baseFiles.files} complete={baseFiles.complete} />
+            )}
           </QueryState>
         );
       }}
     </QueryState>
+  );
+}
+
+interface Started {
+  id: string;
+  files: ToolFile[];
+  label: string;
+}
+
+/**
+ * Creates a tool: pick an id and a starting point (a blank tool, or a copy of any saved tool version), then edit it like
+ * any tool and save it as a candidate. `?from=<tool id>&version=<version id>` starts from a copy.
+ */
+export function NewToolPage() {
+  const [search] = useSearchParams();
+  const tools = useTools();
+  const [id, setId] = useState("");
+  const [touched, setTouched] = useState(false);
+  const [start, setStart] = useState<"blank" | "copy">(search.get("from") ? "copy" : "blank");
+  const [source, setSource] = useState<string | null>(search.get("from"));
+  const [chosenVersion, setChosenVersion] = useState<string | null>(search.get("version"));
+  const [started, setStarted] = useState<Started | null>(null);
+
+  const library = tools.data ?? [];
+  const sourceTool = library.find((t) => t.id === source);
+  const copyable = (sourceTool?.versions ?? []).filter((v) => v.has_content);
+  const defaultVersion = copyable.find((v) => v.status === "live") ?? copyable[0];
+  const versionId = start === "copy" ? (chosenVersion && copyable.some((v) => v.id === chosenVersion) ? chosenVersion : (defaultVersion?.id ?? null)) : null;
+  const sourceFiles = useToolFiles(source ?? "", versionId);
+  const problem = newToolIdProblem(id.trim(), library.map((t) => t.id));
+
+  if (started) {
+    return <Editor key={started.id} toolId={started.id} versions={[]} baseFiles={started.files} startLabel={started.label} />;
+  }
+
+  const begin = () => {
+    setTouched(true);
+    const toolId = id.trim();
+    if (problem) return;
+    if (start === "blank") {
+      setStarted({ id: toolId, files: newToolFiles(toolId), label: "a blank tool" });
+    } else if (sourceFiles.data && sourceTool) {
+      const version = copyable.find((v) => v.id === versionId);
+      setStarted({ id: toolId, files: copyToolFiles(sourceFiles.data.files, toolId), label: `a copy of ${sourceTool.id} ${version?.version ?? ""}`.trim() });
+    }
+  };
+
+  return (
+    <>
+      <Breadcrumbs mb="sm">
+        <Anchor component={Link} to="/tools" size="sm">
+          Tools
+        </Anchor>
+        <Text size="sm">New</Text>
+      </Breadcrumbs>
+      <Title order={2} mb="md">
+        New tool
+      </Title>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          begin();
+        }}
+      >
+        <Stack maw={520}>
+          <TextInput
+            label="Tool id"
+            description="Lowercase words joined by hyphens, e.g. dependency-review. It can't change later."
+            value={id}
+            onChange={(e) => setId(e.currentTarget.value)}
+            error={touched ? problem : null}
+            data-autofocus
+          />
+          <div>
+            <Text size="sm" fw={500} mb={4}>
+              Start from
+            </Text>
+            <SegmentedControl
+              value={start}
+              onChange={(v) => setStart(v as "blank" | "copy")}
+              data={[
+                { value: "blank", label: "A blank tool" },
+                { value: "copy", label: "A copy of a tool" },
+              ]}
+              aria-label="Start from"
+            />
+          </div>
+          {start === "copy" && (
+            <SimpleGrid cols={2}>
+              <Select
+                label="Tool"
+                placeholder="Pick a tool"
+                data={library.filter((t) => t.versions.some((v) => v.has_content)).map((t) => t.id)}
+                value={source}
+                onChange={(v) => {
+                  setSource(v);
+                  setChosenVersion(null);
+                }}
+                searchable
+              />
+              <Select
+                label="Version"
+                data={copyable.map((v) => ({ value: v.id, label: `${v.version} (${v.status})` }))}
+                value={versionId}
+                onChange={setChosenVersion}
+                disabled={!sourceTool}
+              />
+            </SimpleGrid>
+          )}
+          <Text size="sm" c="dimmed">
+            {start === "blank"
+              ? "A tool that reads the repository and answers in text. Set its abilities, inputs, and output in the form above tool.yaml."
+              : "Its files under the new id, at version 0.1.0. Copying a findings tool (like security-review) gives you its output schema."}
+          </Text>
+          <Group>
+            <Button type="submit" disabled={start === "copy" && !sourceFiles.data} loading={start === "copy" && !!versionId && sourceFiles.isLoading}>
+              Start editing
+            </Button>
+            <Button variant="default" component={Link} to="/tools">
+              Cancel
+            </Button>
+          </Group>
+        </Stack>
+      </form>
+    </>
   );
 }

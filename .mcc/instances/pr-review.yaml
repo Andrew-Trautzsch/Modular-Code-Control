@@ -1,23 +1,24 @@
 # Default review pipeline: the two starter reviewers in parallel.
 #   mcc run pr-review              # uncommitted changes
 #   mcc run pr-review --diff main  # everything since branching from main
+# No `track:` line, so every agent also gets mcc-default-track's rules.
 name: pr-review
+description: Review a code change for security and correctness problems.
 modes: [repo, local]
 triggers:
   repo:
     pull_request: [opened, synchronize, reopened]
   local: [manual]
+input:
+  change: required
 adapter: claude-code
 model: sonnet                   # pinned so local and CI runs use the same model (comparable analytics)
-selection: all
-stages:
+cars:
   - name: review
-    parallel: true
-    tools:
-      - id: security-review
-        version: "^1.0.0"
-      - id: correctness-review
-        version: "^1.0.0"
+    steps:
+      - parallel:
+          - tool: security-review@^1
+          - tool: correctness-review@^1
 outputs:
   - pr_review_comment
   - pr_summary_comment

@@ -21,7 +21,24 @@ internal sealed partial class GitHubClient(HttpClient http, PullRequestContext p
         DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull, // e.g. no start_line on one-line comments
     };
 
+    private const string WriteHint = "check the workflow's permissions: pull-requests: write, statuses: write";
+
+    private const string ReadHint = "check the token's permissions: pull-requests: read, plus issues: read and checks: read for those inputs";
+
     private string RepoPath => $"repos/{Uri.EscapeDataString(pr.Owner)}/{Uri.EscapeDataString(pr.Repo)}";
+
+    public Task<JsonElement> GetPullRequestAsync(CancellationToken ct) =>
+        GetAsync($"{RepoPath}/pulls/{pr.Number}", ct);
+
+    public Task<List<JsonElement>> ListReviewsAsync(CancellationToken ct) =>
+        GetAllPagesAsync($"{RepoPath}/pulls/{pr.Number}/reviews?per_page=100", ct);
+
+    public Task<JsonElement> GetIssueAsync(int number, CancellationToken ct) =>
+        GetAsync($"{RepoPath}/issues/{number}", ct);
+
+    /// <summary>The first 100 check runs on a commit (an object with <c>check_runs</c>).</summary>
+    public Task<JsonElement> ListCheckRunsAsync(string sha, CancellationToken ct) =>
+        GetAsync($"{RepoPath}/commits/{Uri.EscapeDataString(sha)}/check-runs?per_page=100", ct);
 
     public Task<List<JsonElement>> ListReviewCommentsAsync(CancellationToken ct) =>
         GetAllPagesAsync($"{RepoPath}/pulls/{pr.Number}/comments?per_page=100", ct);
@@ -56,7 +73,7 @@ internal sealed partial class GitHubClient(HttpClient http, PullRequestContext p
         {
             using var request = Request(HttpMethod.Get, next);
             using var response = await http.SendAsync(request, ct);
-            await EnsureSuccessAsync(response, ct);
+            await GitHubRest.EnsureSuccessAsync(response, ReadHint, ct);
 
             var page = await response.Content.ReadFromJsonAsync<List<JsonElement>>(ct) ?? [];
             items.AddRange(page);
@@ -64,6 +81,14 @@ internal sealed partial class GitHubClient(HttpClient http, PullRequestContext p
         }
 
         return items;
+    }
+
+    private async Task<JsonElement> GetAsync(string path, CancellationToken ct)
+    {
+        using var request = Request(HttpMethod.Get, new Uri(pr.ApiUrl, path));
+        using var response = await http.SendAsync(request, ct);
+        await GitHubRest.EnsureSuccessAsync(response, ReadHint, ct);
+        return await response.Content.ReadFromJsonAsync<JsonElement>(ct);
     }
 
     private async Task<JsonElement> SendAsync(HttpMethod method, string path, object body, CancellationToken ct)
@@ -78,7 +103,7 @@ internal sealed partial class GitHubClient(HttpClient http, PullRequestContext p
     private HttpRequestMessage Request(HttpMethod method, Uri uri) => GitHubRest.Request(method, uri, pr.Token);
 
     private static Task EnsureSuccessAsync(HttpResponseMessage response, CancellationToken ct) =>
-        GitHubRest.EnsureSuccessAsync(response, "check the workflow's permissions: pull-requests: write, statuses: write", ct);
+        GitHubRest.EnsureSuccessAsync(response, WriteHint, ct);
 
     private static Uri? NextPage(HttpResponseMessage response) =>
         response.Headers.TryGetValues("Link", out var values)

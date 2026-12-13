@@ -1,5 +1,5 @@
 name: MCC review
-description: Run a Modular Code Control instance on a pull request and post its findings as review comments.
+description: Run a Modular Code Control pipeline on a pull request and post its findings as review comments.
 author: Andrew Trautzsch
 
 # Use from a workflow triggered by `pull_request`, after checking out the PR's head commit with full history
@@ -16,8 +16,11 @@ author: Andrew Trautzsch
 
 inputs:
   instance:
-    description: Instance to run, by name (looked up in the repository's .mcc/instances/) or path.
+    description: Pipeline to run, by name (looked up in the repository's .mcc/instances/) or path.
     default: pr-review
+  task:
+    description: A task for pipelines and tools that take one (input `task`). Most review pipelines don't.
+    default: ''
   claude-oauth-token:
     description: Claude Code token from `claude setup-token` (uses a Claude subscription). Set this or anthropic-api-key.
     required: false
@@ -25,7 +28,9 @@ inputs:
     description: Anthropic API key, as an alternative to claude-oauth-token.
     required: false
   github-token:
-    description: Token for posting comments and statuses. Needs pull-requests and statuses write permission.
+    description: >-
+      Token MCC uses for GitHub (agents never get it). Posting needs pull-requests and statuses write permission;
+      tools with github:issues or github:checks inputs also need issues and checks read permission.
     default: ${{ github.token }}
   tools:
     description: Tools directory. Defaults to the repository's .mcc/tools if it exists, otherwise MCC's own tools/.
@@ -72,6 +77,7 @@ runs:
       shell: bash
       env:
         INPUT_INSTANCE: ${{ inputs.instance }}
+        INPUT_TASK: ${{ inputs.task }}
         INPUT_TOOLS: ${{ inputs.tools }}
         INPUT_CLAUDE_TOKEN: ${{ inputs.claude-oauth-token }}
         INPUT_API_KEY: ${{ inputs.anthropic-api-key }}
@@ -94,7 +100,11 @@ runs:
           if [ -d .mcc/tools ]; then tools=.mcc/tools; else tools="$GITHUB_ACTION_PATH/tools"; fi
         fi
 
+        task_args=()
+        if [ -n "$INPUT_TASK" ]; then task_args=(--task "$INPUT_TASK"); fi
+
         dotnet "$GITHUB_ACTION_PATH/src/Mcc.Cli/bin/Release/net10.0/Mcc.Cli.dll" run "$INPUT_INSTANCE" \
+          "${task_args[@]}" \
           --mode repo \
           --diff "origin/$BASE_REF" \
           --tools "$tools" \

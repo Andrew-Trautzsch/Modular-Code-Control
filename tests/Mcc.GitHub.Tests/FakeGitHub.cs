@@ -29,6 +29,17 @@ internal sealed partial class FakeGitHub : HttpMessageHandler
 
     public List<Call> Calls { get; } = [];
 
+    /// <summary>What <c>GET /pulls/{n}</c> returns (any pull request number). Null answers 404.</summary>
+    public object? PullRequest { get; set; }
+
+    public List<object> Reviews { get; } = [];
+
+    /// <summary>Issues by number, for <c>GET /issues/{n}</c>.</summary>
+    public Dictionary<int, object> Issues { get; } = [];
+
+    /// <summary>Check runs on any commit, for <c>GET /commits/{sha}/check-runs</c>.</summary>
+    public List<object> CheckRuns { get; } = [];
+
     /// <summary>(path, line) pairs GitHub would accept comments on. Null accepts every line.</summary>
     public HashSet<(string Path, int Line)>? CommentableLines { get; set; }
 
@@ -132,6 +143,28 @@ internal sealed partial class FakeGitHub : HttpMessageHandler
             return Json(HttpStatusCode.Created, new { id = ++_nextId });
         }
 
+        if (request.Method == HttpMethod.Get && PullRoute().IsMatch(path))
+        {
+            return PullRequest is null ? Json(HttpStatusCode.NotFound, new { message = "Not Found" }) : Json(HttpStatusCode.OK, PullRequest);
+        }
+
+        if (request.Method == HttpMethod.Get && path.EndsWith("/reviews", StringComparison.Ordinal))
+        {
+            return Page(request.RequestUri, page, Reviews);
+        }
+
+        if (request.Method == HttpMethod.Get && IssueRoute().Match(path) is { Success: true } issue)
+        {
+            return Issues.TryGetValue(int.Parse(issue.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture), out var found)
+                ? Json(HttpStatusCode.OK, found)
+                : Json(HttpStatusCode.NotFound, new { message = "Not Found" });
+        }
+
+        if (request.Method == HttpMethod.Get && path.EndsWith("/check-runs", StringComparison.Ordinal))
+        {
+            return Json(HttpStatusCode.OK, new { total_count = CheckRuns.Count, check_runs = CheckRuns });
+        }
+
         return Json(HttpStatusCode.NotFound, new { message = $"fake GitHub has no route for {request.Method} {path}" });
     }
 
@@ -171,4 +204,10 @@ internal sealed partial class FakeGitHub : HttpMessageHandler
 
     [GeneratedRegex(@"/statuses/([0-9a-f]+)$")]
     private static partial Regex StatusRoute();
+
+    [GeneratedRegex(@"/pulls/\d+$")]
+    private static partial Regex PullRoute();
+
+    [GeneratedRegex(@"/issues/(\d+)$")]
+    private static partial Regex IssueRoute();
 }

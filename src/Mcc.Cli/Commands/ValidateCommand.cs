@@ -1,5 +1,5 @@
 using System.ComponentModel;
-using Mcc.Core.Instances;
+using Mcc.Core.Pipelines;
 using Mcc.Core.Tools;
 using Mcc.Runner.Tools;
 using Spectre.Console;
@@ -10,11 +10,11 @@ namespace Mcc.Cli.Commands;
 public sealed class ValidateSettings : CommonSettings
 {
     [CommandArgument(0, "[INSTANCES]")]
-    [Description("Instance config files to check. Defaults to every file in <repo>/.mcc/instances/.")]
+    [Description("Pipeline files to check. Defaults to every file in <repo>/.mcc/instances/.")]
     public string[] Instances { get; init; } = [];
 }
 
-[Description("Check every tool and instance config, and that each instance's tools and adapter exist.")]
+[Description("Check every tool and pipeline, and that each pipeline's tools, tracks, and adapter exist.")]
 public sealed class ValidateCommand(IAnsiConsole console) : AsyncCommand<ValidateSettings>
 {
     public override async Task<int> ExecuteAsync(CommandContext context, ValidateSettings settings, CancellationToken cancellationToken)
@@ -46,13 +46,13 @@ public sealed class ValidateCommand(IAnsiConsole console) : AsyncCommand<Validat
             }
         }
 
-        // Instances
+        // Pipelines
         var instanceFiles = settings.Instances.Length > 0
             ? [.. settings.Instances.Select(Path.GetFullPath)]
             : settings.RepositoryRoot is { } root ? Locations.ListInstances(root) : [];
 
         console.WriteLine();
-        console.MarkupLine("[bold]Instances[/]");
+        console.MarkupLine("[bold]Pipelines[/]");
         if (instanceFiles.Count == 0)
         {
             console.MarkupLine("  [grey]none found in .mcc/instances/[/]");
@@ -62,14 +62,14 @@ public sealed class ValidateCommand(IAnsiConsole console) : AsyncCommand<Validat
         foreach (var file in instanceFiles)
         {
             var errors = new List<string>();
-            InstanceConfig? config = null;
+            Pipeline? config = null;
             if (!File.Exists(file))
             {
                 errors.Add("file does not exist");
             }
             else
             {
-                var parsed = InstanceConfigParser.Parse(await File.ReadAllTextAsync(file, cancellationToken));
+                var parsed = PipelineParser.Parse(await File.ReadAllTextAsync(file, cancellationToken));
                 errors.AddRange(parsed.Errors.Select(e => e.ToString()));
                 config = parsed.Value;
             }
@@ -83,10 +83,10 @@ public sealed class ValidateCommand(IAnsiConsole console) : AsyncCommand<Validat
 
                 if (tools is not null)
                 {
-                    foreach (var stageTool in config.Stages.SelectMany(s => s.Tools).DistinctBy(t => (t.Id, t.Version)))
+                    foreach (var reference in config.AllReferences)
                     {
-                        var resolved = await tools.ResolveAsync(stageTool.Id, stageTool.Version, cancellationToken);
-                        errors.AddRange(resolved.Errors.Select(e => $"{stageTool.Id}: {e}"));
+                        var resolved = await tools.ResolveAsync(reference.Id, reference.Version, cancellationToken);
+                        errors.AddRange(resolved.Errors.Select(e => $"{reference.Id}: {e}"));
                     }
                 }
             }

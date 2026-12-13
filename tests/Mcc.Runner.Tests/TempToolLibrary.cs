@@ -47,6 +47,17 @@ internal sealed class TempToolLibrary : IDisposable
             ["output.schema.json"] = ValidSchema,
         });
 
+    /// <summary>
+    /// Writes a tool whose output is text, with no abilities and no inputs unless <paramref name="extra"/> adds them
+    /// (manifest lines such as <c>inputs: [task]</c> or <c>model: haiku</c>).
+    /// </summary>
+    public string AddTextTool(string id, string body = "Do the task.", string extra = "", string version = "1.0.0", string abilities = "[]") =>
+        AddTool(id, new Dictionary<string, string>
+        {
+            ["tool.yaml"] = $"id: {id}\nversion: {version}\ndescription: Test tool.\nabilities: {abilities}\n{extra}\noutput:\n  format: text\n",
+            ["SKILL.md"] = $"---\nname: {id}\ndescription: Test tool.\n---\n{body}\n",
+        });
+
     public string AddTool(string folder, IReadOnlyDictionary<string, string> files)
     {
         var dir = Path.Combine(Root, folder);

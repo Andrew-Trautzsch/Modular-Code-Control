@@ -16,9 +16,9 @@ import { IconMoon, IconSettings, IconStack2, IconSun, IconTool } from "@tabler/i
 import { Link, Outlet, useLocation } from "react-router";
 import { useHealth } from "../api/queries";
 
-// `sections`: the paths each entry stays highlighted for (a run belongs under Instances).
+// `sections`: the paths each entry stays highlighted for (a run belongs under Pipelines).
 const navigation = [
-  { to: "/instances", label: "Instances", icon: IconStack2, sections: ["/instances", "/runs"] },
+  { to: "/instances", label: "Pipelines", icon: IconStack2, sections: ["/instances", "/runs"] },
   { to: "/tools", label: "Tools", icon: IconTool, sections: ["/tools"] },
   { to: "/settings", label: "Settings", icon: IconSettings, sections: ["/settings"] },
 ];

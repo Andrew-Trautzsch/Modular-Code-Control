@@ -1,7 +1,9 @@
 using System.Globalization;
 using Mcc.Core;
 using Mcc.Core.Findings;
+using Mcc.Core.Pipelines;
 using Mcc.Core.Telemetry;
+using Mcc.Core.Tools;
 using Mcc.Runner.Execution;
 using Spectre.Console;
 
@@ -25,36 +27,81 @@ internal static class RunRenderer
     public static void ToolCompleted(IAnsiConsole console, ToolCompleted e)
     {
         var name = Markup.Escape(e.Tool.ToolId);
+        var where = Where(e.Stage, e.Step, e.Relation);
         var time = Seconds(e.DurationMs);
         if (e.ExitStatus == ToolExitStatus.Ok && e.ValidOutput)
         {
+            var what = e.OutputFormat is OutputFormat.Text or OutputFormat.Json
+                ? e.OutputFormat.Value.ToString().ToLowerInvariant()
+                : $"{e.FindingCount} finding{(e.FindingCount == 1 ? "" : "s")}";
             var verdict = e.Verdict is { } v ? $" · verdict [{(v == Verdict.Pass ? "green" : "red")}]{v.ToString().ToLowerInvariant()}[/]" : "";
-            console.MarkupLine($"  [green]✓[/] {name} [grey]{e.FindingCount} finding{(e.FindingCount == 1 ? "" : "s")} · {time}[/]{verdict}");
+            console.MarkupLine($"  [green]✓[/] {name} [grey]{where}· {what} · {time}[/]{verdict}");
         }
         else
         {
             var what = e.ExitStatus == ToolExitStatus.Ok ? "invalid output" : e.ExitStatus.ToString().ToLowerInvariant();
-            console.MarkupLine($"  [red]✗ {name} {what}[/] [grey]{time}[/]");
+            console.MarkupLine($"  [red]✗ {name} {what}[/] [grey]{where}· {time}[/]");
             foreach (var error in e.ValidationErrors.Take(3))
             {
                 console.MarkupLine($"      [red]{Markup.Escape(error)}[/]");
             }
+        }
+
+        if (e.DeniedTools is { Count: > 0 } denied)
+        {
+            console.MarkupLine($"      [yellow]tried tools its abilities don't allow: {Markup.Escape(string.Join(", ", denied))}[/]");
         }
     }
 
     public static void ToolSkipped(IAnsiConsole console, ToolSkipped e) =>
         console.MarkupLine($"  [grey]– {Markup.Escape(e.Tool.ToolId)} skipped: {Markup.Escape(e.Detail ?? e.Reason.ToString())}[/]");
 
-    public static void Header(IAnsiConsole console, string instance, RunResult result)
+    /// <summary>E.g. "review · step 2 · piped ", for the tool lines.</summary>
+    private static string Where(string car, int? step, Relation? relation)
+    {
+        var how = relation switch
+        {
+            Relation.Continue => " · continued",
+            Relation.Pipe => " · piped",
+            _ => "",
+        };
+        return Markup.Escape(step is { } n ? $"{car} · step {n}{how} " : $"{car} ");
+    }
+
+    /// <param name="isolated">The run worked in a temporary copy (workspace: isolated), which is gone by now.</param>
+    public static void Header(IAnsiConsole console, string pipeline, RunResult result, bool isolated = false)
     {
         if (result.Change is not { } change)
         {
             return;
         }
 
+        var where = isolated ? " · in a temporary copy (workspace: isolated)" : "";
+        if (!change.IsCompared)
+        {
+            var folder = isolated ? "" : $" · in {Markup.Escape(change.RepositoryRoot)}";
+            console.MarkupLine($"[bold]{Markup.Escape(pipeline)}[/] [grey]{folder}{where} · no code change[/]");
+            return;
+        }
+
         var head = change.HeadSha[..Math.Min(7, change.HeadSha.Length)] + (change.CommitSha is null ? " + uncommitted" : "");
         var files = change.ChangedFiles.Count;
-        console.MarkupLine($"[bold]{Markup.Escape(instance)}[/] [grey]· {Markup.Escape(change.BaseRef)} → {Markup.Escape(head)} · {files} file{(files == 1 ? "" : "s")} changed[/]");
+        console.MarkupLine($"[bold]{Markup.Escape(pipeline)}[/] [grey]· {Markup.Escape(change.BaseRef)} → {Markup.Escape(head)} · {files} file{(files == 1 ? "" : "s")} changed{where}[/]");
+    }
+
+    /// <summary>The answers of tools whose output is text or JSON (findings are printed separately).</summary>
+    public static void Outputs(IAnsiConsole console, RunResult result)
+    {
+        foreach (var run in result.ToolRuns.Where(r => r.OutputFormat is OutputFormat.Text or OutputFormat.Json && r.Output is not null))
+        {
+            var rule = new Rule($"[bold]{Markup.Escape(run.Tool.ToolId)}[/] [grey]{Markup.Escape($"{run.Car} · step {run.Step}")}[/]")
+            {
+                Justification = Justify.Left,
+            };
+            console.Write(rule);
+            console.WriteLine(run.Output!.TrimEnd()); // plain text: never parsed as markup
+            console.WriteLine();
+        }
     }
 
     public static void Findings(IAnsiConsole console, IReadOnlyList<Finding> findings)
@@ -87,11 +134,63 @@ internal static class RunRenderer
         }
     }
 
-    public static void Summary(IAnsiConsole console, RunResult result, string telemetryPath)
+    /// <summary>What the run changed in its workspace, and how to look at it, undo it, or apply it.</summary>
+    public static void Changes(IAnsiConsole console, RunResult result)
+    {
+        if (result.ChangesProblem is { } problem)
+        {
+            console.MarkupLine($"[yellow]Changes: {Markup.Escape(problem)}[/]");
+        }
+
+        if (result.Changes is not { } changes)
+        {
+            return;
+        }
+
+        var isolated = changes.Workspace == WorkspaceMode.Isolated;
+        if (changes.Files.Count == 0)
+        {
+            console.MarkupLine("[grey]No files changed.[/]");
+            return;
+        }
+
+        console.MarkupLine($"[bold]{(isolated ? "Changes, kept aside" : "Changed files")}[/] [grey]({changes.Files.Count})[/]");
+        foreach (var file in changes.Files)
+        {
+            console.MarkupLine($"  {Markup.Escape(Commands.RunLookup.Describe(file))}");
+        }
+
+        var id = result.RunId.ToString();
+        console.MarkupLine(isolated
+            ? $"[grey]The run worked in a copy (workspace: isolated), so your files are unchanged. See the diff: mcc diff {id} · apply it: mcc apply {id}[/]"
+            : $"[grey]See the diff: mcc diff {id} · undo it: mcc undo {id}[/]");
+        console.WriteLine();
+    }
+
+    /// <summary>Each tool run's Claude Code session, which can be opened to see what the agent did.</summary>
+    public static void Sessions(IAnsiConsole console, RunResult result)
+    {
+        var withSessions = result.ToolRuns.Where(r => r.SessionId is not null).ToList();
+        if (withSessions.Count == 0)
+        {
+            return;
+        }
+
+        console.MarkupLine("[grey]Sessions (open one with claude --resume <id>, from the folder the run used):[/]");
+        foreach (var run in withSessions)
+        {
+            console.MarkupLine($"[grey]  {Markup.Escape(run.Tool.ToolId),-24} {Markup.Escape(run.SessionId!)}[/]");
+        }
+    }
+
+    /// <param name="reportsFindings">Whether any tool reports findings; otherwise the finding count is left out.</param>
+    public static void Summary(IAnsiConsole console, RunResult result, string telemetryPath, bool reportsFindings = true)
     {
         var bySeverity = result.Findings.GroupBy(f => f.Severity).OrderByDescending(g => g.Key)
             .Select(g => $"{g.Count()} {g.Key.ToString().ToLowerInvariant()}");
-        var findings = result.Findings.Count == 0 ? "no findings" : $"{result.Findings.Count} finding{(result.Findings.Count == 1 ? "" : "s")} ({string.Join(", ", bySeverity)})";
+        var findings = !reportsFindings ? ""
+            : result.Findings.Count == 0 ? "no findings · "
+            : $"{result.Findings.Count} finding{(result.Findings.Count == 1 ? "" : "s")} ({string.Join(", ", bySeverity)}) · ";
         var cost = result.Usage?.CostUsd is { } c ? $" · ~${c.ToString("0.00", CultureInfo.InvariantCulture)} est." : "";
         var status = result.Status switch
         {
@@ -100,13 +199,13 @@ internal static class RunRenderer
             _ => "[red]failed[/]",
         };
 
-        console.MarkupLine($"Run {status}: {findings} · {result.ToolRuns.Count} ran, {result.Skipped.Count} skipped · {Seconds(result.DurationMs)}{cost}");
+        console.MarkupLine($"Run {status}: {findings}{result.ToolRuns.Count} ran, {result.Skipped.Count} skipped · {Seconds(result.DurationMs)}{cost}");
         console.MarkupLine($"[grey]Run {result.RunId} · telemetry: {Markup.Escape(telemetryPath)}[/]");
     }
 
     /// <summary>In repo mode: what was published, or what would be, and anything that failed.</summary>
     /// <param name="previewOnly">True when nothing was going to be published (no GitHub context, or --dry-run).</param>
-    public static void Outputs(IAnsiConsole console, RunResult result, bool previewOnly)
+    public static void Published(IAnsiConsole console, RunResult result, bool previewOnly)
     {
         var plan = result.OutputPlan;
         if (result.Outputs.Count > 0)

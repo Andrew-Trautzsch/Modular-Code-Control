@@ -2,7 +2,7 @@ using Mcc.Adapters;
 using Mcc.Adapters.Mock;
 using Mcc.Core;
 using Mcc.Core.Findings;
-using Mcc.Core.Instances;
+using Mcc.Core.Pipelines;
 using Mcc.Core.Telemetry;
 using Mcc.Runner.Execution;
 using Mcc.Runner.Outputs;
@@ -22,18 +22,16 @@ public sealed class PipelineRunnerTests : IAsyncLifetime
         modes: [local]
         adapter: mock
         model: test-model
-        stages:
+        track: none
+        cars:
           - name: review
-            parallel: true
-            tools:
-              - id: security-review
-                version: "^1.0.0"
-              - id: correctness-review
-                version: "1.x"
-              - id: migration-check
-                version: "*"
-                when:
-                  paths_changed: ["**/migrations/**"]
+            steps:
+              - parallel:
+                  - tool: security-review@^1.0.0
+                  - tool: correctness-review@1.x
+                  - tool: migration-check
+                    when:
+                      paths_changed: ["**/migrations/**"]
         """;
 
     private readonly TempToolLibrary _tools = new();
@@ -81,9 +79,9 @@ public sealed class PipelineRunnerTests : IAsyncLifetime
 
     private static string Findings(params string[] findings) => $$"""{ "findings": [{{string.Join(",", findings)}}] }""";
 
-    private static InstanceConfig Config(string yaml = Instance)
+    private static Pipeline Config(string yaml = Instance)
     {
-        var parsed = InstanceConfigParser.Parse(yaml);
+        var parsed = PipelineParser.Parse(yaml);
         Assert.True(parsed.IsValid, string.Join("; ", parsed.Errors));
         return parsed.Value;
     }
@@ -91,8 +89,8 @@ public sealed class PipelineRunnerTests : IAsyncLifetime
     private PipelineRunner Runner() =>
         new(new FileToolSource(_tools.Root), new AdapterRegistry(_mock), _telemetry);
 
-    private Task<RunResult> RunAsync(InstanceConfig? config = null, string baseRef = "HEAD", RunMode mode = RunMode.Local) =>
-        Runner().RunAsync(new RunRequest { Instance = config ?? Config(), RepositoryPath = _repo.Root, BaseRef = baseRef, Mode = mode }, Ct);
+    private Task<RunResult> RunAsync(Pipeline? config = null, string baseRef = "HEAD", RunMode mode = RunMode.Local) =>
+        Runner().RunAsync(new RunRequest { Pipeline = config ?? Config(), RepositoryPath = _repo.Root, BaseRef = baseRef, Mode = mode }, Ct);
 
     [Fact]
     public async Task Runs_matching_tools_and_attributes_their_findings()
@@ -157,7 +155,8 @@ public sealed class PipelineRunnerTests : IAsyncLifetime
         {
             var request = _mock.Requests.Single(r => r.ToolId == run.Tool.ToolId);
             Assert.Equal(run.ToolRunId, request.SessionId);
-            Assert.Null(request.ResumeSessionId); // the v1 runner never continues; pipelines v2 will
+            Assert.Null(request.ResumeSessionId); // the first step has nothing to continue
+            Assert.Equal(run.ToolRunId.ToString(), run.SessionId); // the mock reports the session, like Claude Code
         }
     }
 
@@ -191,7 +190,7 @@ public sealed class PipelineRunnerTests : IAsyncLifetime
     {
         await Runner().RunAsync(new RunRequest
         {
-            Instance = Config(), RepositoryPath = _repo.Root, InstanceHash = "abc123", PullRequest = 42,
+            Pipeline = Config(), RepositoryPath = _repo.Root, InstanceHash = "abc123", PullRequest = 42,
         }, Ct);
 
         var started = Assert.IsType<RunStarted>(_telemetry.Events[0]);
@@ -286,12 +285,27 @@ public sealed class PipelineRunnerTests : IAsyncLifetime
         Assert.Equal(RunStatus.Succeeded, result.Status);
         Assert.Empty(result.ToolRuns);
         Assert.Equal(3, result.Skipped.Count);
-        Assert.All(result.Skipped, s => Assert.Contains("no changes", s.Detail, StringComparison.Ordinal));
+        Assert.All(result.Skipped, s => Assert.Equal(SkipReason.MissingInput, s.Reason));
+        Assert.All(result.Skipped, s => Assert.Contains("no changes compared to HEAD", s.Detail, StringComparison.Ordinal));
         Assert.Empty(_mock.Requests);
     }
 
     [Fact]
-    public async Task Tools_needing_unsupported_inputs_are_skipped()
+    public async Task A_pipeline_that_requires_a_change_skips_even_tools_that_need_none()
+    {
+        _tools.AddTextTool("note-taker");
+        await _repo.CommitAllAsync("commit everything");
+        var config = Config(Instance.Replace("track: none", "track: none\ninput: { change: required }", StringComparison.Ordinal)
+            + "\n  - name: notes\n    steps:\n      - tool: note-taker\n");
+
+        var result = await RunAsync(config);
+
+        Assert.Equal(4, result.Skipped.Count);
+        Assert.Contains("the pipeline needs a code change", result.Skipped.Single(s => s.Tool.ToolId == "note-taker").Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Tools_needing_a_task_the_run_does_not_have_are_skipped()
     {
         var manifest = Path.Combine(_tools.Root, "correctness-review", "tool.yaml");
         await File.WriteAllTextAsync(manifest, (await File.ReadAllTextAsync(manifest, Ct)).Replace("inputs: [change]", "inputs: [change, task]", StringComparison.Ordinal), Ct);
@@ -300,19 +314,31 @@ public sealed class PipelineRunnerTests : IAsyncLifetime
 
         var skipped = result.Skipped.Single(s => s.Tool.ToolId == "correctness-review");
         Assert.Equal(SkipReason.MissingInput, skipped.Reason);
-        Assert.Contains("task", skipped.Detail, StringComparison.Ordinal);
+        Assert.Contains("--task", skipped.Detail, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task Sequential_stages_stop_running_tools_once_the_budget_is_spent()
+    public async Task Steps_stop_running_once_the_budget_is_spent()
     {
-        var config = Config(Instance.Replace("parallel: true", "parallel: false", StringComparison.Ordinal) + "\nbudget:\n  max_cost_usd: 0.20\n");
+        var config = Config("""
+            name: budgeted
+            adapter: mock
+            track: none
+            budget: { max_cost_usd: 0.20 }
+            cars:
+              - name: review
+                steps:
+                  - tool: security-review@^1
+                  - tool: correctness-review@^1
+                    after: independent
+            """);
 
         var result = await RunAsync(config);
 
         Assert.Equal(["security-review"], result.ToolRuns.Select(r => r.Tool.ToolId)); // cost 0.25 > 0.20
         var skipped = result.Skipped.Single(s => s.Tool.ToolId == "correctness-review");
         Assert.Equal(SkipReason.Budget, skipped.Reason);
+        Assert.Equal(2, skipped.Step);
     }
 
     [Fact]
@@ -325,7 +351,7 @@ public sealed class PipelineRunnerTests : IAsyncLifetime
             ["output.schema.json"] = """{ "type": "object", "required": ["verdict", "reason"] }""",
         });
         _mock.Respond("release-gate", MockResponse.Json("""{ "verdict": "fail", "reason": "Unsafe SQL.", "findings": [] }"""));
-        var config = Config(Instance + "\n  - name: gate\n    tools:\n      - id: release-gate\n        version: 1.0.0\n");
+        var config = Config(Instance + "\n  - name: gate\n    steps:\n      - tool: release-gate@1.0.0\n");
 
         var result = await RunAsync(config);
 
@@ -336,7 +362,7 @@ public sealed class PipelineRunnerTests : IAsyncLifetime
     [Fact]
     public async Task Missing_tool_fails_the_run_before_anything_executes()
     {
-        var config = Config(Instance.Replace("id: correctness-review", "id: does-not-exist", StringComparison.Ordinal));
+        var config = Config(Instance.Replace("tool: correctness-review", "tool: does-not-exist", StringComparison.Ordinal));
 
         var result = await RunAsync(config);
 
@@ -350,7 +376,7 @@ public sealed class PipelineRunnerTests : IAsyncLifetime
     [Fact]
     public async Task Version_mismatch_fails_the_run()
     {
-        var result = await RunAsync(Config(Instance.Replace("\"^1.0.0\"", "\"^2.0.0\"", StringComparison.Ordinal)));
+        var result = await RunAsync(Config(Instance.Replace("@^1.0.0", "@^2.0.0", StringComparison.Ordinal)));
 
         Assert.Equal(RunStatus.Failed, result.Status);
         Assert.Contains("1.2.0", result.Error, StringComparison.Ordinal);
@@ -366,7 +392,7 @@ public sealed class PipelineRunnerTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Mode_not_allowed_by_the_instance_fails_the_run()
+    public async Task Mode_not_allowed_by_the_pipeline_fails_the_run()
     {
         var result = await RunAsync(mode: RunMode.Repo);
 
@@ -427,12 +453,12 @@ public sealed class PipelineRunnerTests : IAsyncLifetime
         }
     }
 
-    private static InstanceConfig RepoConfig(string outputs = "[pr_review_comment, pr_summary_comment]") =>
+    private static Pipeline RepoConfig(string outputs = "[pr_review_comment, pr_summary_comment]") =>
         Config(Instance.Replace("modes: [local]", "modes: [repo, local]", StringComparison.Ordinal) + $"\noutputs: {outputs}\n");
 
-    private Task<RunResult> RunWithPublisherAsync(IOutputPublisher publisher, InstanceConfig config, RunMode mode) =>
+    private Task<RunResult> RunWithPublisherAsync(IOutputPublisher publisher, Pipeline config, RunMode mode) =>
         new PipelineRunner(new FileToolSource(_tools.Root), new AdapterRegistry(_mock), _telemetry, publisher)
-            .RunAsync(new RunRequest { Instance = config, RepositoryPath = _repo.Root, Mode = mode }, Ct);
+            .RunAsync(new RunRequest { Pipeline = config, RepositoryPath = _repo.Root, Mode = mode }, Ct);
 
     [Fact]
     public async Task Repo_mode_publishes_allowed_outputs_and_records_each_one()
@@ -509,7 +535,7 @@ public sealed class PipelineRunnerTests : IAsyncLifetime
     [Fact]
     public async Task Without_a_publisher_repo_mode_only_plans()
     {
-        var result = await Runner().RunAsync(new RunRequest { Instance = RepoConfig(), RepositoryPath = _repo.Root, Mode = RunMode.Repo }, Ct);
+        var result = await Runner().RunAsync(new RunRequest { Pipeline = RepoConfig(), RepositoryPath = _repo.Root, Mode = RunMode.Repo }, Ct);
 
         Assert.Equal(RunStatus.Succeeded, result.Status);
         Assert.Single(result.OutputPlan.InlineComments);

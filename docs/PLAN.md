@@ -4,7 +4,7 @@ The forward plan, written with the developer on 2026-12-06. [PROJECT_CONTEXT.md]
 
 Work is planned as numbered steps. Each step is built only after the developer approves it ("go ahead with N"); see [AGENTS.md](../AGENTS.md).
 
-**Status:** milestones 1–3 are built. Milestone 4 (Connect) has steps 1–2 done. **Now: milestone 5, pipelines v2. The design ([ADR-0008](adr/0008-pipelines-v2.md)) is accepted, and steps 2 (formats) and 3 (adapter) are done. Next is step 4, the runner switch.**
+**Status:** milestones 1–3 are built. Milestone 4 (Connect) has steps 1–2 done. **Now: milestone 5, pipelines v2. The design ([ADR-0008](adr/0008-pipelines-v2.md)) is accepted, and steps 2–6 are done (formats, adapter, runner switch, editors, workspace). Next is step 7, the API and database.**
 
 ---
 
@@ -110,7 +110,7 @@ Generalizes the core to the direction above. The design is [ADR-0008](adr/0008-p
      - no `type` or `permissions`; `abilities` (read, edit, run, web), `inputs` (task, change, files, `github:*`), `output.format` (text, json, findings, verdict), an optional `model`;
      - the parser explains old keys;
      - what MCC may post is now the pipeline's outputs filtered by the tool's format;
-     - the runner keeps today's behavior: findings and verdict tools run, and text and json are reported as unsupported until step 4;
+     - the runner kept its behavior until step 4: findings and verdict tools ran, and text and json were reported as unsupported;
      - the starter tools are converted (1.1.0) and the templates are now four starting points.
    - **Pipeline format v2 is added next to v1** (`Mcc.Core/Pipelines`: `Pipeline`, `Car`, `Step`, `StepTool`, `ToolReference`, `PipelineParser`), tested but not used yet:
      - all defaults filled in;
@@ -122,18 +122,72 @@ Generalizes the core to the direction above. The design is [ADR-0008](adr/0008-p
    - Results carry the session ID, the text answer, and any tools Claude Code refused.
    - The runner passes each tool's abilities, and uses the tool run's ID as its session ID; the instructions describe the agent's actual abilities.
    - Checked live against Claude Code 2.1.303: continuing and forking with chosen IDs, `edit` writing a file while reading alone can't, and a read-only review.
-4. **Runner on v2:**
-   - steps, relations, pipes, tracks, inputs (including GitHub data MCC fetches), output formats, failure handling, telemetry v2;
-   - `mcc`, the API, and the Action switch, and the v1 pipeline code goes;
-   - files are converted, BlochSphereAR's PR is prepared, and the dev database is reset.
-5. **Editors for v2:**
-   - the pipeline board (cars, steps, relations, tracks, models);
-   - the tool editor for v2;
-   - **New tool** (from Connect step 4).
-6. **Workspace:** snapshots and diffs, undo, and the isolated worktree.
+4. **Runner on v2.** *(done 2026-12-13)*
+   - **Runs as trains.** Cars run in order and steps in order; a step's tools start together, and the next step waits for all of them.
+     - `continue` resumes a copy of the previous tool's session. Every continuing tool gets its own fork, a small refinement of ADR-0008 so that each session can be opened as its tool left it.
+     - `pipe` hands over the previous step's outputs, labelled by tool.
+     - `independent` starts fresh.
+     - A step where everything was skipped is passed over.
+   - **Tracks** add their instructions after MCC's rules and before the tool's own. They're recorded with the run but never run as agents.
+   - **Models:** the pipeline entry's, then the tool's, then the pipeline's, then the account's default.
+   - **Inputs.** Each comes only if the tool declares it:
+     - the task (`mcc run --task` or `--task-file`);
+     - the change, or just its file list;
+     - GitHub data (`pr`, `comments`, `reviews`, `issues` mentioned as `#N`, `checks`), fetched by MCC with its own token. It comes from the pull request in Actions, or from `--pr N` locally with `GITHUB_TOKEN`/`GH_TOKEN`.
+     - The pipeline's `input` decides whether a task is required or refused, and whether the change is read at all. A pipeline without one runs in any folder.
+   - **Outputs:** text and JSON tools work. Their answers are printed by `mcc run`, passed to piped tools, and recorded in telemetry (capped at 100,000 characters, redacted).
+   - **Failures:** a failed tool skips the rest of its car (`earlier_step_failed`), and the next car if it continues or pipes from it. Independent cars still run, and the run is partial. With nothing to continue or pipe from, a tool is skipped (`no_earlier_result`).
+   - **Telemetry v2:** step, relation, session, abilities, output format, output, and denied tools per tool run, and the task per run. The API stores these from step 7.
+   - **The switch:**
+     - `mcc run`, `mcc validate`, and the API's pipeline validation use the v2 parser, and check tracks too.
+     - `mcc run` lists each tool run's Claude session.
+     - The Action has a `task` input.
+     - The v1 pipeline model and parser are gone.
+   - **Files:**
+     - `pr-review`, `demo-mock`, and the example for reviewed repositories are converted.
+     - `mcc-default-track` 1.0.0 is added (needed now, since pipelines use it by default), with two example tools and `hello-opposite`.
+     - The dev database was reset and republished.
+   - **Checked live** (haiku, about a cent): `hello-opposite`, and two tools continuing one session at once.
+   - **Still to do outside MCC:** BlochSphereAR's `.mcc/instances/pr-review.yaml` is v1. Its replacement is `examples/github-action/pr-review.yaml`, and that PR must be merged together with MCC's merge to `main` (ask first).
+5. **Editors for v2.** *(done 2026-12-13)*
+   - **Pipeline board.**
+     - Cars are columns, in order, with the relation to the car before shown between them.
+     - Steps are stacked inside each car. A step with several tools shows them side by side and runs them at once.
+     - A tool dropped on a step joins it; dropped between steps or at the end of a car, it becomes a new step. Cars are dragged by their handle; steps move with arrows.
+     - Every drag has a menu or button equivalent: the library's + menu ("New step in…", "With step N of…"), a card's Move to, and the step arrows.
+     - **Tool cards** show the version, the relation (with the parser's defaults), the model (the entry's, else the tool's; none when continuing), and the abilities beyond reading and the output format.
+     - **A card's settings** set the version, the relation (not for a car's first step, which takes the car's), the model (locked when continuing), `when` paths, Move to, and Remove.
+     - **A car's settings** set its relation to the car before and its track. The pipeline's track shows above the cars.
+   - **Settings tab:** description, where it runs, the task and the code change (required, optional, or none), the runtime, the default model, the track (empty = `mcc-default-track`, `none`, or any tool), the workspace, outputs, and budget.
+   - **Behind it:** `lib/pipelineYaml.ts` reads the v2 format and edits it in place, keeping comments. That includes turning a one-tool step into a parallel group and back. Old `stages:` files get a notice.
+   - **Tool editor:**
+     - A form above `tool.yaml` for description, model, abilities, inputs, and output format. Choosing a structured format sets a schema path and offers to create the file; choosing text removes it.
+     - The tool list now tells each version's description, model, abilities, and output format (`about`), which the library and cards use.
+   - **New tool** (Tools → New tool, or **Copy as new tool** on any version):
+     - pick an id (checked against the API's rule and the existing tools);
+     - start blank (reads, answers in text) or from a copy of any saved version (new id, version 0.1.0);
+     - edit, and save it as a candidate.
+   - **Wording:** the dashboard now says *pipeline* wherever it said *instance*, in the menu, the list, the editor, and the breadcrumbs. URLs and the API keep their names.
+   - **Checked in Edge:** real pointer drags (library tool into a new step, a card into the step above, a tool into a new car), the resulting YAML with its comments, the settings, and the New tool page. Nothing was saved.
+6. **Workspace.** *(done 2026-12-13)*
+   - **Snapshots,** when a tool can change files (`edit` or `run`) in a git repository: before the first step and after each step where such a tool ran. They're git trees written through a temporary copy of the index; your branch, staged changes, and history aren't touched.
+   - **Changes:**
+     - each writing tool run gets its step's changed files (several writers in one step share them);
+     - a piped tool is told which files the step before changed;
+     - the run's total changes and diff go in telemetry (`run.changes`) and in a run record in the repository's `.git/mcc/runs/`.
+   - **`mcc diff <run>`, `mcc undo <run>`, `mcc apply <run>`:**
+     - undo and apply only touch files that still match, so your later edits survive (`--force` to override);
+     - undo works for about two weeks, until git prunes the snapshots;
+     - `mcc run` prints the changed files and these commands.
+   - **`workspace: isolated`:**
+     - the run works in a temporary git worktree that starts with your current files (uncommitted ones included, ignored ones like dependencies not);
+     - your folder isn't touched; the result is kept for `mcc diff` and `mcc apply`;
+     - the worktree is removed afterwards.
+   - **Checked live** in a scratch repository with a real editing tool: in place with diff and undo, and isolated with apply.
+   - **Dashboard:** the dashboard's Undo button comes with the run page (step 8). The API keeps `run.changes` in its event log until step 7 stores and shows it.
 7. **API and database:** outputs, changes, and the run's input; the run detail v2.
 8. **Dashboard:** run on demand with the app's Claude account (from Connect step 3), and the run page v2.
-9. **Content:** `mcc-default-track`, and the example tools and pipelines.
+9. **Content:** the example tools and pipelines for the dev pipeline (discover / plan / build / review), and a review of `mcc-default-track`'s wording. (The track itself, `say-hello`, and `say-the-opposite` came with step 4.)
 
 ## Milestone 6: Automatic runs (triggers)
 
