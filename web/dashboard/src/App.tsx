@@ -7,6 +7,7 @@ import { InstanceDetailPage } from "./pages/InstanceDetailPage";
 import { InstancesPage } from "./pages/InstancesPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { RunDetailPage } from "./pages/RunDetailPage";
+import { SettingsPage } from "./pages/SettingsPage";
 import { ToolDetailPage } from "./pages/ToolDetailPage";
 import { ToolEditorPage } from "./pages/ToolEditorPage";
 import { ToolsPage } from "./pages/ToolsPage";
@@ -45,6 +46,7 @@ export const routes: RouteObject[] = [
       { path: "tools", element: <ToolsPage /> },
       { path: "tools/:id", element: <ToolDetailPage /> },
       { path: "tools/:id/edit", element: <ToolEditorPage /> },
+      { path: "settings", element: <SettingsPage /> },
       { path: "*", element: <NotFoundPage /> },
     ],
   },

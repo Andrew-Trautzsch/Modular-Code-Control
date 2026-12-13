@@ -170,7 +170,7 @@ export const candidateId = "22222222-0000-7000-8000-000000000002";
 export const retiredId = "22222222-0000-7000-8000-000000000003";
 
 export function manifest(version: string): string {
-  return `id: ${toolId}\nversion: ${version}   # bump on every change\ntype: reviewer\n`;
+  return `id: ${toolId}\nversion: ${version}   # bump on every change\ndescription: Reviews for security problems.\n`;
 }
 
 export const liveSkill = `---\nname: ${toolId}\n---\nReview the change for security problems.\n`;

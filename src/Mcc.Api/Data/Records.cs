@@ -357,3 +357,30 @@ public sealed class EventRecord
     /// <summary>The event exactly as sent, as JSON.</summary>
     public required string Payload { get; set; }
 }
+
+/// <summary>
+/// One setting made in the dashboard (the Claude account, the GitHub sign-in, the GitHub OAuth app's client ID).
+/// Secret values are encrypted with ASP.NET Core Data Protection before they're stored, and are never sent back by the
+/// API: only <see cref="Hint"/> and <see cref="Label"/> are shown.
+/// </summary>
+public sealed class AppSettingRecord
+{
+    /// <summary>e.g. <c>claude.credential</c>, <c>github.token</c>, <c>github.client_id</c>.</summary>
+    public required string Key { get; set; }
+
+    /// <summary>The value; encrypted when <see cref="IsSecret"/>.</summary>
+    public required string Value { get; set; }
+
+    public bool IsSecret { get; set; }
+
+    /// <summary>A recognizable, harmless part of a secret, e.g. <c>sk-ant-oat…4f2a</c>.</summary>
+    public string? Hint { get; set; }
+
+    /// <summary>A name for it, e.g. "Work account", or the GitHub login.</summary>
+    public string? Label { get; set; }
+
+    /// <summary>Anything else worth showing, as JSON (e.g. the GitHub account's name, avatar, and granted scopes).</summary>
+    public string? Details { get; set; }
+
+    public DateTimeOffset UpdatedAt { get; set; }
+}

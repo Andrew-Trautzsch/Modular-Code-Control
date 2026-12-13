@@ -171,7 +171,7 @@ public sealed class FileToolSourceTests : IDisposable
     {
         _lib.AddTool("demo", new Dictionary<string, string>
         {
-            ["tool.yaml"] = TempToolLibrary.Manifest("demo").Replace("type: reviewer", "type: linter"),
+            ["tool.yaml"] = TempToolLibrary.Manifest("demo").Replace("format: findings", "format: linter"),
         });
 
         var result = await _source.ResolveAsync("demo", "*", Ct);
@@ -186,14 +186,14 @@ public sealed class FileToolSourceTests : IDisposable
     {
         _lib.AddTool("demo", new Dictionary<string, string>
         {
-            ["tool.yaml"] = TempToolLibrary.Manifest("demo").Replace("kind: findings", "kind: patch"),
+            ["tool.yaml"] = TempToolLibrary.Manifest("demo").Replace("inputs: [change]", "inputs: [diff]"),
             ["SKILL.md"] = TempToolLibrary.Skill("demo"),
             ["output.schema.json"] = TempToolLibrary.ValidSchema,
         });
 
         var result = await _source.ResolveAsync("demo", "*", Ct);
 
-        Assert.Contains(result.Errors, e => e.Path == "tool.yaml:output.kind");
+        Assert.Contains(result.Errors, e => e.Path == "tool.yaml:inputs");
     }
 
     [Fact]

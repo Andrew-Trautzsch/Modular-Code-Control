@@ -1,3 +1,4 @@
+using Mcc.Api.Settings;
 using Mcc.Core.Tools;
 using Mcc.GitHub;
 
@@ -24,10 +25,9 @@ public interface IToolDelivery
 }
 
 /// <summary>
-/// Delivers tools as pull requests to a GitHub repository. Configuration:
+/// Delivers tools as pull requests to a GitHub repository, as the GitHub account signed in on the dashboard's Settings
+/// page (or <c>GitHub:Token</c> from user-secrets, the older setup). Configuration:
 /// <list type="bullet">
-/// <item><c>GitHub:Token</c>: a fine-grained token with Contents and Pull requests read &amp; write on the repository
-/// (keep it in user-secrets or the environment, never in appsettings).</item>
 /// <item><c>Tools:Repository</c>: <c>owner/name</c> of the repository holding the tool folders.</item>
 /// <item><c>Tools:BaseBranch</c> (default <c>main</c>), <c>Tools:Directory</c> (default <c>tools</c>),
 /// <c>GitHub:ApiUrl</c> (default https://api.github.com/).</item>
@@ -35,49 +35,48 @@ public interface IToolDelivery
 /// </summary>
 public sealed class GitHubToolDelivery : IToolDelivery
 {
-    private readonly GitHubRepositoryWriter? _writer;
+    private readonly HttpClient _http;
+    private readonly IGitHubTokenSource _tokens;
+    private readonly Uri _apiUrl;
+    private readonly string? _repositoryProblem;
     private readonly GitHubRepository _repository;
     private readonly string _baseBranch;
     private readonly string _directory;
 
-    public GitHubToolDelivery(IConfiguration configuration, HttpClient http)
+    public GitHubToolDelivery(IConfiguration configuration, HttpClient http, IGitHubTokenSource tokens)
     {
+        _http = http;
+        _tokens = tokens;
+        _apiUrl = configuration["GitHub:ApiUrl"] is { Length: > 0 } url ? new Uri(url) : GitHubRepositoryWriter.PublicApi;
         _baseBranch = configuration["Tools:BaseBranch"] is { Length: > 0 } branch ? branch : "main";
         _directory = (configuration["Tools:Directory"] is { Length: > 0 } dir ? dir : "tools").Trim('/');
 
-        var token = configuration["GitHub:Token"];
         var repository = configuration["Tools:Repository"];
-        if (string.IsNullOrWhiteSpace(token))
+        if (string.IsNullOrWhiteSpace(repository))
         {
-            NotConfiguredReason = "no GitHub token (set GitHub:Token with dotnet user-secrets)";
-        }
-        else if (string.IsNullOrWhiteSpace(repository))
-        {
-            NotConfiguredReason = "no tools repository (set Tools:Repository to owner/name)";
+            _repositoryProblem = "no tools repository (set Tools:Repository to owner/name)";
         }
         else if (!GitHubRepository.TryParse(repository, out _repository))
         {
-            NotConfiguredReason = $"Tools:Repository '{repository}' isn't owner/name";
+            _repositoryProblem = $"Tools:Repository '{repository}' isn't owner/name";
         }
 
         _repository ??= new GitHubRepository("", "");
-        if (NotConfiguredReason is null)
-        {
-            var apiUrl = configuration["GitHub:ApiUrl"] is { Length: > 0 } url ? new Uri(url) : GitHubRepositoryWriter.PublicApi;
-            _writer = new GitHubRepositoryWriter(http, apiUrl, token!);
-        }
     }
 
-    public string? NotConfiguredReason { get; }
+    // Checked on every call: signing in or out on the Settings page changes it without a restart.
+    public string? NotConfiguredReason => _repositoryProblem ?? (_tokens.Token is null ? _tokens.MissingReason : null);
 
-    public string? Target => _writer is null ? null : $"{_repository}@{_baseBranch}:{_directory}/";
+    public string? Target => NotConfiguredReason is null ? $"{_repository}@{_baseBranch}:{_directory}/" : null;
 
     public async Task<PullRequestLink?> DeliverAsync(ToolPackage package, string? previouslyLive, CancellationToken ct)
     {
-        if (_writer is null)
+        if (NotConfiguredReason is { } reason)
         {
-            throw new InvalidOperationException($"tool delivery isn't configured: {NotConfiguredReason}");
+            throw new InvalidOperationException($"tool delivery isn't configured: {reason}");
         }
+
+        var writer = new GitHubRepositoryWriter(_http, _apiUrl, _tokens.Token!);
 
         var folder = $"{_directory}/{package.Id}";
         var change = new ProposedChange(
@@ -89,7 +88,7 @@ public sealed class GitHubToolDelivery : IToolDelivery
             ReplaceDirectory: folder,
             IsManaged: ToolContentHash.IsIncluded);
 
-        var pr = await _writer.ProposeAsync(_repository, _baseBranch, change, ct);
+        var pr = await writer.ProposeAsync(_repository, _baseBranch, change, ct);
         return pr.IsNoChanges ? null : new PullRequestLink(pr.Number, pr.Url, pr.Reused);
     }
 

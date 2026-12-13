@@ -7,8 +7,8 @@ namespace Mcc.Adapters.ClaudeCode;
 /// <summary>
 /// Reads the JSON that <c>claude -p --output-format json</c> prints. Relevant fields: <c>subtype</c>
 /// (<c>success</c> or an error such as <c>error_max_turns</c>), <c>is_error</c>, <c>result</c> (text answer),
-/// <c>structured_output</c> (when <c>--json-schema</c> was used), <c>total_cost_usd</c>, and <c>modelUsage</c>
-/// (per-model tokens). Unknown fields are ignored.
+/// <c>structured_output</c> (when <c>--json-schema</c> was used), <c>total_cost_usd</c>, <c>modelUsage</c>
+/// (per-model tokens), <c>session_id</c>, and <c>permission_denials</c>. Unknown fields are ignored.
 /// </summary>
 public static partial class ClaudeCodeOutput
 {
@@ -39,6 +39,8 @@ public static partial class ClaudeCodeOutput
             var resultText = GetString(root, "result") ?? "";
             var usage = ReadUsage(root);
             var model = ReadPrimaryModel(root);
+            var sessionId = GetString(root, "session_id");
+            var denied = ReadDeniedTools(root);
 
             if (isError || (subtype is not null && subtype != "success") || exitCode != 0)
             {
@@ -48,6 +50,8 @@ public static partial class ClaudeCodeOutput
                     Usage = usage,
                     Model = model,
                     RawOutput = resultText,
+                    SessionId = sessionId,
+                    DeniedTools = denied,
                 };
             }
 
@@ -72,8 +76,24 @@ public static partial class ClaudeCodeOutput
                 Usage = usage,
                 Model = model,
                 DurationMs = durationMs,
+                SessionId = sessionId,
+                DeniedTools = denied,
             };
         }
+    }
+
+    /// <summary>The tools Claude Code refused (<c>permission_denials[].tool_name</c>), each once, in order.</summary>
+    private static List<string> ReadDeniedTools(JsonElement root)
+    {
+        if (!root.TryGetProperty("permission_denials", out var denials) || denials.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+
+        return [.. denials.EnumerateArray()
+            .Select(d => d.ValueKind == JsonValueKind.Object ? GetString(d, "tool_name") : null)
+            .OfType<string>()
+            .Distinct()];
     }
 
     /// <summary>

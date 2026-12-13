@@ -1,3 +1,4 @@
+using Mcc.Api.Settings;
 using Mcc.Api.Tools;
 using Mcc.GitHub;
 
@@ -18,38 +19,23 @@ public interface IInstanceDelivery
 
 /// <summary>
 /// Delivers instance configs as pull requests against each repository's default branch: one branch and PR per
-/// instance (<c>mcc/instances/&lt;name&gt;</c>), updated by later saves until it's merged. Uses <c>GitHub:Token</c>,
-/// which must be allowed to write to the instance's repository.
+/// instance (<c>mcc/instances/&lt;name&gt;</c>), updated by later saves until it's merged. Acts as the GitHub account
+/// signed in on the dashboard's Settings page (or <c>GitHub:Token</c>), which must be allowed to write to the repository.
 /// </summary>
-public sealed class GitHubInstanceDelivery : IInstanceDelivery
+public sealed class GitHubInstanceDelivery(IConfiguration configuration, HttpClient http, IGitHubTokenSource tokens) : IInstanceDelivery
 {
     public const string ConfigDirectory = ".mcc/instances";
 
-    private readonly GitHubRepositoryWriter? _writer;
+    private readonly Uri _apiUrl = configuration["GitHub:ApiUrl"] is { Length: > 0 } url ? new Uri(url) : GitHubRepositoryWriter.PublicApi;
 
-    public GitHubInstanceDelivery(IConfiguration configuration, HttpClient http)
-    {
-        var token = configuration["GitHub:Token"];
-        if (string.IsNullOrWhiteSpace(token))
-        {
-            NotConfiguredReason = "no GitHub token (set GitHub:Token with dotnet user-secrets)";
-            return;
-        }
-
-        var apiUrl = configuration["GitHub:ApiUrl"] is { Length: > 0 } url ? new Uri(url) : GitHubRepositoryWriter.PublicApi;
-        _writer = new GitHubRepositoryWriter(http, apiUrl, token);
-    }
-
-    public string? NotConfiguredReason { get; }
+    // Checked on every call: signing in or out on the Settings page changes it without a restart.
+    public string? NotConfiguredReason => tokens.Token is null ? tokens.MissingReason : null;
 
     public async Task<PullRequestLink?> DeliverAsync(GitHubRepository repo, string name, string yaml, int version, string? message, CancellationToken ct)
     {
-        if (_writer is null)
-        {
-            throw new InvalidOperationException($"instance delivery isn't configured: {NotConfiguredReason}");
-        }
-
-        var baseBranch = await _writer.GetDefaultBranchAsync(repo, ct);
+        var token = tokens.Token ?? throw new InvalidOperationException($"instance delivery isn't configured: {tokens.MissingReason}");
+        var writer = new GitHubRepositoryWriter(http, _apiUrl, token);
+        var baseBranch = await writer.GetDefaultBranchAsync(repo, ct);
         var summary = string.IsNullOrWhiteSpace(message) ? "" : $"\n\n> {message.Trim().ReplaceLineEndings("\n> ")}";
         var change = new ProposedChange(
             Branch: $"mcc/instances/{name}",
@@ -67,7 +53,7 @@ public sealed class GitHubInstanceDelivery : IInstanceDelivery
             ReplaceDirectory: ConfigDirectory,
             IsManaged: path => path == $"{name}.yml");
 
-        var pr = await _writer.ProposeAsync(repo, baseBranch, change, ct);
+        var pr = await writer.ProposeAsync(repo, baseBranch, change, ct);
         return pr.IsNoChanges ? null : new PullRequestLink(pr.Number, pr.Url, pr.Reused);
     }
 }

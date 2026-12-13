@@ -39,7 +39,7 @@ public static class InstanceConfigParser
         return v.Result(config);
     }
 
-    private static void ValidateTriggers(InstanceTriggers? triggers, Validator v)
+    internal static void ValidateTriggers(InstanceTriggers? triggers, Validator v)
     {
         if (triggers?.Repo is not { } repo)
         {

@@ -32,6 +32,72 @@ public class ClaudeCodeLiveTests
         }
         """;
 
+    private static AgentRequest Small(string dir, string instructions, string input) => new()
+    {
+        ToolId = "live-test",
+        Instructions = instructions,
+        Input = input,
+        WorkingDirectory = dir,
+        Model = "haiku", // the cheapest model: these check plumbing, not quality
+        MaxTurns = 4,
+        Timeout = TimeSpan.FromMinutes(3),
+    };
+
+    [Fact(Explicit = true)]
+    public async Task Continues_and_forks_a_session_with_the_ids_mcc_chose()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var dir = Directory.CreateTempSubdirectory("mcc-live-").FullName;
+        try
+        {
+            var adapter = new ClaudeCodeAdapter();
+            var first = Guid.NewGuid();
+            var fork = Guid.NewGuid();
+
+            var start = await adapter.RunAsync(Small(dir, "Remember what the user tells you.", "The code word is PELICAN. Reply with just OK.")
+                with { Abilities = [], SessionId = first }, ct);
+            var resumed = await adapter.RunAsync(Small(dir, "Answer in one word.", "What was the code word?")
+                with { Abilities = [], ResumeSessionId = first }, ct);
+            var forked = await adapter.RunAsync(Small(dir, "Answer in one word.", "What was the code word?")
+                with { Abilities = [], ResumeSessionId = first, ForkSession = true, SessionId = fork }, ct);
+
+            Assert.True(start.ExitStatus == ToolExitStatus.Ok, start.Error);
+            Assert.Equal(first.ToString(), start.SessionId);
+            Assert.Equal(first.ToString(), resumed.SessionId);
+            Assert.Contains("PELICAN", resumed.RawOutput.ToUpperInvariant(), StringComparison.Ordinal);
+            Assert.Equal(fork.ToString(), forked.SessionId);
+            Assert.Contains("PELICAN", forked.RawOutput.ToUpperInvariant(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact(Explicit = true)]
+    public async Task The_edit_ability_lets_the_agent_write_and_reading_alone_does_not()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var dir = Directory.CreateTempSubdirectory("mcc-live-").FullName;
+        try
+        {
+            var adapter = new ClaudeCodeAdapter();
+            const string task = "Create a file named hello.txt in the current directory containing exactly: hi. If you can't, reply CANNOT.";
+
+            var readOnly = await adapter.RunAsync(Small(dir, "Do what the user asks.", task), ct);
+            Assert.False(File.Exists(Path.Combine(dir, "hello.txt")), readOnly.RawOutput);
+
+            var editing = await adapter.RunAsync(Small(dir, "Do what the user asks.", task) with { Abilities = [Mcc.Core.Tools.ToolAbility.Edit] }, ct);
+
+            Assert.True(editing.ExitStatus == ToolExitStatus.Ok, editing.Error);
+            Assert.True(File.Exists(Path.Combine(dir, "hello.txt")), editing.RawOutput);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
     [Fact(Explicit = true)]
     public async Task Reviews_a_tiny_file_read_only()
     {

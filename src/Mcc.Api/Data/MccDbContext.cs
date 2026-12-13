@@ -29,6 +29,8 @@ public sealed class MccDbContext(DbContextOptions<MccDbContext> options) : DbCon
 
     public DbSet<EventRecord> Events => Set<EventRecord>();
 
+    public DbSet<AppSettingRecord> Settings => Set<AppSettingRecord>();
+
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
         // Enums are stored as the same snake_case text used in telemetry JSON ("pr_review_comment", "succeeded"),
@@ -114,6 +116,14 @@ public sealed class MccDbContext(DbContextOptions<MccDbContext> options) : DbCon
         {
             e.Property(o => o.Id).ValueGeneratedNever();
             e.HasOne<RunRecord>().WithMany(r => r.Outputs).HasForeignKey(o => o.RunId);
+        });
+
+        model.Entity<AppSettingRecord>(e =>
+        {
+            e.ToTable("app_settings");
+            e.HasKey(x => x.Key);
+            e.Property(x => x.Key).HasMaxLength(100);
+            e.Property(x => x.Details).HasColumnType("jsonb");
         });
 
         model.Entity<EventRecord>(e =>

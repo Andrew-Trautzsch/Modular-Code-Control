@@ -5,8 +5,9 @@ using Mcc.Core;
 namespace Mcc.Adapters.ClaudeCode;
 
 /// <summary>
-/// Runs tools through Claude Code in headless mode (<c>claude -p</c>), read-only. Uses whatever account Claude Code
-/// is logged into; see <see cref="ClaudeCodeArguments"/> for how read-only access is enforced.
+/// Runs tools through Claude Code in headless mode (<c>claude -p</c>), with the tools the request's abilities allow
+/// (read-only by default) and its session: new, continued, or forked. Uses whatever account Claude Code is logged
+/// into, unless <see cref="ClaudeCodeOptions"/> passes another; see <see cref="ClaudeCodeArguments"/>.
 /// </summary>
 public sealed class ClaudeCodeAdapter(ClaudeCodeOptions? options = null) : IAgentAdapter
 {
@@ -29,6 +30,11 @@ public sealed class ClaudeCodeAdapter(ClaudeCodeOptions? options = null) : IAgen
             };
         }
 
+        if (ClaudeCodeArguments.Problem(request) is { } problem)
+        {
+            return new AgentResult { ExitStatus = ToolExitStatus.Error, DurationMs = 0, Error = problem };
+        }
+
         // Instructions go through a file: they can be long, and Windows limits command lines to ~32K characters.
         var instructionsFile = Path.Combine(Path.GetTempPath(), $"mcc-instructions-{Guid.NewGuid():N}.md");
         await File.WriteAllTextAsync(instructionsFile, request.Instructions, cancellationToken);
@@ -38,7 +44,7 @@ public sealed class ClaudeCodeAdapter(ClaudeCodeOptions? options = null) : IAgen
             var result = await ProcessRunner.RunAsync(
                 executable,
                 ClaudeCodeArguments.Build(request, instructionsFile),
-                request.Input,
+                ClaudeCodeArguments.Stdin(request),
                 request.WorkingDirectory,
                 request.Timeout ?? _options.DefaultTimeout,
                 _options.ProcessEnvironment(),

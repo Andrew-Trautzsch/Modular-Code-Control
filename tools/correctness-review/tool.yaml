@@ -1,21 +1,16 @@
 id: correctness-review
-version: 1.0.0
-type: reviewer
+version: 1.1.0
 description: Reviews a change for bugs that make code behave incorrectly, such as logic errors, off-by-one mistakes, missing null checks, and mishandled errors.
+abilities: [read]
 inputs:
-  - diff
+  - change
 applies_to:
   languages: []                 # any language
   paths: ["**/*"]
   risk_tags: []
 output:
+  format: findings              # can become PR comments when the pipeline allows them
   schema: output.schema.json
-  kind: findings
-permissions:
-  read: [repo]
-  outputs:
-    - pr_review_comment
-    - pr_summary_comment
 budget:
   max_turns: 30
   timeout_seconds: 900

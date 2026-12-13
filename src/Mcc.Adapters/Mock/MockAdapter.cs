@@ -69,6 +69,8 @@ public sealed class MockAdapter : IAgentAdapter
             Model = response.Model,
             DurationMs = (long)response.Delay.TotalMilliseconds,
             Error = response.Error,
+            // Like Claude Code: a continued session keeps its ID, a new or forked one uses the requested ID.
+            SessionId = (request.ResumeSessionId is { } resumed && !request.ForkSession ? resumed : request.SessionId)?.ToString(),
         };
     }
 

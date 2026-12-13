@@ -2,6 +2,7 @@ using System.Text.Json;
 using Json.Schema;
 using Mcc.Adapters;
 using Mcc.Core.Findings;
+using Mcc.Core.Serialization;
 using Mcc.Core.Tools;
 
 namespace Mcc.Runner.Execution;
@@ -23,10 +24,10 @@ public static class OutputValidator
 
     public static ValidatedOutput Validate(ToolPackage tool, AgentResult result, JsonSchema? schema)
     {
-        var kind = tool.Manifest.Output?.Kind;
-        if (kind is not (OutputKind.Findings or OutputKind.Verdict))
+        var format = tool.Manifest.Output.Format;
+        if (format is not (Mcc.Core.Tools.OutputFormat.Findings or Mcc.Core.Tools.OutputFormat.Verdict))
         {
-            return ValidatedOutput.Invalid($"output kind '{kind}' is not supported by the runner yet");
+            return ValidatedOutput.Invalid($"output format '{format.ToSnakeCase()}' is not supported by the runner yet");
         }
 
         var text = result.Output?.GetRawText() ?? result.RawOutput;
@@ -44,7 +45,7 @@ public static class OutputValidator
             }
         }
 
-        if (kind is OutputKind.Verdict)
+        if (format is Mcc.Core.Tools.OutputFormat.Verdict)
         {
             var verdict = ToolOutputParser.ParseVerdict(text);
             return verdict.IsValid
@@ -72,7 +73,7 @@ public static class OutputValidator
 
         using (doc)
         {
-            var results = schema.Evaluate(doc.RootElement, new EvaluationOptions { OutputFormat = OutputFormat.List });
+            var results = schema.Evaluate(doc.RootElement, new EvaluationOptions { OutputFormat = Json.Schema.OutputFormat.List });
             if (results.IsValid)
             {
                 return [];

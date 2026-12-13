@@ -10,5 +10,5 @@ TODO: what to generate (tests, docs, a plan) and what makes a good result.
 ## Rules
 
 - Follow the conventions already used in the repository (test framework, file layout, naming).
-- You cannot write files. Return each file in `artifacts` with a suggested `path` and its full `content`.
-- Explain what was generated and anything left to do in `summary`.
+- Write the files directly in the repository. Don't commit; MCC records what you added.
+- Finish with a short summary of what you generated and anything left to do.

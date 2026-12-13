@@ -1,6 +1,6 @@
 # Modular Code Control
 
-A modular system for running AI agent tools anywhere in the development workflow, then measuring and improving those tools over time. See [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) for the full design and [docs/adr/](docs/adr/) for recorded decisions.
+A modular system for running AI agent tools anywhere in the development workflow, then measuring and improving those tools over time. See [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) for the full design and the current state of the work, and [docs/adr/](docs/adr/) for recorded decisions. AI agents (and anyone picking up the work) start with [AGENTS.md](AGENTS.md).
 
 ## Requirements
 
@@ -26,7 +26,7 @@ npm test        # vitest
 npm run build   # type-check and production build
 ```
 
-One test calls the real Claude Code and uses your logged-in account. It is skipped by default; run it explicitly with:
+Three tests call the real Claude Code and use your logged-in account (a few cents). They check a read-only review, continuing and forking a session, and the `edit` ability. They're skipped by default; run them explicitly with:
 
 ```sh
 dotnet test --project tests/Mcc.Adapters.Tests -- --explicit only
@@ -65,6 +65,19 @@ What's there so far:
 - **Tools**: each tool's live version and pending candidates. Open one for every version with its usage (runs, invalid outputs, findings), and for the selected version: its files, its changes against any other version (by default the one it was edited from), and the runs that used it.
 - **Instance editor** (Edit config on an instance, Edit from vN on any saved version, or New instance): the pipeline as a board. Stages are columns, run left to right; drag tools in from the library, between stages, and within a stage, and drag stages to reorder them. Each tool's settings set its version pin (`^1.0.0` follows the live version; an exact version pins it) and the paths that must change for it to run. Settings covers where it runs (pull requests, locally), pull request events, agent runtime and model, what it may post, and a budget. Every change edits the YAML in place, keeping comments; the YAML tab edits it directly and Changes shows the diff. The API validates the config as you go, marking problems on the stage or tool they belong to, and warns about tools it can't provide. **Save** asks what changed, then opens (or updates) a pull request in the instance's repository changing `.mcc/instances/<name>.yaml`, and adds the next config version. If someone saved in the meantime, the save is refused instead of overwriting theirs. See [ADR-0006](docs/adr/0006-instance-editor-board.md).
 - **Tool editor** (Edit on any version): edits every file of the tool in a code editor ([Monaco](https://microsoft.github.io/monaco-editor/), bundled, not loaded from a CDN). The version number starts at the next free patch version, since saved versions never change. Each edit is validated by the API (the same checks as `mcc validate`) half a second after you stop typing; clicking a problem opens its file. Changes shows your edit against the starting version. **Save as candidate** stores it without affecting runs; back on the tool, **Promote** makes it live (opening the tools pull request first, when GitHub delivery is configured), **Retire** discards a candidate, and promoting a retired version rolls back to it. Leaving with unsaved changes asks first.
+
+- **Settings**: the accounts MCC uses (see "Accounts" below).
+
+### Accounts (Settings page)
+
+- **Claude account.** The account runs started from the dashboard use. Paste a token from `claude setup-token` (run it while signed in to the account the app should use; uses that account's subscription) or an Anthropic API key (billed per use). It's stored encrypted and never shown again, only a hint like `sk-ant-oat…4f2a`. **Check** sends one tiny request to show whether it works. `mcc` in a terminal keeps using your Claude Code login, so the app can use a work account while you develop with a personal one. Runs started from the dashboard get the token plus a Claude Code configuration folder of their own (`%LOCALAPPDATA%\MCC\claude-app-account`), so the machine's own login is never used by mistake. Nothing in the dashboard starts runs yet; on-demand runs come next ([docs/PLAN.md](docs/PLAN.md)).
+- **GitHub sign-in.** The account MCC acts as: it opens the pull requests for promoted tools and saved instance configs, and lists the repositories you can access. It uses GitHub's device sign-in: you approve a short code on github.com. Set up once:
+  1. On github.com: Settings → Developer settings → OAuth Apps → **New OAuth App**. Name it (e.g. `MCC (local)`), and use `http://localhost:5173` for the homepage and callback URL (the callback isn't used).
+  2. Register it, tick **Enable Device Flow**, save, and paste its **Client ID** on the Settings page. The client ID isn't a secret, and no client secret is needed.
+  3. **Sign in with GitHub**, enter the code it shows at github.com/login/device, and approve. MCC asks for the `repo` scope: read your repositories and open pull requests in them. Organization repositories appear when the organization allows the OAuth app.
+
+  Signing out deletes the token here; to end MCC's access on GitHub too, revoke the app under github.com → Settings → Applications. A token in user-secrets (`GitHub:Token`, the earlier setup) still works as a fallback when nobody is signed in.
+- **Where secrets go.** In the database's `app_settings` table, encrypted with ASP.NET Core Data Protection. The encryption keys stay on this machine in `%LOCALAPPDATA%\MCC\keys` (protected with your Windows login), so a copy of the database alone can't reveal them. The API never returns a secret.
 
 Usage and cost show "n/a" when a run didn't report them. Finding text comes from an agent reading untrusted code, so it's shown as plain text, and GitHub links are built only from values that pass strict checks.
 
@@ -105,6 +118,14 @@ dotnet run --project src/Mcc.Api       # http://localhost:5191, applies migratio
 | `GET /api/instances/{id}/versions` | An instance's config versions, newest first, with how many runs used each |
 | `GET /api/instances/{id}/versions/{number}` | One config version with its YAML |
 | `GET /api/delivery` | Whether promoting tools and saving instance configs open PRs, and where tools go (`owner/repo@branch:tools/`) |
+| `GET /api/settings/claude` · `PUT` · `DELETE` | The Claude account runs started from the dashboard use: `PUT { token, label }` stores it encrypted; responses only show `{ configured, kind, hint, label }` |
+| `POST /api/settings/claude/check` | Sends one tiny request with the stored account: `{ ok, model, duration_ms, cost_usd, error }` |
+| `GET /api/settings/github` | The OAuth app's client ID, the signed-in account (`login`, `name`, `scopes`), and where MCC's GitHub token comes from (`origin`: `sign_in`, `configuration`, `none`) |
+| `PUT /api/settings/github/client-id` | Sets the OAuth app's client ID (`{ client_id }`) |
+| `POST /api/settings/github/sign-in` | Starts GitHub's device sign-in: `{ flow_id, user_code, verification_uri, expires_at, interval_seconds }` |
+| `POST /api/settings/github/sign-in/{flowId}` | Asks once whether the code was approved: `{ status: pending \| signed_in \| expired \| denied \| failed, interval_seconds, login, message }` |
+| `DELETE /api/settings/github/sign-in` | Signs out (deletes the stored token) |
+| `GET /api/github/repositories` | Repositories the signed-in account can access, most recently updated first (up to 500) |
 
 Everything under `/api` needs `Authorization: Bearer <token>`, where the token is one of `Api:Tokens` in configuration. Development uses `mcc-dev-token` (`appsettings.Development.json`); anywhere else, set `Api__Tokens__0`. With no tokens configured, the API refuses all `/api` requests. The OpenAPI description is at `/openapi/v1.json`.
 
@@ -113,13 +134,13 @@ Everything under `/api` needs `Authorization: Bearer <token>`, where the token i
 - Promoting a tool version opens a PR in the tools repository updating `tools/<id>/`, on branch `mcc/tools/<id>-<version>`.
 - Saving an instance config opens a PR in the instance's repository updating `.mcc/instances/<name>.yaml`, on branch `mcc/instances/<name>` against the default branch; later saves update the same PR until it's merged.
 
-Both need a fine-grained token limited to your repositories (the MCC repo and every repo with instances), with **Contents** and **Pull requests** read & write. Keep it in user-secrets, never in a file in the repo:
+Both act as the GitHub account signed in on the dashboard's Settings page (see "Accounts" above). Before sign-in existed, a fine-grained token in user-secrets was used; it still works as a fallback when nobody is signed in:
 
 ```powershell
-dotnet user-secrets set "GitHub:Token" (Get-Clipboard) --project src/Mcc.Api
+dotnet user-secrets set "GitHub:Token" (Get-Clipboard) --project src/Mcc.Api   # Contents and Pull requests read & write
 ```
 
-The tools repository comes from `Tools:Repository` (`appsettings.Development.json`), with `Tools:BaseBranch` and `Tools:Directory`; an instance's PR goes to its own `repo`. Without a token, promoting and saving still work locally and the response says no PR was opened.
+The tools repository comes from `Tools:Repository` (`appsettings.Development.json`), with `Tools:BaseBranch` and `Tools:Directory`; an instance's PR goes to its own `repo`. Without any GitHub account, promoting and saving still work locally and the response says no PR was opened.
 
 Stop the database with `docker compose down` (add `-v` to delete its data).
 
@@ -229,3 +250,4 @@ The workflow checks out the PR's head commit (so comment lines match), with full
 | `tests/` | xUnit test projects |
 | `docs/adr/` | Architecture decision records |
 | `web/dashboard/` | The dashboard UI (React + TypeScript) |
+| `AGENTS.md`, `CLAUDE.md` | Guide for AI agents picking up the work (`CLAUDE.md` just includes `AGENTS.md`) |

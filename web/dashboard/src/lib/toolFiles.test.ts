@@ -14,9 +14,9 @@ const file = (path: string, content = "") => ({ path, content, encoding: "utf-8"
 
 describe("tool files", () => {
   test("reads and replaces the manifest version, keeping quotes and comments", () => {
-    const yaml = "id: security-review\nversion: 1.0.0   # bump on every change\ntype: reviewer\n";
+    const yaml = "id: security-review\nversion: 1.0.0   # bump on every change\ndescription: Reviews.\n";
     expect(readManifestVersion(yaml)).toBe("1.0.0");
-    expect(setManifestVersion(yaml, "1.0.1")).toBe("id: security-review\nversion: 1.0.1   # bump on every change\ntype: reviewer\n");
+    expect(setManifestVersion(yaml, "1.0.1")).toBe("id: security-review\nversion: 1.0.1   # bump on every change\ndescription: Reviews.\n");
 
     const quoted = 'id: x\nversion: "2.1.0"\n';
     expect(readManifestVersion(quoted)).toBe("2.1.0");

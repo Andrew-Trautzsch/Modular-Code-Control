@@ -3,23 +3,24 @@ using Mcc.Core.Validation;
 
 namespace Mcc.Core.Tools;
 
-/// <summary>Reads and validates a <c>tool.yaml</c>.</summary>
+/// <summary>Reads and validates a <c>tool.yaml</c> (format v2, ADR-0008).</summary>
 public static class ToolManifestParser
 {
-    /// <summary>The read scopes an agent can be granted. Only the repository for now.</summary>
-    public static readonly IReadOnlySet<string> KnownReadScopes = new HashSet<string> { "repo" };
-
-    /// <summary>Which output kinds each tool type may produce.</summary>
-    public static readonly IReadOnlyDictionary<ToolType, OutputKind[]> AllowedOutputKinds = new Dictionary<ToolType, OutputKind[]>
+    /// <summary>Keys of the old format, which v2 no longer reads; they get a pointer to the new key instead of "unknown key".</summary>
+    private static readonly IReadOnlyDictionary<string, string> OldKeys = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        [ToolType.Reviewer] = [OutputKind.Findings],
-        [ToolType.Gate] = [OutputKind.Verdict],
-        [ToolType.Fixer] = [OutputKind.Patch],
-        [ToolType.Generator] = [OutputKind.Artifact, OutputKind.Patch],
+        ["type"] = "tools have no type any more: set output.format (findings for reviewers, verdict for gates) and abilities instead",
+        ["permissions"] = "permissions were removed: abilities say what the agent can do, and the pipeline's outputs say what MCC may post",
     };
 
     public static ParseResult<ToolManifest> Parse(string yaml)
     {
+        var old = MccYaml.TopLevelKeys(yaml).Where(OldKeys.ContainsKey).ToList();
+        if (old.Count > 0)
+        {
+            return ParseResult<ToolManifest>.Invalid(null, [.. old.Select(k => new ValidationError(k, $"is the old tool format: {OldKeys[k]} (ADR-0008)"))]);
+        }
+
         var parsed = MccYaml.Deserialize<ToolManifest>(yaml);
         return parsed.Value is null ? parsed : Validate(parsed.Value);
     }
@@ -36,14 +37,23 @@ public static class ToolManifestParser
                 $"'{manifest.Version}' is not a semantic version (expected e.g. 1.0.0)");
         }
 
-        v.Check(manifest.Type is not null, "type", "is required (reviewer, gate, fixer, or generator)");
         v.Required(manifest.Description, "description");
 
-        v.Check(manifest.Inputs.Count > 0, "inputs", "must list at least one input");
-        v.NoDuplicates(manifest.Inputs, "inputs");
+        if (manifest.Model is not null)
+        {
+            v.Check(Identifiers.IsModelName(manifest.Model), "model",
+                $"'{manifest.Model}' isn't a model name (e.g. haiku, sonnet, opus, or a full model ID)");
+        }
 
-        ValidateOutput(manifest, v);
-        ValidatePermissions(manifest.Permissions, v);
+        v.NoDuplicates(manifest.Abilities, "abilities");
+
+        v.NoDuplicates(manifest.Inputs, "inputs");
+        foreach (var input in manifest.Inputs.Where(i => !ToolInputs.IsKnown(i)))
+        {
+            v.Error("inputs", $"unknown input '{input}' (allowed: {ToolInputs.Describe()})");
+        }
+
+        ValidateOutput(manifest.Output, v);
         ValidateBudget(manifest.Budget, v);
 
         if (manifest.AppliesTo is { } appliesTo)
@@ -54,48 +64,23 @@ public static class ToolManifestParser
         return v.Result(manifest);
     }
 
-    private static void ValidateOutput(ToolManifest manifest, Validator v)
+    private static void ValidateOutput(ToolOutputSpec output, Validator v)
     {
-        if (!v.Check(manifest.Output is not null, "output", "is required"))
-        {
-            return;
-        }
-
-        var output = manifest.Output!;
-        if (output.Kind is not { } kind)
-        {
-            v.Error("output.kind", "is required (findings, verdict, patch, or artifact)");
-            return;
-        }
-
-        if (manifest.Type is { } type && !AllowedOutputKinds[type].Contains(kind))
-        {
-            var allowed = string.Join(" or ", AllowedOutputKinds[type].Select(k => k.ToSnakeCase()));
-            v.Error("output.kind", $"a {type.ToSnakeCase()} must output {allowed}");
-        }
-
-        // Structured output is what makes findings measurable, so these kinds must declare a schema.
-        var needsSchema = kind is OutputKind.Findings or OutputKind.Verdict;
         if (output.Schema is null)
         {
-            v.Check(!needsSchema, "output.schema", $"is required when output.kind is {kind.ToSnakeCase()}");
-        }
-        else
-        {
-            v.Check(Identifiers.IsSafeRelativePath(output.Schema), "output.schema",
-                "must be a relative path inside the tool directory");
-            v.Check(output.Schema.EndsWith(".json", StringComparison.OrdinalIgnoreCase), "output.schema", "must be a .json file");
-        }
-    }
-
-    private static void ValidatePermissions(ToolPermissions permissions, Validator v)
-    {
-        foreach (var scope in permissions.Read.Where(s => !KnownReadScopes.Contains(s)))
-        {
-            v.Error("permissions.read", $"unknown read scope '{scope}' (allowed: {string.Join(", ", KnownReadScopes)})");
+            // Structured output is what makes results checkable (and findings measurable), so it needs a schema.
+            v.Check(!output.IsStructured, "output.schema", $"is required when output.format is {output.Format.ToSnakeCase()}");
+            return;
         }
 
-        v.NoDuplicates(permissions.Outputs, "permissions.outputs");
+        if (!output.IsStructured)
+        {
+            v.Error("output.schema", "only applies to json, findings, and verdict output; text output has no schema");
+            return;
+        }
+
+        v.Check(Identifiers.IsSafeRelativePath(output.Schema), "output.schema", "must be a relative path inside the tool directory");
+        v.Check(output.Schema.EndsWith(".json", StringComparison.OrdinalIgnoreCase), "output.schema", "must be a .json file");
     }
 
     private static void ValidateBudget(ToolBudget? budget, Validator v)

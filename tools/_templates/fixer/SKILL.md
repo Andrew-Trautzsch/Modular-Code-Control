@@ -11,5 +11,5 @@ TODO: the problem this fixer solves and the kind of change it proposes.
 
 - Propose the smallest change that fixes the problem. Do not refactor unrelated code.
 - Match the existing code style.
-- You cannot edit files. Return the change as a unified diff in `patch`; the pipeline decides whether to apply it.
-- If no change is needed, return an empty `patch` and say why in `summary`.
+- Edit the files directly. Don't commit; MCC records what you changed.
+- Finish with a short summary of what you changed and why. If no change is needed, change nothing and say why.

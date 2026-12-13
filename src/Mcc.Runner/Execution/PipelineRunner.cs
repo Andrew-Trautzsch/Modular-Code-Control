@@ -22,8 +22,8 @@ namespace Mcc.Runner.Execution;
 /// <param name="publisher">Where approved outputs go (e.g. GitHub). Without one, outputs are planned but not published.</param>
 public sealed class PipelineRunner(IToolSource tools, AdapterRegistry adapters, ITelemetrySink telemetry, IOutputPublisher? publisher = null)
 {
-    /// <summary>Tool inputs the runner can currently provide. <c>ticket</c> and <c>repo_summary</c> come later.</summary>
-    private static readonly HashSet<ToolInput> SupportedInputs = [ToolInput.Diff, ToolInput.Files];
+    /// <summary>Tool inputs the runner can currently provide. <c>task</c> and GitHub data come with the v2 runner (ADR-0008).</summary>
+    private static readonly HashSet<string> SupportedInputs = [ToolInputs.Change, ToolInputs.Files];
 
     public async Task<RunResult> RunAsync(RunRequest request, CancellationToken cancellationToken = default)
     {
@@ -226,6 +226,8 @@ public sealed class PipelineRunner(IToolSource tools, AdapterRegistry adapters, 
             Instructions = instructions,
             Input = input,
             WorkingDirectory = change.RepositoryRoot,
+            Abilities = tool.Manifest.Abilities,
+            SessionId = toolRunId, // the tool run's ID is also its Claude session's, so each run links to its session
             OutputSchema = tool.OutputSchemaText,
             Model = model,
             MaxTurns = budget?.MaxTurns,
@@ -277,7 +279,7 @@ public sealed class PipelineRunner(IToolSource tools, AdapterRegistry adapters, 
         if (missing.Count > 0)
         {
             reason = SkipReason.MissingInput;
-            return $"needs input the runner can't provide yet: {string.Join(", ", missing.Select(i => i.ToString().ToLowerInvariant()))}";
+            return $"needs input the runner can't provide yet: {string.Join(", ", missing)}";
         }
 
         if (ToolConditions.WhySkipped(stageTool.When, change) is { } conditionDetail)

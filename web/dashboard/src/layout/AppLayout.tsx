@@ -12,7 +12,7 @@ import {
   useMantineColorScheme,
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import { IconMoon, IconStack2, IconSun, IconTool } from "@tabler/icons-react";
+import { IconMoon, IconSettings, IconStack2, IconSun, IconTool } from "@tabler/icons-react";
 import { Link, Outlet, useLocation } from "react-router";
 import { useHealth } from "../api/queries";
 
@@ -20,6 +20,7 @@ import { useHealth } from "../api/queries";
 const navigation = [
   { to: "/instances", label: "Instances", icon: IconStack2, sections: ["/instances", "/runs"] },
   { to: "/tools", label: "Tools", icon: IconTool, sections: ["/tools"] },
+  { to: "/settings", label: "Settings", icon: IconSettings, sections: ["/settings"] },
 ];
 
 function HealthBadge() {

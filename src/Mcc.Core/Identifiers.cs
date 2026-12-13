@@ -47,6 +47,12 @@ public static partial class Identifiers
         return !normalized.Split('/').Any(segment => segment == "..");
     }
 
+    /// <summary>A model name for an agent runtime: an alias like <c>sonnet</c> or a full ID like <c>claude-opus-5-5[1m]</c>.</summary>
+    public static bool IsModelName(string value) => value.Length <= 100 && ModelNameRegex().IsMatch(value);
+
+    [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9._:/\-]*(\[[A-Za-z0-9]+\])?$")]
+    private static partial Regex ModelNameRegex();
+
     [GeneratedRegex("^[a-z0-9]+(?:[-_][a-z0-9]+)*$")]
     private static partial Regex SlugRegex();
 

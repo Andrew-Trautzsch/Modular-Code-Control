@@ -45,15 +45,11 @@ public sealed class ApiToolSourceTests : IDisposable
         await File.WriteAllTextAsync(Path.Combine(dir, "tool.yaml"), $"""
             id: {id}
             version: 1.0.0
-            type: reviewer
             description: Test tool.
-            inputs: [diff]
+            inputs: [change]
             output:
+              format: findings
               schema: output.schema.json
-              kind: findings
-            permissions:
-              read: [repo]
-              outputs: [pr_summary_comment]
             """, Ct);
         await File.WriteAllTextAsync(Path.Combine(dir, "SKILL.md"), $"---\nname: {id}\ndescription: Test tool.\n---\n\n{instructions}\n", Ct);
         File.Copy(Path.Combine(FindRepoRoot(), "tools", "security-review", "output.schema.json"), Path.Combine(dir, "output.schema.json"));

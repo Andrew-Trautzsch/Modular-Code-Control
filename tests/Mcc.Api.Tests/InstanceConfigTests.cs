@@ -74,7 +74,7 @@ public sealed class InstanceConfigTests : IAsyncDisposable
         outputs:
           - pr_summary_comment
 
-        """;
+        """.ReplaceLineEndings("\n"); // LF whatever this file's checkout uses, so tests can make a CRLF variant on purpose
 
     private async Task<(HttpStatusCode Status, JsonElement Body)> PostAsync(string path, object body)
     {

@@ -1,0 +1,112 @@
+# Guide for agents working on MCC
+
+Start here if you are an AI coding agent (Claude Code loads this through `CLAUDE.md`; Cursor and others read it directly). It covers how to work with the developer, the machine, everyday commands, and traps already hit. Last updated 2026-12-06.
+
+## Read first
+
+1. **This file.**
+2. **[PROJECT_CONTEXT.md](PROJECT_CONTEXT.md), the whole file.** It is the source of truth for the idea (§1), the design (§§2–12), and the plan (§13: each milestone's steps with what was done). §13 ends with **"Current state and next steps"**: a map of what's built and what isn't, the state of the repositories, the next steps, and draft plans for the milestones not started yet. §14 has the coding rules, §15 the open decisions.
+3. **[docs/PLAN.md](docs/PLAN.md)**: the forward plan. It has the developer's direction (untyped tools, pipelines as trains of cars, writing without permanent actions, a model per tool, tracks: universal tools for a pipeline or a car) and milestones 4–8 with each step's status. **Now: milestone 5, pipelines v2, built one step at a time from [docs/adr/0008-pipelines-v2.md](docs/adr/0008-pipelines-v2.md) (accepted).**
+4. **[README.md](README.md)**: how to build, run, and use everything (CLI, dev environment, dashboard and its Settings page, API, GitHub Action).
+5. **[docs/adr/](docs/adr/)**: recorded decisions (stack, tool storage, Python benchmark, PostgreSQL, CI telemetry via artifacts, instance editor, accounts in the dashboard, and the pipelines v2 design).
+
+## Working with the developer
+
+The developer is Andrew Trautzsch (GitHub `Andrew-Trautzsch`, git user `Bluehippo321`). MCC is his capstone project. He doesn't want deadline or schedule commentary in the docs; describe what's done and what's left.
+
+- **How work is organized.** Plan a milestone as numbered steps and get approval. Then implement **one step at a time** when he says "go ahead with N". After each step: run the tests, update the docs (the step's note in PROJECT_CONTEXT §13, README if anything user-facing changed, an ADR for decisions), and report in plain language what was built, how to try it, and what's next.
+- **Never commit, push, or open or merge PRs unless he asks for it in that message.** Approving a plan is not permission to commit. Leave changes in the working tree and say what changed.
+- **Ask before outward actions.** That includes pushing branches, opening real PRs, and pressing Promote or Save in the dashboard: both open real PRs on GitHub.
+- **Use his names.** He says *pipeline*, *car*, *step* (a position in a car: one tool or several at once), and *track*. The database, API, and files still say *instance*; one tool's agent in a run is a *tool run* (table in PROJECT_CONTEXT §2).
+- **Explain plainly.** He asked for plain-language explanations and isn't deep in JavaScript tooling. Say what something does and why before how.
+- **Ask before** changing the stack, adding infrastructure, adding an adapter, changing schemas in breaking ways, or sending code to a model provider (PROJECT_CONTEXT §14.11).
+- **Secrets.** Never print, log, or paste them, and never ask him to paste one into chat.
+  - GitHub: the developer signs in on the dashboard's Settings page. The token is stored encrypted in the database (`app_settings`), and the API never returns it.
+  - The older fine-grained token in .NET user-secrets (`GitHub:Token`, project `src/Mcc.Api`) is the fallback. Don't run `dotnet user-secrets list` unfiltered; it prints values.
+  - Claude for the app: the token pasted on the Settings page, stored encrypted the same way. Claude for the developer's own `mcc` runs: his Claude Code login. Claude for CI: the BlochSphereAR repository secret `CLAUDE_CODE_OAUTH_TOKEN`.
+  - The local API token `mcc-dev-token` isn't secret; it's only valid on this machine.
+- **No company code** in committed fixtures or tests. Use synthetic code only (PROJECT_CONTEXT §14.7).
+
+## The machine (as of 2026-11-30)
+
+- Windows 11. Shells: **Windows PowerShell 5.1** (primary) and Git Bash.
+- .NET SDK 10.0.401 (`global.json` pins 10.0.100 with `latestFeature`).
+- **Docker Desktop**: needed for the dev database and for the API tests (Testcontainers).
+- Node 22.23 via fnm; npm. Python 3.14; the benchmark has its own venv in `benchmark/.venv` (see `benchmark/README.md`).
+- Claude Code 2.1.303, logged in with the developer's subscription, which the `claude-code` adapter uses.
+- `mcc` is installed as a global .NET tool from this repo. Reinstall it after CLI changes:
+  ```powershell
+  dotnet pack src/Mcc.Cli -o artifacts
+  dotnet tool update --global Mcc.Cli --add-source ./artifacts
+  ```
+- **`gh` (GitHub CLI) is not installed.** Open PRs on github.com. Both repositories are private, so GitHub's API can't be read without a token.
+- Repositories:
+  - MCC: `C:\Users\traut\repos\MCC\Modular Code Control` (`Andrew-Trautzsch/Modular-Code-Control`).
+  - The pilot and test repository: `C:\Users\traut\repos\BlochSphereAR-Webapp` (`Andrew-Trautzsch/BlochSphereAR-Webapp`, React/JS, private).
+
+## Everyday commands
+
+From the MCC repository root:
+
+| What | Command |
+|---|---|
+| Build and test .NET | `dotnet build MCC.slnx` · `dotnet test --solution MCC.slnx` |
+| Dashboard tests and build | `cd web/dashboard` then `npm test` · `npm run build` |
+| Start / stop the dev environment | `.\dev-start.ps1` · `.\dev-stop.ps1` |
+| Free pipeline run (canned answers) | make any uncommitted change, then `mcc run demo-mock` |
+| Real review (uses the Claude plan) | in a repo with `.mcc/instances/pr-review.yaml`: `mcc run pr-review` |
+| Telemetry | `mcc telemetry status` · `flush` · `import <zip>` |
+| Publish to the dashboard | `mcc tools publish` (MCC repo) · `mcc instances publish` (any repo with `.mcc/instances`) |
+
+`.\dev-start.ps1` starts PostgreSQL in Docker, the API on http://localhost:5191, and the dashboard on http://localhost:5173.
+- It sets `MCC_API_URL` and `MCC_API_TOKEN` **only in the window it ran in**, so run `mcc` there.
+- Run it as `.\dev-start.ps1`, not `powershell -File`.
+- The servers run detached and survive closing the window; `.\dev-stop.ps1` stops them from any window.
+
+**After changing the API's request or response shapes:**
+```powershell
+$env:MCC_UPDATE_OPENAPI = "1"; dotnet test --project tests/Mcc.Api.Tests; Remove-Item Env:MCC_UPDATE_OPENAPI
+cd web/dashboard; npm run api:generate; npm run build
+```
+
+**After changing the data model:** `dotnet ef migrations add <Name> --project src/Mcc.Api --output-dir Data/Migrations`. Migrations apply automatically when the API starts.
+
+## Where things live
+
+| Thing | Location |
+|---|---|
+| Dev database | PostgreSQL in Docker (data in a Docker volume; `.\dev-stop.ps1 -DeleteData` wipes it) |
+| API settings | `src/Mcc.Api/appsettings.Development.json` (connection string, dev token, `Tools:Repository` for tool PRs) |
+| Dashboard settings and secrets | The `app_settings` table: the Claude account, the GitHub sign-in, the OAuth app's client ID. Secrets are encrypted with Data Protection keys kept in `%LOCALAPPDATA%\MCC\keys` (DPAPI); tests use a temporary key folder |
+| Claude Code configuration for the app's account | `%LOCALAPPDATA%\MCC\claude-app-account` (kept separate so the machine's own login is never used) |
+| Older GitHub token (fallback) | .NET user-secrets of `src/Mcc.Api` (`GitHub:Token`) |
+| Local telemetry buffer | `~/.mcc/telemetry/` (`events.jsonl`, upload progress in `upload-state.json`) |
+| Dev logs and process IDs | `.dev/` |
+| API description and generated TS types | `web/dashboard/src/api/openapi.json`, `schema.d.ts` (generated; don't edit by hand) |
+| The GitHub Action | `action.yml` at the repo root; reviewed repos use `Andrew-Trautzsch/Modular-Code-Control@main` |
+
+## Traps already hit
+
+- **API tests need Docker Desktop running.** If `docker info` fails, start Docker Desktop and wait for the engine.
+- **Runs missing from the dashboard.** `mcc` uploads only when `MCC_API_URL`/`MCC_API_TOKEN` are set in the current window. The run is still saved locally; `mcc telemetry flush` uploads it.
+- **CI runs don't reach the dashboard by themselves** (ADR-0005). Download the run's `mcc-telemetry-*` artifact from GitHub and `mcc telemetry import` it.
+- **The Action runs MCC's `main`.** Changes affect PR reviews only once they're on `main`.
+- **Line endings.**
+  - The repo stores LF, but this machine checks out CRLF (`core.autocrlf=true`, `* text=auto`).
+  - C# raw-string fixtures inherit the file's line endings, so a test that depends on them must normalize first (`.ReplaceLineEndings("\n")`). That was the cause of the one test failure found on 2026-11-30.
+  - When rewriting files with scripts, keep each file's existing line endings.
+- **Escaping through shells.** Writing code that contains `\n` through heredocs or inline Python has turned escapes into real line breaks inside strings several times. Prefer an editor tool, or a script file run with `python -I`, and check the result.
+- **Windows PowerShell 5.1.**
+  - Keep `.ps1` files ASCII-only.
+  - Don't pipe a long-running native command into `Select-Object -First N`: it kills the process early. That's how run `01a1a96d…` got stuck as "running".
+  - Native commands writing to stderr become errors under `$ErrorActionPreference = 'Stop'`; the dev scripts wrap them in `Invoke-Native`.
+- **Git Bash** rewrites `branch:path` arguments. Use `MSYS_NO_PATHCONV=1 git show origin/main:path`.
+- **Tests can't run Monaco or drag-and-drop** (jsdom). `src/test/setup.ts` replaces `src/editor` with a textarea. Real-browser checks were done with `playwright-core` driving the installed Edge from a scratch folder, not a project dependency.
+- **Dashboard actions with real effects.** Promote (tools) and Save (instance configs) open real PRs on GitHub before changing the database. If GitHub refuses, nothing changes.
+
+## Finishing a piece of work
+
+1. `dotnet build MCC.slnx` and `dotnet test --solution MCC.slnx`; in `web/dashboard`, `npm test` and `npm run build`.
+2. If the API changed shape, refresh the OpenAPI copy and the generated types (above).
+3. Update PROJECT_CONTEXT §13 (the step's note and "Current state and next steps"), README for user-facing changes, and add an ADR for decisions.
+4. Report in plain language. Don't commit unless asked.

@@ -1,6 +1,8 @@
 # Modular Code Control — Project Context for Agents
 
 > Read this whole file before writing code. It is the source of truth for what this project is, how it is structured, and how to work on it. If something here conflicts with a request, ask the developer before proceeding. Sections marked **DECISION NEEDED** are not settled. Do not lock them in without confirmation. Settled decisions are recorded as ADRs in `docs/adr/`.
+>
+> **Picking up the work?** Read [AGENTS.md](AGENTS.md) first (working agreements, machine, commands, known traps). Where things stand right now is at the end of §13, under **"Current state and next steps"**.
 
 ---
 
@@ -13,6 +15,20 @@ It has three parts:
 1. **Tools**: user-authored, versioned instruction packages that tell an AI coding agent how to do one task (review a diff for security issues, write missing tests, check migrations, plan a ticket, and so on).
 2. **Pipeline**: a thin runner that executes an ordered set of tools (an *instance*), either automatically in a repository (on a PR or pre-merge) or ad hoc from a CLI during normal development.
 3. **Dashboard**: a web app that monitors every deployed instance, lets users edit instances and tools visually (drag and drop), and tracks per-tool analytics that drive a controlled improvement loop.
+
+**Where it's going (decided 2026-12-06).** The developer's direction is broader than what milestones 1–3 built, which treated PR review as the whole job:
+- **Tools** can be any agent task, with no fixed types.
+- **A pipeline** is a train of **cars**. Each car is a task with one or more tools, connected by three relations:
+  - **continue** the same agent session;
+  - **pipe** chosen output to a new agent;
+  - **independent**: nothing is passed on.
+- **Agents may write**: in place by default, or in an isolated copy if a pipeline opts in. The default track tells agents not to take permanent actions (commits, pushes, database changes); those happen only through explicit steps.
+- **Each tool can use its own model**; a tool that continues a session keeps that session's model.
+- **Tracks**: a universal tool whose instructions go into every agent of a pipeline (or of one car). Every pipeline starts with a default track of safe behavior, which can be swapped or removed. Nothing is hard-enforced in code.
+- **Order and parallelism** are whatever the pipeline builder arranges in the editor.
+- **Runs start** on demand, on repository events, or from the CLI.
+
+The full description, and the plan to get there (milestone 5, pipelines v2), are in [docs/PLAN.md](docs/PLAN.md). Sections 6–7 below still describe the current (v1) design.
 
 ### The core idea (why this is novel)
 
@@ -57,6 +73,18 @@ The analytics and improvement loop is the heart of the project. Keep that in min
 | **Promotion** | Making a candidate tool version the live version after it passes regression testing and shadow comparison. |
 | **Drift** | A statistically meaningful change in a tool's metrics over time (e.g. after a model update). |
 
+### Names in the dashboard and docs versus the code
+
+Pipelines v2 ([ADR-0008](docs/adr/0008-pipelines-v2.md)) uses the developer's words in everything he sees, and in new code (`Pipeline`, `Car`, `Step`). Database tables, API paths, and files keep the older names, to avoid renaming them:
+
+| Shown to the developer | In code, database, API, and files |
+|---|---|
+| **Pipeline** | **Instance**: `InstanceConfig`, the `instances` and `instance_versions` tables, `/api/instances`, `/api/instance-configs`, `.mcc/instances/<name>.yaml` |
+| **Car** | `Car` in v2 code (`cars:` in YAML); **stage** in v1 files and code (`Stage`, `stages:`) |
+| **Step** | `Step` in v2 code (`steps:` in YAML): one position in a car, with one tool or several at once |
+| **Tool run** | The `tool_runs` table, the `tool.completed` telemetry event: one tool's agent in one run |
+| **Track** | A tool (`tool_versions`); a pipeline or car refers to it with `track:` |
+
 ---
 
 ## 3. Architecture overview
@@ -64,7 +92,7 @@ The analytics and improvement loop is the heart of the project. Keep that in min
 ```
             ┌──────────────────────────────────────────────┐
             │                 Tool library                 │
-            │  files now (tools/<id>/), dashboard DB later │
+            │  tools/<id>/ folders + the dashboard DB      │
             └──────────────┬───────────────────────────────┘
                            │ loaded via IToolSource; id + version + hash recorded
                            ▼
@@ -114,10 +142,10 @@ Decided 2026-10-05. See `docs/adr/0001-tech-stack.md`.
 | CLI | Spectre.Console.Cli, shipped as a .NET tool (`mcc`) | |
 | Tests | xUnit v3 on Microsoft Testing Platform | `dotnet test --solution MCC.slnx` |
 | Package versions | Central package management (`Directory.Packages.props`) | All NuGet versions pinned in one file. |
-| API (week 8+) | ASP.NET Core Web API + EF Core (Npgsql) | **PostgreSQL** everywhere; local dev via `docker compose up -d`; DB tests use Testcontainers. ADR-0004. |
-| Dashboard UI (week 10+) | React + TypeScript (Vite), Mantine, TanStack Query, React Router; Monaco (code editor), dnd-kit + `yaml` (instance editor, ADR-0006) | TS types generated from the API's OpenAPI spec (openapi-typescript + openapi-fetch) so C# stays the source of truth. Uses npm; exact versions pinned. |
-| GitHub integration (week 8+) | GitHub Action that installs and runs `mcc` | GitHub App / webhook receiver later for outcome tracking. |
-| Benchmark tooling (week 9+) | **Python**: PyDriller (SZZ), tree-sitter (mutations in C#, JS/TS, Java) | Isolated in `benchmark/`; shares only the case format with .NET. ADR-0003. |
+| API | ASP.NET Core Web API + EF Core (Npgsql) | **PostgreSQL** everywhere; local dev via `docker compose up -d`; DB tests use Testcontainers. ADR-0004. |
+| Dashboard UI | React + TypeScript (Vite), Mantine, TanStack Query, React Router; Monaco (code editor), dnd-kit + `yaml` (instance editor, ADR-0006) | TS types generated from the API's OpenAPI spec (openapi-typescript + openapi-fetch) so C# stays the source of truth. Uses npm; exact versions pinned. |
+| GitHub integration | GitHub Action that installs and runs `mcc` | GitHub App / webhook receiver later for outcome tracking. |
+| Benchmark tooling | **Python**: PyDriller (SZZ), tree-sitter (mutations in C#, JS/TS, Java) | Isolated in `benchmark/`; shares only the case format with .NET. ADR-0003. |
 
 ---
 
@@ -136,12 +164,14 @@ Modular Code Control/
 │   ├── Mcc.Cli/             # `mcc` command-line client (local/free-use mode)
 │   ├── Mcc.GitHub/          # GitHub REST: PR comments and statuses, PRs for promoted tools and saved instance configs
 │   ├── Mcc.Api/             # dashboard API + DB access
-│   └── Mcc.Outcomes/        # (week 12) outcome tracker: webhook handlers, git history analysis, labels
+│   └── Mcc.Outcomes/        # (not created yet, milestone 4) outcome tracker: GitHub signals, git history analysis, labels
 ├── tests/                   # one xUnit project per src project (Mcc.<Name>.Tests)
 ├── web/dashboard/           # dashboard UI (Vite + React + TypeScript + Mantine)
 ├── tools/                   # first-party tools and templates (reviewer, gate, fixer, generator)
-├── benchmark/               # (week 9) mutation injector, SZZ miner, datasets manifest, eval harness, baselines
+├── benchmark/               # mutation injector, SZZ miner, cases (Python); eval harness and baselines to come
 ├── docs/adr/                # architecture decision records
+├── docs/PLAN.md             # the forward plan: the direction, and milestones 4–8
+├── AGENTS.md                # start here: guide for agents (CLAUDE.md points to it)
 └── PROJECT_CONTEXT.md       # this file
 ```
 
@@ -161,12 +191,12 @@ tools/security-review/
 └── scripts/           # Optional helper scripts the agent may run
 ```
 
-**Versioning (see `docs/adr/0002-tool-storage-and-versioning.md`):** for now there is one directory per tool holding its current version. The version is the `version` field in `tool.yaml`. Full version history, candidate/live status, and promotion move to the dashboard database later. Until then, attribution relies on:
+**Versioning (see `docs/adr/0002-tool-storage-and-versioning.md`):** a tool folder (`tools/<id>/`) holds one version, given by the `version` field in `tool.yaml`. The dashboard database keeps every version with its full files and a status (observed / candidate / live / retired; at most one live per tool). `mcc tools publish` loads folders as live versions; dashboard edits create candidates; promoting one opens a PR updating its folder, so CI (which reads folders) gets it once merged (§13, Milestone 3 steps 2–3). Attribution never depends on where a tool came from:
 
-- recording `tool_id`, `version`, and `content_hash` on every tool run, and
-- emitting a `tool.snapshot` telemetry event (full tool content) the first time each content hash is seen, so the DB can reconstruct every version that ever ran.
+- every tool run records `tool_id`, `version`, and `content_hash` (identical for the same files from a folder or the API), and
+- a `tool.snapshot` telemetry event (full tool content) is emitted the first time each content hash is seen, so the DB can reconstruct every version that ever ran, including unpublished ones (status `observed`).
 
-The runner loads tools through an `IToolSource` interface (file-based now, DB/API-backed later) so the storage change does not touch the runner.
+The runner loads tools through an `IToolSource` interface: `FileToolSource` (folders), `ApiToolSource` (the API's live or pinned versions), and `FallbackToolSource` (the API, falling back to folders per tool when it is unreachable or lacks the tool).
 
 Loading rules (`FileToolSource`, step 3):
 - Tool folders live under one root (e.g. `tools/`). Folders starting with `_` or `.` (like `_templates`) are skipped.
@@ -174,45 +204,46 @@ Loading rules (`FileToolSource`, step 3):
 - `SKILL.md` must have frontmatter with `name` and `description` (max 1024 chars) and a non-empty body. Other Agent Skills frontmatter keys are allowed.
 - The declared output schema must exist and be a valid JSON Schema object.
 - **Content hash v1:** SHA-256 over every file in the folder, sorted by path, as `path \n length \n content \n` after a `mcc-tool-v1\n` header. Text files have their UTF-8 BOM removed and CRLF converted to LF first; files with a NUL byte count as binary and are hashed as-is. Hidden files/folders (`.` prefix), `Thumbs.db`, and `desktop.ini` are excluded.
-- All problems in a tool are reported together, prefixed with the file (e.g. `tool.yaml:output.kind`).
+- All problems in a tool are reported together, prefixed with the file (e.g. `tool.yaml:output.schema`).
 
-### 6.2 Manifest (`tool.yaml`)
+### 6.2 Manifest (`tool.yaml`), format v2
+
+Tools have no type (ADR-0008, done in milestone 5 step 2): a tool says what it can do, what it gets, and what it returns.
 
 ```yaml
 id: security-review
-version: 1.2.0              # semver; bump on every change
-type: reviewer              # reviewer | gate | fixer | generator
-description: Reviews a diff for common security issues (injection, secrets, authz gaps).
+version: 1.1.0              # semver; bump on every change
+description: Reviews a change for common security issues (injection, secrets, authz gaps).
+model: sonnet               # optional: the model this tool prefers (a pipeline can override it)
+abilities: [read]           # read | edit | run | web   (default [read]; [] for none)
 inputs:
-  - diff                    # diff | files | ticket | repo_summary
+  - change                  # task | change | files | github:pr | github:comments | github:reviews | github:issues | github:checks
 applies_to:                 # used by adaptive selection; optional
   languages: [typescript, python, csharp]
   paths: ["**/*"]
   risk_tags: [auth, input-handling, secrets]
 output:
-  schema: output.schema.json
-  kind: findings            # findings | verdict | patch | artifact
-permissions:
-  read: [repo]              # agents are read-only by default
-  outputs:                  # approved outputs the PIPELINE may perform with this tool's results
-    - pr_review_comment
+  format: findings          # text | json | findings | verdict   (default text)
+  schema: output.schema.json  # required for json, findings, and verdict
 budget:
   max_turns: 20
   timeout_seconds: 300
 ```
 
-### 6.3 Tool types
+- **`abilities`** decide which Claude Code tools the agent gets: `read` is Read, Grep, and Glob; `edit` adds Edit and Write; `run` is Bash; `web` is WebFetch and WebSearch (§7.4). The instructions MCC writes tell the agent the same.
+- **`inputs`** are what MCC prepares. `github:*` data is fetched by MCC and passed in; agents never hold a GitHub token.
+- **`output.format`** decides what MCC can do with the result:
+  - `findings` can become PR comments and is measured per tool version;
+  - `verdict` can become a commit status;
+  - `text` and `json` run from the v2 runner on (step 4); until then the runner reports them as unsupported.
+- **What MCC may post** is the pipeline's `outputs`, filtered by the tool's format. The tool-level `permissions.outputs` of v1 is gone.
+- The parser explains the old `type:` and `permissions:` keys instead of only rejecting them.
 
-| Type | Purpose | Output kind |
-|---|---|---|
-| `reviewer` | Inspect changes, report findings | `findings` |
-| `gate` | Pass/fail check (can block merge) | `verdict` (+ optional findings) |
-| `fixer` | Propose code changes | `patch` |
-| `generator` | Produce artifacts (tests, docs, plans) | `artifact` or `patch` |
+### 6.3 Starting points (formerly tool types)
 
-Templates for each type are in `tools/_templates/` (see its README). The runner executes reviewers and gates; fixer and generator templates define the output format only, until the runner supports them.
+`tools/_templates/` has four starting points: `reviewer` (findings), `gate` (verdict), `fixer` and `generator` (read and edit abilities, text output). See its README. They're shapes to copy, not types.
 
-Starter tools (step 7): `security-review` and `correctness-review`, both v1.0.0 reviewers. Each SKILL.md defines its sub-categories (e.g. `security.injection`, `correctness.off-by-one`), what is out of scope (each defers to the other), a review method (read context, trace data, look for mitigations before reporting), severity and confidence rubrics (findings below 0.5 confidence are not reported), and how to write findings (one per location, tight line ranges). Their correctness sub-categories deliberately line up with the planned benchmark mutation operators (§10.3). The repo's own `.mcc/instances/pr-review.yaml` runs both in parallel.
+Starter tools (step 7): `security-review` and `correctness-review`, findings tools; v1.0.0, then 1.1.0 when converted to format v2 (instructions unchanged). Each SKILL.md defines its sub-categories (e.g. `security.injection`, `correctness.off-by-one`), what is out of scope (each defers to the other), a review method (read context, trace data, look for mitigations before reporting), severity and confidence rubrics (findings below 0.5 confidence are not reported), and how to write findings (one per location, tight line ranges). Their correctness sub-categories deliberately line up with the planned benchmark mutation operators (§10.3). The repo's own `.mcc/instances/pr-review.yaml` runs both in parallel.
 
 ### 6.4 Finding schema (output of reviewer/gate tools)
 
@@ -292,12 +323,12 @@ shadow:                       # optional; see §10.5
 
 YAML keys and enum values are snake_case. Unknown keys are errors (so typos are caught). Tool versions are required on every stage tool; use `"*"` to accept any version. Defaults: `model: default`, `selection: all`, `parallel: false`.
 
-While tools are file-based (one current version per tool), a version range only checks compatibility with the available version. Real range resolution across many versions arrives with the DB-backed tool source.
+A version range resolves to the tool's **live** version: from the API, the live version must satisfy the range; from folders, the folder's version must. An exact version (`1.0.1`) can pin any published version, including candidates and retired ones, but only from the API.
 
 ### 7.2 Modes
 
 - **`repo` mode**: triggered by repository events. First implementation: a GitHub Action that runs `mcc run <instance> --mode repo` with PR context. Posts approved outputs via the GitHub API.
-- **`local` mode**: `mcc run <instance> [--ticket <id>] [--diff <ref>]`. Prints findings to the terminal (and optionally applies patches with user confirmation). Still sends telemetry to the dashboard (configurable endpoint + token). Must work offline by buffering telemetry and flushing later. Until the API exists (week 8), telemetry is written to a local JSONL file. The CLI (`mcc run`, `mcc validate`, `mcc tools list`) is documented in README.md, including where it looks for tools, instances, and telemetry, and its exit codes (0 ok, 1 failed, 2 partial, 3 gate failed).
+- **`local` mode**: `mcc run <instance> [--ticket <id>] [--diff <ref>]`. Prints findings to the terminal (and optionally applies patches with user confirmation). Still sends telemetry to the dashboard (configurable endpoint + token). Works offline: telemetry is always written to a local JSONL buffer first and uploaded when `MCC_API_URL` is set (`mcc telemetry flush` uploads what was missed). The CLI (`mcc run`, `mcc validate`, `mcc tools list`) is documented in README.md, including where it looks for tools, instances, and telemetry, and its exit codes (0 ok, 1 failed, 2 partial, 3 gate failed).
 
 Agent sessions are **headless first** (the runner drives the agent and receives structured output). **Interactive** use, where a developer invokes a tool as a skill inside their own agent session and findings are submitted back to MCC (e.g. `mcc submit` or an MCP server) for validation and telemetry, is planned after headless works.
 
@@ -363,34 +394,48 @@ Notes:
 - **Usage is optional.** Some runtimes report token usage and cost per run. Others, such as Copilot CLI, bill by premium requests and may not expose tokens. Never make a feature depend on usage being present.
 - **Mock adapter** (`mock`): canned responses per tool id, including timeouts, failures, and non-JSON output; can load `<tool-id>.json` files from a directory. Used for deterministic runner tests and offline demos.
 - **Claude Code adapter** (`claude-code`), verified against Claude Code 2.1.303:
-  - Command: `claude -p --output-format json --tools Read,Grep,Glob --restricted --strict-mcp-config --disallowedTools "mcp__*" --permission-mode dontAsk --disable-slash-commands --no-session-persistence --append-system-prompt-file <instructions> [--max-turns N] [--model M] [--json-schema <schema>]`, input on stdin.
-  - **Read-only is enforced**, not requested: `--tools` removes every other built-in tool (no Bash, Edit, Write, WebFetch); `--restricted` confines file access to the working directory and ignores user/project/local settings, so hooks in a reviewed repo's `.claude/settings.json` don't run; MCP servers are disabled.
+  - Command: `claude -p --output-format json --tools <from abilities> [--allowedTools <the non-reading ones>] --restricted --strict-mcp-config --disallowedTools "mcp__*" --permission-mode dontAsk --disable-slash-commands [--session-id <id>] [--resume <id> [--fork-session]] [--append-system-prompt-file <instructions>] [--max-turns N] [--model M] [--json-schema <schema>]`, input on stdin. (Milestone 5 step 3, ADR-0008.)
+  - **The tool's abilities decide the agent's tools:**
+    - `read` gives Read, Grep, Glob (the default);
+    - `edit` gives those plus Edit, Write, NotebookEdit;
+    - `run` gives Bash;
+    - `web` gives WebFetch and WebSearch;
+    - no abilities gives `--tools ""`, no tools at all.
+
+    `--tools` removes every other built-in tool, and non-reading tools are pre-approved with `--allowedTools` (dontAsk refuses anything else). `--restricted` confines file access to the working directory and ignores user/project/local settings, so hooks in a reviewed repo's `.claude/settings.json` don't run. MCP servers are disabled.
+  - **Sessions are kept:**
+    - each tool run gets the session ID MCC chooses (`--session-id`; the runner uses the tool run's ID);
+    - continuing a session uses `--resume`, which keeps the session's ID and model (`--model` is left out);
+    - forking uses `--resume --fork-session --session-id <new>`.
+
+    A resumed session's system prompt can't change (checked live: an appended one is ignored), so a continuing tool's instructions go at the start of its message, under "Next task (from MCC)".
+  - The result carries the session ID and the tools Claude Code refused (`permission_denials`), and the text answer for tools without a schema.
   - `--json-schema` makes Claude Code validate the final answer itself and return it as `structured_output`, which should reduce invalid output. The runner still validates. The adapter removes a top-level `$schema` declaration before passing the schema: Claude Code rejects meta-schema URIs it doesn't know (found on the first real run with draft 2020-12).
   - Auth: whatever Claude Code is logged into. Currently the developer's **subscription login**; an API key or `claude setup-token` token (`CLAUDE_CODE_OAUTH_TOKEN`, passed via adapter options) later without code changes. Never `--bare`, which ignores subscription logins.
   - Usage: tokens summed across every model in `modelUsage` (Claude Code also calls a small model for housekeeping), including cached input; cost from `total_cost_usd`, which is Claude Code's estimate (list price on a subscription). Model = the one with the most output tokens.
   - Executable: found on PATH, else `~/.local/bin` (the native installer's default, not always on PATH).
-  - A live test (`dotnet test --project tests/Mcc.Adapters.Tests -- --explicit only`) makes one real call; it never runs with the normal suite. A real response is kept as a parser fixture.
+  - Three live tests (`dotnet test --project tests/Mcc.Adapters.Tests -- --explicit only`) make real calls; they never run with the normal suite. They cover a read-only review, continuing and forking a session with chosen IDs, and the `edit` ability writing a file while reading alone can't. The new ones use `haiku`, and the run costs a few cents. A real response is kept as a parser fixture.
 
 ### 7.5 Security rules (non-negotiable)
 
-- Agents get read-only access. All writes go through approved outputs executed by the pipeline.
+- Agents get read-only access. All writes go through approved outputs executed by the pipeline. *(Changing in pipelines v2, decided 2026-12-06: agents may write files, in place by default or in an isolated copy if the pipeline opts in. A default "track" (a universal tool) tells every agent not to take permanent actions (commits, pushes, database changes). These are instructions, not code enforcement, and a pipeline can swap or remove the track. See docs/PLAN.md.)*
 - Treat PR text, code, comments, and ticket content as **untrusted input** (prompt injection risk). Pass it to the agent as clearly delimited data. Never let tool output trigger actions not declared in the manifest and instance.
 - Scope GitHub tokens to the minimum permissions needed.
 - Never log secrets. Redact obvious secrets from telemetry payloads. (Implemented in `Mcc.Core/Telemetry/SecretRedactor.cs`: private keys, Anthropic/OpenAI/GitHub/AWS/Google/Slack/Stripe tokens, JWTs, URL credentials, and secret-named assignments. Best effort: it catches well-known formats, not every secret.)
-- Company code must only be sent to model providers the company has approved. **DECISION NEEDED:** which providers are approved. Until decided, use synthetic repositories only.
+- Company code must only be sent to model providers the company has approved. Decided 2026-12-06: the developer's company Claude account is approved for company repositories. Committed test fixtures stay synthetic.
 - The dashboard is self-hosted. No telemetry goes to third-party analytics services.
 
 ---
 
 ## 8. Telemetry
 
-All events go to the dashboard API (`POST /api/events`, batched). Until the API exists, they go to a local JSONL file through the same sink interface. Every event includes `event_id`, `timestamp`, `instance_id`, `run_id`, `mode`, `repo` (if any), `commit_sha` (if any), `mcc_version`.
+Events are written to a local JSONL buffer and uploaded to the dashboard API (`POST /api/events`, batched, idempotent by `event_id`). CI runs save theirs as a workflow artifact, imported with `mcc telemetry import` (ADR-0005). Every event includes `event_id`, `timestamp`, `instance_id`, `run_id`, `mode`, `repo` (if any), `commit_sha` (if any), `mcc_version`.
 
 Events are JSON with snake_case fields and a `type` field naming the event. `tool` below is `{ tool_id, version, content_hash }`. Defined in `Mcc.Core/Telemetry`.
 
 | Event | Key fields |
 |---|---|
-| `run.started` | trigger, actor, adapter, model, diff_base, resolved_tools |
+| `run.started` | trigger, actor, adapter, model, diff_base, resolved_tools, instance_hash (the config's content hash, when known), pull_request (the PR number, in repo mode) |
 | `tool.snapshot` | tool, manifest (raw tool.yaml), instructions (raw SKILL.md), output_schema. Emitted once per content hash. |
 | `tool.skipped` | tool, stage, reason (`condition`, `adaptive`, `budget`, `missing_input`), detail |
 | `tool.completed` | tool_run_id, tool, stage, duration_ms, exit_status (`ok`, `timeout`, `error`), model, usage (optional), valid_output, validation_errors, finding_count, verdict (gates), is_shadow |
@@ -568,7 +613,7 @@ Build the evaluation harness so each criterion can be re-run with one command an
 
 **In scope:** tool format + templates + starter tools; pipeline runner; CLI; GitHub integration; telemetry; outcome tracking; dashboard (monitor, library, editor, analytics, experiments, proposals, alerts); benchmark tooling; evaluation harness.
 
-**Evaluation focus:** code quality and review on GitHub repositories. Tools may do anything, but evaluation targets review-type tools.
+**Evaluation focus:** code quality and review on GitHub repositories first; the bug benchmark measures review-style tools. Tools may do anything, and each tool is meant to get its own evaluation in time (docs/PLAN.md, milestone 7).
 
 **Out of scope:** other VCS platforms (keep the design adapter-friendly, don't implement); training or fine-tuning models; multi-tenant SaaS features (billing, org management beyond basic auth).
 
@@ -576,20 +621,22 @@ Build the evaluation harness so each criterion can be re-run with one command an
 
 ## 13. Milestones
 
-Week numbers follow the course schedule (proposal in week 5, 2026-09-25; final delivery in week 15). **DECISION NEEDED:** confirm the semester length.
+| # | Milestone | Status | Done when |
+|---|---|---|---|
+| 1 | **Foundations** | Done | `Mcc.Core` schemas exist with tests; runner executes a 2-tool instance locally through one adapter (plus mock); `mcc run` prints validated findings; telemetry written to local JSONL; templates for all 4 tool types and 2 starter reviewer tools exist |
+| 2 | **Integration and data** | Done | GitHub Action runs an instance on a PR and posts approved comments; telemetry reaches the dashboard API and is stored; mutation injector produces cases for at least one repo; SZZ miner produces cases for at least one repo |
+| 3 | **Dashboard** | Built; pilot in progress | Instance monitor, run detail, tool library (DB-backed versions), tool editor (creates candidate versions), drag-and-drop instance editor (outputs config); pilot on initial repos |
+| 4 | **Connect** (setup and ease of use) | In progress: steps 1–2 done | The Claude account and GitHub sign-in set up in the dashboard, with no user-secrets or hand-copied tokens. On-demand runs, new tools, and automatic triggers moved to milestones 5–6 |
+| 5 | **Pipelines v2** | In progress: steps 1–3 done | Untyped tools; pipelines as trains of cars with continue / pipe / independent relations; writing (in place, or an optional isolated copy) without permanent actions; a model per tool; tracks (universal tools per pipeline and per car); runs on demand from the dashboard; new tools from the dashboard |
+| 6 | **Automatic runs** | Not started | "Run pipeline X when Y happens in repository Z", pull requests first, set up in one click |
+| 7 | **Evaluation and improvement** | Not started | Benchmark runner and per-version metrics first; then evaluating any tool, regression testing, outcome tracking, shadow runs, AI-proposed revisions, adaptive selection, drift alerts |
+| 8 | **Final evaluation and delivery** | Not started | All baselines run; held-out results; label reliability check; report per success criterion; final report, presentation, demo |
 
-| Weeks | Milestone | Done when |
-|---|---|---|
-| 6–7 | **Foundations** | `Mcc.Core` schemas exist with tests; runner executes a 2-tool instance locally through one adapter (plus mock); `mcc run` prints validated findings; telemetry written to local JSONL; templates for all 4 tool types and 2 starter reviewer tools exist |
-| 8–9 | **Integration and data** | GitHub Action runs an instance on a PR and posts approved comments; telemetry reaches the dashboard API and is stored; mutation injector produces cases for at least one repo; SZZ miner produces cases for at least one repo |
-| 10–11 | **Dashboard** | Instance monitor, run detail, tool library (DB-backed versions), tool editor (creates candidate versions), drag-and-drop instance editor (outputs config); pilot on initial repos |
-| 12–13 | **Analytics and improvement** | Outcome tracker labels findings; per-tool metrics page; regression testing; shadow mode; AI-proposed revisions with approval flow; adaptive selection v1; drift alerts |
-| 14 | **Evaluation** | All baselines run; held-out results; label reliability check; report per success criterion |
-| 15 | **Final delivery** | Final report, presentation, demo |
+The plan for milestones 4–8 is in [docs/PLAN.md](docs/PLAN.md). The sections below record each milestone's steps and what was done.
 
 Build order matters: **telemetry and structured findings come first**, because every analytics feature depends on recorded, attributable data.
 
-### Foundations plan (weeks 6–7)
+### Milestone 1: Foundations plan
 
 1. Scaffold: solution, projects, xUnit, ADRs. *(done)*
 2. `Mcc.Core`: schemas, taxonomy, fingerprint, tests. *(done)*
@@ -602,9 +649,9 @@ Build order matters: **telemetry and structured findings come first**, because e
 
 ---
 
-### Integration and data plan (weeks 8–9)
+### Milestone 2: Integration and data plan
 
-**Status (2026-10-29): all 9 steps done.** Telemetry flows from `mcc` (local and CI) into the PostgreSQL-backed API; PRs on BlochSphereAR-Webapp get reviewed by the GitHub Action; BlochSphereAR-Webapp has 115 seeded and 18 historical benchmark cases. Open before evaluation: C# and Java repositories for the benchmark (and for the 3-stack portability criterion), dashboard hosting (ADR-0005 revisit before the pilot), and reviewing the starter tools' instructions.
+**Status (2026-10-29): all 9 steps done.** Telemetry flows from `mcc` (local and CI) into the PostgreSQL-backed API; PRs on BlochSphereAR-Webapp get reviewed by the GitHub Action; BlochSphereAR-Webapp has 115 seeded and 18 historical benchmark cases. Open before evaluation: C# and Java repositories for the benchmark (and for the 3-stack portability criterion), dashboard hosting (since decided: stays local, 2026-11-04), and reviewing the starter tools' instructions.
 
 Order: telemetry and API first (everything reports into it), then GitHub, then benchmark data. If time runs short, cut SZZ to a basic version rather than the GitHub Action, which the pilot needs.
 
@@ -623,9 +670,9 @@ Order: telemetry and API first (everything reports into it), then GitHub, then b
 8. Mutation injector: off-by-one, removed null check, inverted condition, swallowed error, dropped `await`, inserted secret, string-built SQL, swapped variables; C#, JS/TS, Java via tree-sitter; mutated code must still parse. Cases for at least one repo. *(done: `python -m mcc_bench mutate <repo>`; 9 operators (the 8 above plus removed input validation) on tree-sitter syntax trees for C#, JS/JSX, TS/TSX, Java; files read from git at the commit; tests/generated/vendored/minified files skipped; a mutation is kept only if the file still parses; sampling capped per file+type, per type, and total, round-robin across types, seeded and reproducible; inserted secrets are random generic strings (no provider format) so GitHub push protection won't block mutated forks. BlochSphereAR-Webapp main: 115 cases in ~3 s (5 types; it has no catch/await/throw/SQL), all patches apply cleanly to a fresh clone and every location points at the planted line.)*
 9. SZZ miner (PyDriller): bug-fix commits by keywords, linked issues, reverts; trace to introducing commits; cases for at least one repo. *(done: `python -m mcc_bench szz <repo>`; PyDriller walks history and parses fixes, `git blame --porcelain -w -M -C` on the fix's parent traces each removed/changed line to its introducing commit and gives its line number there; one case per (bug commit, file), consecutive lines merged into ranges; filters: merges, typo/lint/format/docs/dependency fixes, blank/comment/import lines, fixes over 10 files or 200 lines, bug commits over 30 files, root-commit bugs; all cases from one fix share a split. BlochSphereAR-Webapp main: 27 commits, 5 fix commits, 18 cases; every location line verified to be changed by its bug commit; spot-checked cases include real bugs such as stray `ub`/`Uz` typos fixed by "menu bug fix". Removing a gap-merging bug (ranges pulled in other commits' lines) and an import-line false positive came out of that check.)*
 
-Running tools on the benchmark and scoring them is the evaluation harness (weeks 12–14), not this milestone.
+Running tools on the benchmark and scoring them is the evaluation harness (milestones 4–5), not this milestone.
 
-### Dashboard plan (weeks 10–11)
+### Milestone 3: Dashboard plan
 
 Decisions (2026-11-04): React + TypeScript + Vite with **Mantine** components; no sign-in while the dashboard runs locally (GitHub login before any hosting); **hosting stays local** (CI telemetry keeps using artifact import, ADR-0005); **edits reach git automatically through PRs** opened with a fine-grained personal access token limited to the user's repos (a GitHub App replaces it if the dashboard is ever hosted); pilot on **personal repos** only.
 
@@ -642,7 +689,96 @@ Decisions (2026-11-04): React + TypeScript + Vite with **Mantine** components; n
 8. Drag-and-drop instance editor (React Flow: stages as lanes, tools dragged from the library; version pins, `when` paths, adapter/model/outputs; live validation and YAML preview; save opens a PR). *(done, with dnd-kit instead of React Flow, ADR-0006: `/instances/:id/edit[?from=N]` and `/instances/new`. The YAML text is the source of truth; `src/lib/instanceYaml.ts` parses a view for the board and settings form and applies each edit to the parsed document with the `yaml` library (comments, order, quoting and list style kept; aligned comment spacing restored on unchanged lines; versions and globs always quoted). Board: stages as columns, tools as cards, dragging from the library, between and within stages, and stage reordering, each with a button equivalent; per-tool version pin (suggestions: `^live`, published versions, `*`) and `when.paths_changed`. Settings: modes, PR events, push branches, adapter, model, outputs, budget (shadow pairs only in YAML). YAML tab (Monaco) and Changes diff. Validation through `POST /api/instance-configs/validate` 500 ms after edits pause, with errors pinned to their stage or tool and tool warnings on the cards. Save asks for a message and sends `base_version` = the latest version (409 if someone saved since); renaming warns that it creates a separate instance; new instances take an optional `owner/name` repo. Lazy-loaded (174 kB chunk). Real pointer drags checked in Edge with playwright-core; nothing was saved.)*
 
 **C. Pilot**
-9. Pilot on personal repos (BlochSphereAR-Webapp and others) with the local dashboard; fix what it finds.
+9. Pilot on personal repos (BlochSphereAR-Webapp and others) with the local dashboard; fix what it finds. *(in progress; see "Current state and next steps" below. Found and fixed so far: `dev-start.ps1` ran the dashboard's dev server attached to the terminal, where Vite read keystrokes and made the window unusable (servers now start detached, each in its own hidden console, with input from NUL); a line-ending-dependent API test fixture. Found, not fixed yet: backlog items 1 and 2 below.)*
+
+### Milestone 4: Connect plan
+
+Goal: no manual setup through files, user-secrets, or repository secrets. Decisions in [ADR-0007](docs/adr/0007-accounts-in-the-dashboard.md); the remaining steps are in docs/PLAN.md.
+
+1. Claude account in the app. *(done 2026-12-06)*
+   - A Settings page (`/settings`) stores a `claude setup-token` token or an Anthropic API key, encrypted in the new `app_settings` table (ASP.NET Core Data Protection, keys in `%LOCALAPPDATA%\MCC\keys`, DPAPI on Windows). The API returns only a hint and a label.
+   - `POST /api/settings/claude/check` sends one tiny request with it.
+   - `ClaudeCredential.ToOptions` gives Claude Code the credential, removes the other credential variable, and sets `CLAUDE_CONFIG_DIR` to MCC's own folder (`%LOCALAPPDATA%\MCC\claude-app-account`), so the machine's own login can't be used instead. Verified live: a fake token is refused (401), not replaced.
+   - Runs started from the dashboard will use it (milestone 5, step 8). `mcc` keeps the Claude Code login.
+2. Sign in with GitHub. *(done 2026-12-06)*
+   - The OAuth device flow (`GitHubAccountApi` in `Mcc.GitHub`), with the client ID of an OAuth app the developer registers once, set on the Settings page. The `repo` scope. The device code stays on the server, and polling never goes faster than GitHub allows.
+   - The token is stored encrypted and kept in memory by `GitHubAccount` (`IGitHubTokenSource`).
+   - Tool and instance-config PRs now use it, with `GitHub:Token` from user-secrets as the fallback; delivery status updates without a restart.
+   - `GET /api/github/repositories` lists every repository the account can access (up to 500); the Settings page shows it.
+   - Tests use scripted fakes of GitHub's endpoints.
+
+Moved to later milestones because they depend on how pipelines run: running pipelines on demand (milestone 5, step 8), new tools from the dashboard (milestone 5, step 5), automatic runs (milestone 6).
+
+### Current state and next steps (as of 2026-12-06)
+
+**Where things stand.**
+- Milestones 1–3 are built: Foundations, Integration and data, and the dashboard (Milestone 3 steps 1–8). The pilot (step 9) has started.
+- Milestone 4 (Connect) has its first two steps done: the Claude account and GitHub sign-in, on the Settings page.
+- **Now: milestone 5, pipelines v2.** The design ([ADR-0008](docs/adr/0008-pipelines-v2.md)) is accepted, and steps 2 (formats) and 3 (adapter) are done. Next is step 4, the runner switch. It generalizes tools and pipelines to the direction in §1.
+- The evaluation and improvement loop (milestone 7), the project's core contribution, hasn't started.
+
+**What's built, and what isn't yet**, measured against the design in §§6–11:
+
+| Area | Built | Not built yet |
+|---|---|---|
+| Tools (§6) | The package format and its validation; content hash v1; tool format v2 (no types; abilities, inputs, output format, preferred model) with four starting points; the starter reviewers `security-review` and `correctness-review` 1.0.0 (their instructions are still placeholders); versions in the database (observed / candidate / live / retired); publishing, and promoting through a PR | The runner can't use fixer or generator output yet (`patch` and `artifact` output is rejected as unsupported); `applies_to` is read but not used |
+| Pipeline and CLI (§7) | v1 pipelines: config parsing and validation; stages, parallel or in order; `when.paths_changed`; budget skips; output validation; findings with IDs and fingerprints; approved outputs in repo mode; telemetry; `mcc run`, `validate`, `tools`, `instances`, `telemetry`; configs and tools from the API, falling back to files Everything in pipelines v2 (untyped tools, cars with continue / pipe / independent relations, writing without permanent actions, a model per tool, tracks, task inputs, running on demand from the dashboard); shadow runs (lifecycle step 9: `shadow:` is validated but never run); adaptive selection (`selection: adaptive` is accepted but behaves like `all`); `ticket` and `repo_summary` inputs (tools that need them are skipped); interactive mode (`mcc submit` or an MCP server); applying suggested patches locally |
+| Adapters (§7.4) | `claude-code` (headless, read-only enforced) and `mock` | `copilot-cli` and a direct `api` adapter |
+| GitHub (§7.2) | Sign-in from the dashboard (device flow) and the list of the account's repositories; the GitHub Action (repo mode); inline and summary comments, without repeating a finding on later pushes; commit statuses for gates; PRs opened by the dashboard for promoted tools and saved instance configs | A GitHub App or webhook receiver; reading review threads, reactions, and later commits, which outcome tracking needs |
+| Telemetry and data (§8, §9.2) | Every §8 event; secret redaction; local buffer, upload, and CI artifact import; PostgreSQL tables for instances, instance versions, tools, tool versions, runs, tool runs, skipped tools, findings, outputs, and raw events | Tables for outcome signals, finding labels, benchmark cases and results, experiments, proposals, and manual labels |
+| Dashboard (§9.1) | 1 Instance monitor and run detail; 2 Tool library with version diffs; 3 Tool editor and instance editor; the Settings page (Claude account, GitHub sign-in) | 4 Analytics (so far only per-version counts of runs, invalid outputs, and findings); 5 Experiments; 6 Proposals; 7 Alerts. Hosting and sign-in are deferred by decision (it runs locally) |
+| Analytics and improvement (§10) | The attribution data every metric depends on: tool version and content hash on every tool run and finding, and the links between PR comments and findings | Outcome tracking and labels (§10.1), metrics (§10.2), regression testing (§10.4), shadow comparison (§10.5), adaptive selection (§10.6), AI-proposed revisions (§10.7), drift detection (§10.8) |
+| Benchmark and evaluation (§10.3, §11) | The case format; the mutation injector (9 operators for C#, JS/TS, and Java); the SZZ miner; 133 cases for BlochSphereAR (115 seeded, 18 historical) | Cases from a C# and a Java repository; the evaluation harness (run tools on cases, score them, write reports to `benchmark/reports/`); the three baselines (no tooling, CodeRabbit, static pipeline); the label-reliability check |
+
+**Code**
+- MCC: `main` = `foundations/scaffold` = `1ab414e`, pushed.
+- Uncommitted in the working tree:
+  - the handoff docs: `AGENTS.md`, `CLAUDE.md`, `docs/PLAN.md`, ADR-0007, this file, and README;
+  - a test fix in `tests/Mcc.Api.Tests/InstanceConfigTests.cs` (its sample YAML inherited the checkout's CRLF; it now normalizes to LF);
+  - milestone 4 steps 1–2: `src/Mcc.Api/Settings/`, `SettingsEndpoints.cs`, the `AppSettings` migration, `GitHubAccountApi.cs`, the delivery classes, the dashboard's Settings page, and their tests;
+  - milestone 5 step 2:
+    - tool format v2: `ToolManifest`, `ToolManifestParser`, the runner's output handling, `mcc tools list`, `tools/*` converted (starter tools 1.1.0, templates);
+    - pipeline format v2: `src/Mcc.Core/Pipelines/`, with tests;
+    - ADR-0008.
+  - milestone 5 step 3: the adapter (`AgentRequest` abilities and sessions, `ClaudeCodeArguments`, `ClaudeCodeOutput`), the runner passing abilities and session IDs, and the ability-aware instructions.
+- Tests on 2026-12-06, after milestone 5 step 3: `dotnet test --solution MCC.slnx` ran 622 tests, 619 passing and 3 skipped by design (the live Claude calls, which also pass when run explicitly). In `web/dashboard`, 107 vitest tests pass. The warning about the ~3.3 MB Monaco chunk is expected; that chunk is lazy-loaded.
+
+**Pilot repository (BlochSphereAR-Webapp, private).**
+- `main` = `b251d6c` has `.github/workflows/mcc-review.yml` and `.mcc/instances/pr-review.yaml` (`model: default`), so every PR into `main` is reviewed by the Action. `CLAUDE_CODE_OAUTH_TOKEN` was set as a repository secret in October; re-check it if a run fails to authenticate.
+- Also on `main`: `src/utils/mccDemo.js`, deliberately buggy demo code from October (an off-by-one in `lastItems`, SQL injection in `findUser`). The app doesn't use it; remove it when convenient.
+- Cleaned up on 2026-12-06: the local demo branch with planted bugs was discarded, and test PR #4 was closed (its branch `mcc/instances/pr-review` deleted). Branches `Andrew` and `tmp` are the developer's own; `test/MCC` is merged and can go.
+
+**Local dev database**
+- Instances:
+  - `demo-mock` and `pr-review` for the MCC repo;
+  - `pr-review` for BlochSphereAR (config v3);
+  - a local-only `pr-review`.
+- Tools: `security-review` and `correctness-review`, 1.0.0 live. `security-review` 1.0.1 is a retired version from the October delivery test.
+- Run `01a1a96d-8d56-72fe-8655-2d9cf8ec90b6` (demo-mock, 2026-11-05) is stuck as "running": its process was killed before `run.completed` was written (backlog 1).
+
+**Next steps**
+1. **Developer:** register the GitHub OAuth app, sign in, and paste the work Claude token on the Settings page (README, "Accounts"). Then press Check.
+2. **Pipelines v2** ([ADR-0008](docs/adr/0008-pipelines-v2.md), accepted 2026-12-06). Steps 2 (formats) and 3 (adapter) are done; next is step 4, the runner switch (docs/PLAN.md, milestone 5).
+3. **Dev database:** the tools stored in it are in the old format, so `mcc run` with the API configured refuses them. Publish the converted tools again (`mcc tools publish`, after reinstalling `mcc`). The full reset (`.\dev-stop.ps1 -DeleteData`) comes with step 4.
+
+Pilot leftovers (step 9):
+1. **A real PR review since PR numbers were added** is still untested: the next PR into BlochSphereAR's `main` is reviewed by the Action; import its `mcc-telemetry-*` artifact (`mcc telemetry import <zip>`) and check that the run page shows the PR link and links from Posted to each comment. (The prepared demo PR was dropped on 2026-12-06.)
+2. **Review the starter tools' instructions with the developer.** `tools/*/SKILL.md` v1.0.0 were accepted as placeholders on 2026-10-18. The static-pipeline ablation and the CodeRabbit comparison use the *starting* versions, so settle them before any benchmark run. Open choices: the lane split between the two reviewers, the 0.5 confidence floor, change-focused scope, no `info` findings, the model, and the 30-turn / 15-minute budget.
+3. The developer clicks through the dashboard (it was checked by the agent in headless Edge, not yet by a person) and reports what's off.
+
+**Backlog found during the pilot** (offered to the developer, not approved or started)
+1. **Incomplete runs.** A run whose `run.completed` never arrives counts as running forever. The instance page then says "1 run in progress" and refreshes every 5 s. Proposed fix: after a cutoff longer than any run can take (about 2 h; the starter tools time out at 15 min each), count it as **incomplete** in the API's run counts and the UI, and stop polling.
+2. **Show what a run reviewed.** Runs don't record the change itself, by design: no code is stored. A local run with uncommitted changes shows Commit "n/a vs HEAD" and nothing about which files changed. Proposed fix: add the changed files (paths with added and removed line counts, no content) to `run.started`, and list them on the run page.
+
+**Plans for milestones 5–8** are in [docs/PLAN.md](docs/PLAN.md). The earlier analytics draft is there as milestone 7, now with the benchmark first.
+
+**Demo (what exists to show).** A walkthrough was prepared with the developer:
+1. `mcc run demo-mock`: the plumbing, with canned answers.
+2. A real review: either `mcc run pr-review` locally on planted bugs, or the demo PR plus its imported run.
+3. The tool library and editor: a version diff, editing `SKILL.md` with live validation, save as candidate, and the Promote dialog.
+4. The instance editor: drag a tool into a new stage, a `when` path, the Changes diff keeping comments, and Save opening a real PR.
+
+Promote and Save open real PRs; close them afterwards.
 
 ## 14. How to work on this project (instructions for agents)
 
@@ -667,18 +803,25 @@ Decisions (2026-11-04): React + TypeScript + Vite with **Mantine** components; n
 - [x] First adapter: Claude Code headless, using the developer's subscription login for now (API key later if needed). Interactive mode later.
 - [x] Finding line numbers, out-of-diff handling, and fingerprint v1 (§6.4).
 - [x] Tool storage: file-based now, DB later; attribution by id + version + content hash. ADR-0002.
-- [ ] Which model providers the company approves for sending code (synthetic repos only until decided).
-- [ ] GitHub Action only, or GitHub App for webhooks (outcome tracking needs PR comment/thread events; an App or a webhook receiver will likely be required by weeks 12–13).
-- [ ] Dashboard hosting and authentication approach.
+- [x] Model provider for company code: the developer's company Claude account is approved for company repositories (2026-12-06). Test fixtures stay synthetic (§14.7).
+- [ ] GitHub Action only, or GitHub App for webhooks (outcome tracking needs PR comment/thread events; an App, a webhook receiver, or polling GitHub's REST API is needed for milestone 4; with the dashboard local, polling is probably simplest).
+- [x] Dashboard hosting: local for now, with no sign-in; GitHub login before any hosting (2026-11-04). Edits reach git through PRs opened with a fine-grained token.
 - [ ] Which repos are used for the pilot, benchmark, and the 3-stack portability check. (Decided so far: BlochSphereAR-Webapp, the developer's own React repo, is the GitHub Action test repo and the first mutation/SZZ repo. C# and Java repos still needed.)
 - [ ] How CodeRabbit is run on benchmark cases (forked repos with it enabled vs. historical comments).
 - [ ] Outcome window W (default 30 days) and promotion tolerances.
-- [ ] Semester length (milestone weeks).
 - [x] Benchmark tooling language: Python. ADR-0003.
 - [x] Database: PostgreSQL from the start. ADR-0004.
 - [x] CI telemetry: workflow artifact + `mcc telemetry import` until the dashboard is hosted. ADR-0005 (revisit before the pilot).
 - [x] Claude auth in CI: the developer's subscription via a `claude setup-token` token stored as a repo secret.
 - [x] Company stacks to target: .NET (C#), React (JS/TS), Java.
+- [x] Tools have no fixed types; pipelines are trains of cars, with continue / pipe / independent relations between tools (2026-12-06; designed in milestone 5, docs/PLAN.md).
+- [x] Agents may write files: in place by default, with an isolated copy as an option per pipeline (not forced). Permanent actions (commits, pushes, database changes) are covered by the default track's instructions and by explicit steps (2026-12-06).
+- [x] No rule engine. A pipeline, and each car, can have a **track**: a universal tool whose instructions go into every agent it covers. Pipelines start with a default safe track that can be swapped or removed; nothing is hard-enforced in code. Order and parallelism, including two writing tools at once, are the pipeline builder's choice (2026-12-06).
+- [x] Each tool declares its own abilities (read, edit, run commands, GitHub, …) as part of its configuration; tracks still apply on top (2026-12-06).
+- [x] Agents never get MCC's own credentials. GitHub data a tool needs is fetched by MCC and passed in as input; giving agents a GitHub credential can be added later if needed (2026-12-06).
+- [x] Each tool can specify its model, and a pipeline can override it; a continued session keeps its model (2026-12-06).
+- [x] The MCC repository stays private (2026-12-06). The GitHub Action works for repositories owned by the same account; others use on-demand runs, or a private copy of the action in their organization.
+- [x] Accounts are set up in the dashboard: GitHub device sign-in, and a separate Claude account for runs the app starts. ADR-0007.
 
 ---
 

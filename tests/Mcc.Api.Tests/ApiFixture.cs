@@ -23,6 +23,8 @@ public sealed class ApiFixture : IAsyncLifetime
 
     public const string Token = "test-token";
 
+    public string KeysDirectory { get; } = Directory.CreateTempSubdirectory("mcc-test-keys-").FullName;
+
     public string ConnectionString => _postgres.GetConnectionString();
 
     /// <summary>A client that sends the API token.</summary>
@@ -43,6 +45,8 @@ public sealed class ApiFixture : IAsyncLifetime
             web.UseSetting("ConnectionStrings:Mcc", ConnectionString);
             web.UseSetting("Database:MigrateOnStartup", "true");
             web.UseSetting("Api:Tokens:0", Token);
+            // Encryption keys for stored settings go to a throwaway folder, never the machine's real key ring.
+            web.UseSetting("Secrets:KeysDirectory", KeysDirectory);
         });
 
         // Starting the host applies migrations.
@@ -53,6 +57,14 @@ public sealed class ApiFixture : IAsyncLifetime
     {
         await Factory.DisposeAsync();
         await _postgres.DisposeAsync();
+        try
+        {
+            Directory.Delete(KeysDirectory, recursive: true);
+        }
+        catch (IOException)
+        {
+            // A temp folder; leaving it is harmless.
+        }
     }
 
     /// <summary>A context on the test database, for arranging and checking data directly.</summary>

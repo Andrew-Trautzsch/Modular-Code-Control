@@ -1215,6 +1215,403 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/settings/claude": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The Claude account runs started by the dashboard use (never the token itself) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ClaudeSettings"];
+                    };
+                };
+            };
+        };
+        /** Store a Claude token (from `claude setup-token`) or Anthropic API key, encrypted */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SaveClaudeCredentialRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ClaudeSettings"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Forget the stored Claude account (runs fall back to this machine's Claude Code login) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ClaudeSettings"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/settings/claude/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send one tiny request with the stored Claude account to show whether it works
+         * @description Uses a little of the account's usage. Always 200 when an account is stored: `ok` false with the error when Claude refused it.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ClaudeCheckResponse"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/settings/github": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** GitHub: the OAuth app's client ID, the signed-in account, and where MCC's token comes from */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GitHubSettings"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/settings/github/client-id": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set the client ID of the GitHub OAuth app used to sign in (public, not a secret) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SetGitHubClientIdRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GitHubSettings"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/settings/github/sign-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start signing in to GitHub: returns a code for the person to enter on github.com */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GitHubSignInStart"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+                /** @description Bad Gateway */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+            };
+        };
+        /** Sign out of GitHub (the token is deleted here; revoke the app's access on github.com to end it there too) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GitHubSettings"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/settings/github/sign-in/{flowId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check whether the person approved the sign-in; poll every `interval_seconds` until it isn't pending */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    flowId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GitHubSignInPoll"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/github/repositories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Repositories the signed-in account can access, most recently updated first (up to 500) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GitHubRepositorySummary"][];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+                /** @description Bad Gateway */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1235,6 +1632,25 @@ export interface components {
         ApprovedOutput: "pr_review_comment" | "pr_summary_comment" | "commit_status";
         CheckInstanceRequest: {
             yaml: string;
+        };
+        ClaudeCheckResponse: {
+            ok: boolean;
+            model: null | string;
+            /** Format: int64 */
+            duration_ms: number;
+            /** Format: double */
+            cost_usd: null | number;
+            error: null | string;
+        };
+        /** @enum {unknown} */
+        ClaudeCredentialKind: "oauth_token" | "api_key" | null;
+        ClaudeSettings: {
+            configured: boolean;
+            kind: null | components["schemas"]["ClaudeCredentialKind"];
+            hint: null | string;
+            label: null | string;
+            /** Format: date-time */
+            updated_at: null | string;
         };
         DeliveryStatus: {
             tools: components["schemas"]["DeliveryTarget"];
@@ -1269,6 +1685,48 @@ export interface components {
             is_shadow: boolean;
             commit_sha: null | string;
         };
+        GitHubRepositorySummary: {
+            full_name: string;
+            owner: string;
+            name: string;
+            private: boolean;
+            can_push: boolean;
+            default_branch: null | string;
+            /** Format: date-time */
+            pushed_at: null | string;
+            url: string;
+        };
+        GitHubSettings: {
+            client_id: null | string;
+            signed_in: boolean;
+            login: null | string;
+            name: null | string;
+            avatar_url: null | string;
+            scopes: string[];
+            origin: components["schemas"]["GitHubTokenOrigin"];
+            /** Format: date-time */
+            signed_in_at: null | string;
+        };
+        GitHubSignInPoll: {
+            status: components["schemas"]["GitHubSignInStatus"];
+            /** Format: int32 */
+            interval_seconds: number;
+            login: null | string;
+            message: null | string;
+        };
+        GitHubSignInStart: {
+            flow_id: string;
+            user_code: string;
+            verification_uri: string;
+            /** Format: date-time */
+            expires_at: string;
+            /** Format: int32 */
+            interval_seconds: number;
+        };
+        /** @enum {unknown} */
+        GitHubSignInStatus: "pending" | "signed_in" | "expired" | "denied" | "failed";
+        /** @enum {unknown} */
+        GitHubTokenOrigin: "sign_in" | "configuration" | "none";
         HealthStatus: {
             status: string;
             database: string;
@@ -1480,6 +1938,10 @@ export interface components {
             /** Format: uuid */
             base_version_id?: null | string;
         };
+        SaveClaudeCredentialRequest: {
+            token: string;
+            label?: null | string;
+        };
         SaveInstanceRequest: {
             repo: null | string;
             yaml: string;
@@ -1491,6 +1953,9 @@ export interface components {
             version: components["schemas"]["InstanceConfigVersion"];
             pull_request: null | components["schemas"]["PullRequestLink"];
             note: null | string;
+        };
+        SetGitHubClientIdRequest: {
+            client_id: string;
         };
         /** @enum {unknown} */
         Severity: "info" | "low" | "medium" | "high" | "critical";

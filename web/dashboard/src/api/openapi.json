@@ -1032,6 +1032,314 @@
           }
         }
       }
+    },
+    "/api/settings/claude": {
+      "get": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "The Claude account runs started by the dashboard use (never the token itself)",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeSettings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "Store a Claude token (from \u0060claude setup-token\u0060) or Anthropic API key, encrypted",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveClaudeCredentialRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "Forget the stored Claude account (runs fall back to this machine\u0027s Claude Code login)",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeSettings"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settings/claude/check": {
+      "post": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "Send one tiny request with the stored Claude account to show whether it works",
+        "description": "Uses a little of the account\u0027s usage. Always 200 when an account is stored: \u0060ok\u0060 false with the error when Claude refused it.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeCheckResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settings/github": {
+      "get": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "GitHub: the OAuth app\u0027s client ID, the signed-in account, and where MCC\u0027s token comes from",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubSettings"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settings/github/client-id": {
+      "put": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "Set the client ID of the GitHub OAuth app used to sign in (public, not a secret)",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetGitHubClientIdRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settings/github/sign-in": {
+      "post": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "Start signing in to GitHub: returns a code for the person to enter on github.com",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubSignInStart"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "Sign out of GitHub (the token is deleted here; revoke the app\u0027s access on github.com to end it there too)",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubSettings"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settings/github/sign-in/{flowId}": {
+      "post": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "Check whether the person approved the sign-in; poll every \u0060interval_seconds\u0060 until it isn\u0027t pending",
+        "parameters": [
+          {
+            "name": "flowId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubSignInPoll"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/github/repositories": {
+      "get": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "Repositories the signed-in account can access, most recently updated first (up to 500)",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GitHubRepositorySummary"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1099,6 +1407,95 @@
         "properties": {
           "yaml": {
             "type": "string"
+          }
+        }
+      },
+      "ClaudeCheckResponse": {
+        "required": [
+          "ok",
+          "model",
+          "duration_ms",
+          "cost_usd",
+          "error"
+        ],
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "model": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "duration_ms": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "cost_usd": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "error": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ClaudeCredentialKind": {
+        "enum": [
+          "oauth_token",
+          "api_key",
+          null
+        ]
+      },
+      "ClaudeSettings": {
+        "required": [
+          "configured",
+          "kind",
+          "hint",
+          "label",
+          "updated_at"
+        ],
+        "type": "object",
+        "properties": {
+          "configured": {
+            "type": "boolean"
+          },
+          "kind": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ClaudeCredentialKind"
+              }
+            ]
+          },
+          "hint": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "label": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "updated_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -1227,6 +1624,185 @@
             ]
           }
         }
+      },
+      "GitHubRepositorySummary": {
+        "required": [
+          "full_name",
+          "owner",
+          "name",
+          "private",
+          "can_push",
+          "default_branch",
+          "pushed_at",
+          "url"
+        ],
+        "type": "object",
+        "properties": {
+          "full_name": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "private": {
+            "type": "boolean"
+          },
+          "can_push": {
+            "type": "boolean"
+          },
+          "default_branch": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pushed_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "GitHubSettings": {
+        "required": [
+          "client_id",
+          "signed_in",
+          "login",
+          "name",
+          "avatar_url",
+          "scopes",
+          "origin",
+          "signed_in_at"
+        ],
+        "type": "object",
+        "properties": {
+          "client_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "signed_in": {
+            "type": "boolean"
+          },
+          "login": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "avatar_url": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "origin": {
+            "$ref": "#/components/schemas/GitHubTokenOrigin"
+          },
+          "signed_in_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "GitHubSignInPoll": {
+        "required": [
+          "status",
+          "interval_seconds",
+          "login",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/GitHubSignInStatus"
+          },
+          "interval_seconds": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "login": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "message": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "GitHubSignInStart": {
+        "required": [
+          "flow_id",
+          "user_code",
+          "verification_uri",
+          "expires_at",
+          "interval_seconds"
+        ],
+        "type": "object",
+        "properties": {
+          "flow_id": {
+            "type": "string"
+          },
+          "user_code": {
+            "type": "string"
+          },
+          "verification_uri": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "interval_seconds": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "GitHubSignInStatus": {
+        "enum": [
+          "pending",
+          "signed_in",
+          "expired",
+          "denied",
+          "failed"
+        ]
+      },
+      "GitHubTokenOrigin": {
+        "enum": [
+          "sign_in",
+          "configuration",
+          "none"
+        ]
       },
       "HealthStatus": {
         "required": [
@@ -2069,6 +2645,23 @@
           }
         }
       },
+      "SaveClaudeCredentialRequest": {
+        "required": [
+          "token"
+        ],
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string"
+          },
+          "label": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "SaveInstanceRequest": {
         "required": [
           "repo",
@@ -2126,6 +2719,17 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "SetGitHubClientIdRequest": {
+        "required": [
+          "client_id"
+        ],
+        "type": "object",
+        "properties": {
+          "client_id": {
+            "type": "string"
           }
         }
       },

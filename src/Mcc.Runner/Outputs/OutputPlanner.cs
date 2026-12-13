@@ -11,7 +11,7 @@ public static class OutputPlanner
     /// <summary>
     /// Builds the plan from the run's tool results:
     /// <list type="bullet">
-    /// <item>A tool's outputs are only those declared by both its manifest and the instance.</item>
+    /// <item>A tool's outputs are those its output format allows (<see cref="PostableOutputs"/>) and the instance lists.</item>
     /// <item>Only tools that ran successfully with valid output publish anything. Shadow findings never do.</item>
     /// <item>With <c>pr_review_comment</c>, findings inside the diff become inline comments. Findings outside the diff
     /// (or all findings, if the tool can't comment inline) go into the summary comment, if <c>pr_summary_comment</c>
@@ -35,7 +35,7 @@ public static class OutputPlanner
                 continue;
             }
 
-            var allowed = tool.Manifest.Permissions.Outputs.Intersect(instanceOutputs).ToHashSet();
+            var allowed = PostableOutputs(tool.Manifest.Output.Format).Intersect(instanceOutputs).ToHashSet();
             var toolFindings = findings.Where(f => f.ToolRunId == run.ToolRunId && !f.IsShadow).ToList();
 
             var canInline = allowed.Contains(ApprovedOutput.PrReviewComment);
@@ -57,6 +57,17 @@ public static class OutputPlanner
 
         return new OutputPlan(Ordered(inline), Ordered(summary), statuses);
     }
+
+    /// <summary>
+    /// What MCC can post for a tool, decided by its output format (ADR-0008): findings can become comments; a verdict
+    /// can become a commit status, and its findings comments. The pipeline's <c>outputs</c> say which of these it allows.
+    /// </summary>
+    public static IReadOnlySet<ApprovedOutput> PostableOutputs(OutputFormat format) => format switch
+    {
+        OutputFormat.Findings => new HashSet<ApprovedOutput> { ApprovedOutput.PrReviewComment, ApprovedOutput.PrSummaryComment },
+        OutputFormat.Verdict => new HashSet<ApprovedOutput> { ApprovedOutput.PrReviewComment, ApprovedOutput.PrSummaryComment, ApprovedOutput.CommitStatus },
+        _ => new HashSet<ApprovedOutput>(),
+    };
 
     /// <summary>Most severe first, then by location, so the most important comments come first.</summary>
     private static List<Finding> Ordered(IEnumerable<Finding> findings) =>

@@ -145,6 +145,20 @@ public sealed class PipelineRunnerTests : IAsyncLifetime
         Assert.Equal("test-model", request.Model);
         Assert.Equal(7, request.MaxTurns);
         Assert.Equal(TimeSpan.FromSeconds(120), request.Timeout);
+        Assert.Equal([Mcc.Core.Tools.ToolAbility.Read], request.Abilities);
+    }
+
+    [Fact]
+    public async Task Each_tool_run_gets_its_own_session_named_after_it()
+    {
+        var result = await RunAsync();
+
+        foreach (var run in result.ToolRuns)
+        {
+            var request = _mock.Requests.Single(r => r.ToolId == run.Tool.ToolId);
+            Assert.Equal(run.ToolRunId, request.SessionId);
+            Assert.Null(request.ResumeSessionId); // the v1 runner never continues; pipelines v2 will
+        }
     }
 
     [Fact]
@@ -280,13 +294,13 @@ public sealed class PipelineRunnerTests : IAsyncLifetime
     public async Task Tools_needing_unsupported_inputs_are_skipped()
     {
         var manifest = Path.Combine(_tools.Root, "correctness-review", "tool.yaml");
-        await File.WriteAllTextAsync(manifest, (await File.ReadAllTextAsync(manifest, Ct)).Replace("inputs: [diff]", "inputs: [diff, ticket]", StringComparison.Ordinal), Ct);
+        await File.WriteAllTextAsync(manifest, (await File.ReadAllTextAsync(manifest, Ct)).Replace("inputs: [change]", "inputs: [change, task]", StringComparison.Ordinal), Ct);
 
         var result = await RunAsync();
 
         var skipped = result.Skipped.Single(s => s.Tool.ToolId == "correctness-review");
         Assert.Equal(SkipReason.MissingInput, skipped.Reason);
-        Assert.Contains("ticket", skipped.Detail, StringComparison.Ordinal);
+        Assert.Contains("task", skipped.Detail, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -306,7 +320,7 @@ public sealed class PipelineRunnerTests : IAsyncLifetime
     {
         _tools.AddTool("release-gate", new Dictionary<string, string>
         {
-            ["tool.yaml"] = TempToolLibrary.Manifest("release-gate").Replace("type: reviewer", "type: gate").Replace("kind: findings", "kind: verdict"),
+            ["tool.yaml"] = TempToolLibrary.Manifest("release-gate").Replace("format: findings", "format: verdict"),
             ["SKILL.md"] = TempToolLibrary.Skill("release-gate"),
             ["output.schema.json"] = """{ "type": "object", "required": ["verdict", "reason"] }""",
         });
@@ -423,10 +437,10 @@ public sealed class PipelineRunnerTests : IAsyncLifetime
     [Fact]
     public async Task Repo_mode_publishes_allowed_outputs_and_records_each_one()
     {
-        // The test tools declare only pr_review_comment (TempToolLibrary), so the out-of-diff finding isn't posted.
+        // The instance allows only inline comments, so the out-of-diff finding isn't posted.
         var publisher = new RecordingPublisher();
 
-        var result = await RunWithPublisherAsync(publisher, RepoConfig(), RunMode.Repo);
+        var result = await RunWithPublisherAsync(publisher, RepoConfig("[pr_review_comment]"), RunMode.Repo);
 
         Assert.Equal(RunStatus.Succeeded, result.Status);
         var request = Assert.Single(publisher.Requests);
@@ -473,7 +487,7 @@ public sealed class PipelineRunnerTests : IAsyncLifetime
     {
         var publisher = new RecordingPublisher { FailWith = "comment on src/x.cs was refused" };
 
-        var result = await RunWithPublisherAsync(publisher, RepoConfig(), RunMode.Repo);
+        var result = await RunWithPublisherAsync(publisher, RepoConfig("[pr_review_comment]"), RunMode.Repo);
 
         Assert.Equal(RunStatus.Partial, result.Status);
         Assert.Single(result.Outputs);

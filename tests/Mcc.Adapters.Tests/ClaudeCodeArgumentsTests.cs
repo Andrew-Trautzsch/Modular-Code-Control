@@ -1,4 +1,5 @@
 using Mcc.Adapters.ClaudeCode;
+using Mcc.Core.Tools;
 
 namespace Mcc.Adapters.Tests;
 
@@ -32,11 +33,12 @@ public class ClaudeCodeArgumentsTests
     }
 
     [Fact]
-    public void Agent_only_gets_read_only_tools()
+    public void Agents_are_read_only_by_default()
     {
         var args = ClaudeCodeArguments.Build(Request(), "instructions.md");
 
         Assert.Equal("Read,Grep,Glob", ValueAfter(args, "--tools"));
+        Assert.DoesNotContain("--allowedTools", args); // reading needs no approval
         Assert.Contains("--restricted", args);
         Assert.Contains("--strict-mcp-config", args);
         Assert.Equal("mcp__*", ValueAfter(args, "--disallowedTools"));
@@ -61,10 +63,83 @@ public class ClaudeCodeArgumentsTests
         Assert.DoesNotContain(args, a => a.Contains("diff --git", StringComparison.Ordinal));
     }
 
-    [Fact]
-    public void Sessions_are_not_persisted()
+    [Theory]
+    [InlineData(new ToolAbility[0], "", null)]
+    [InlineData(new[] { ToolAbility.Read }, "Read,Grep,Glob", null)]
+    [InlineData(new[] { ToolAbility.Edit }, "Read,Grep,Glob,Edit,Write,NotebookEdit", "Edit Write NotebookEdit")]
+    [InlineData(new[] { ToolAbility.Read, ToolAbility.Edit }, "Read,Grep,Glob,Edit,Write,NotebookEdit", "Edit Write NotebookEdit")]
+    [InlineData(new[] { ToolAbility.Read, ToolAbility.Run }, "Read,Grep,Glob,Bash", "Bash")]
+    [InlineData(new[] { ToolAbility.Web }, "WebFetch,WebSearch", "WebFetch WebSearch")]
+    public void Abilities_decide_the_tools_and_what_is_pre_approved(ToolAbility[] abilities, string tools, string? allowed)
     {
-        Assert.Contains("--no-session-persistence", ClaudeCodeArguments.Build(Request(), "i.md"));
+        var args = ClaudeCodeArguments.Build(Request() with { Abilities = abilities }, "i.md");
+
+        Assert.Equal(tools, ValueAfter(args, "--tools"));
+        if (allowed is null)
+        {
+            Assert.DoesNotContain("--allowedTools", args);
+        }
+        else
+        {
+            Assert.Equal(allowed, ValueAfter(args, "--allowedTools"));
+        }
+
+        Assert.Contains("--restricted", args); // whatever the abilities, no settings hooks and no access outside the folder
+        Assert.Equal("mcp__*", ValueAfter(args, "--disallowedTools"));
+    }
+
+    private static readonly Guid SessionA = Guid.Parse("11111111-1111-4111-8111-111111111111");
+    private static readonly Guid SessionB = Guid.Parse("22222222-2222-4222-8222-222222222222");
+
+    [Fact]
+    public void A_new_session_uses_the_id_mcc_chose_and_is_kept()
+    {
+        var args = ClaudeCodeArguments.Build(Request() with { SessionId = SessionA }, "i.md");
+
+        Assert.Equal(SessionA.ToString(), ValueAfter(args, "--session-id"));
+        Assert.DoesNotContain("--no-session-persistence", args);
+        Assert.DoesNotContain("--resume", args);
+    }
+
+    [Fact]
+    public void Continuing_resumes_the_session_and_keeps_its_model()
+    {
+        var request = Request(model: "opus") with { ResumeSessionId = SessionA, SessionId = SessionB };
+
+        var args = ClaudeCodeArguments.Build(request, "i.md");
+
+        Assert.Equal(SessionA.ToString(), ValueAfter(args, "--resume"));
+        Assert.DoesNotContain("--session-id", args); // a continued session keeps its own ID
+        Assert.DoesNotContain("--fork-session", args);
+        Assert.DoesNotContain("--model", args);
+        Assert.DoesNotContain("--append-system-prompt-file", args); // can't change a resumed session's system prompt
+    }
+
+    [Fact]
+    public void Continuing_sends_the_new_instructions_ahead_of_the_input()
+    {
+        var stdin = ClaudeCodeArguments.Stdin(Request() with { ResumeSessionId = SessionA });
+
+        Assert.True(stdin.IndexOf("Review the diff.", StringComparison.Ordinal) < stdin.IndexOf("diff --git", StringComparison.Ordinal));
+        Assert.Contains("Next task (from MCC)", stdin, StringComparison.Ordinal);
+        Assert.Equal("diff --git ...", ClaudeCodeArguments.Stdin(Request())); // a new session gets only the input
+    }
+
+    [Fact]
+    public void Forking_resumes_into_a_copy_with_the_chosen_id()
+    {
+        var args = ClaudeCodeArguments.Build(Request() with { ResumeSessionId = SessionA, ForkSession = true, SessionId = SessionB }, "i.md");
+
+        Assert.Equal(SessionA.ToString(), ValueAfter(args, "--resume"));
+        Assert.Contains("--fork-session", args);
+        Assert.Equal(SessionB.ToString(), ValueAfter(args, "--session-id"));
+    }
+
+    [Fact]
+    public void Forking_needs_a_session_to_resume()
+    {
+        Assert.NotNull(ClaudeCodeArguments.Problem(Request() with { ForkSession = true }));
+        Assert.Null(ClaudeCodeArguments.Problem(Request() with { ForkSession = true, ResumeSessionId = SessionA }));
     }
 
     [Theory]

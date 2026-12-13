@@ -1,22 +1,19 @@
-# Reviewer template. Copy this folder to tools/<your-tool-id>/ and replace every TODO.
+# Reviewer starting point. Copy this folder to tools/<your-tool-id>/ and replace every TODO.
+# Reports findings, which MCC can post as PR comments (when the pipeline allows) and measures per tool version.
 id: example-reviewer            # TODO: lowercase letters, digits, hyphens; must match the folder name and SKILL.md name
 version: 0.1.0                  # bump on every change
-type: reviewer
 description: TODO one sentence on what this reviewer checks.
+# model: sonnet                 # optional: the model this tool prefers
+abilities: [read]               # read | edit | run | web
 inputs:
-  - diff
+  - change                      # the diff under review
 applies_to:                     # hints for adaptive selection (optional)
   languages: []                 # e.g. [csharp, typescript]; empty = any
   paths: ["**/*"]
   risk_tags: []                 # e.g. [auth, migrations]
 output:
+  format: findings
   schema: output.schema.json    # keep in sync with MCC's finding contract
-  kind: findings
-permissions:
-  read: [repo]
-  outputs:
-    - pr_review_comment         # inline comments on lines in the diff
-    - pr_summary_comment        # one summary comment for findings outside the diff
 budget:
   max_turns: 25
   timeout_seconds: 600

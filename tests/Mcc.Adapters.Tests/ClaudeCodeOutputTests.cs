@@ -29,6 +29,27 @@ public class ClaudeCodeOutputTests
     }
 
     [Fact]
+    public void Reads_the_session_id_so_a_later_tool_can_continue_it()
+    {
+        Assert.Equal("123c2ca4-f436-48bb-949b-ee11b7c89349", ClaudeCodeOutput.Parse(RealSuccess, "", 0, 0).SessionId);
+    }
+
+    [Fact]
+    public void Lists_tools_the_agent_was_refused_once_each()
+    {
+        const string json = """
+            {"type":"result","subtype":"success","is_error":false,"result":"I couldn't write the file.","session_id":"s",
+             "permission_denials":[{"tool_name":"Write","tool_use_id":"a"},{"tool_name":"Bash","tool_use_id":"b"},{"tool_name":"Write","tool_use_id":"c"}]}
+            """;
+
+        var result = ClaudeCodeOutput.Parse(json, "", 0, 0);
+
+        Assert.Equal(["Write", "Bash"], result.DeniedTools);
+        Assert.Equal("I couldn't write the file.", result.RawOutput); // text answers come back as the final text
+        Assert.Empty(ClaudeCodeOutput.Parse(RealSuccess, "", 0, 0).DeniedTools);
+    }
+
+    [Fact]
     public void Reads_usage_summed_over_every_model()
     {
         var result = ClaudeCodeOutput.Parse(RealSuccess, "", 0, 0);

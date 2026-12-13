@@ -1,5 +1,6 @@
 using Mcc.Core.Validation;
 using YamlDotNet.Core;
+using YamlDotNet.RepresentationModel;
 using YamlDotNet.Serialization;
 using YamlDotNet.Serialization.NamingConventions;
 
@@ -30,6 +31,27 @@ public static class MccYaml
             // YamlDotNet wraps the useful message (e.g. "Property 'x' not found") in an inner exception.
             var message = ex.InnerException?.Message ?? ex.Message;
             return ParseResult<T>.Invalid(null, [new ValidationError($"line {ex.Start.Line}, column {ex.Start.Column}", message)]);
+        }
+    }
+
+    /// <summary>
+    /// The keys of the document's top-level mapping, in order. Empty when the document isn't a mapping or can't be
+    /// read (the deserializer reports those problems). Lets a parser recognize an old format before reporting
+    /// "unknown key".
+    /// </summary>
+    public static IReadOnlyList<string> TopLevelKeys(string yaml)
+    {
+        try
+        {
+            var stream = new YamlStream();
+            stream.Load(new StringReader(yaml));
+            return stream.Documents.Count > 0 && stream.Documents[0].RootNode is YamlMappingNode root
+                ? [.. root.Children.Keys.OfType<YamlScalarNode>().Select(k => k.Value ?? "")]
+                : [];
+        }
+        catch (YamlException)
+        {
+            return [];
         }
     }
 

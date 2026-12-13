@@ -2,28 +2,25 @@ using Mcc.Core.Tools;
 
 namespace Mcc.Core.Tests;
 
+/// <summary>The v2 tool format (ADR-0008): no types; abilities, inputs, an output format, an optional model.</summary>
 public class ToolManifestParserTests
 {
     private const string ValidManifest = """
         id: security-review
         version: 1.2.0
-        type: reviewer
         description: Reviews a diff for common security issues.
+        model: sonnet
+        abilities: [read, run]
         inputs:
-          - diff
-          - repo_summary
+          - change
+          - github:pr
         applies_to:
           languages: [typescript, csharp]
           paths: ["**/*"]
           risk_tags: [auth, secrets]
         output:
+          format: findings
           schema: output.schema.json
-          kind: findings
-        permissions:
-          read: [repo]
-          outputs:
-            - pr_review_comment
-            - pr_summary_comment
         budget:
           max_turns: 20
           timeout_seconds: 300
@@ -38,30 +35,50 @@ public class ToolManifestParserTests
         var m = result.Value;
         Assert.Equal("security-review", m.Id);
         Assert.Equal("1.2.0", m.Version);
-        Assert.Equal(ToolType.Reviewer, m.Type);
-        Assert.Equal([ToolInput.Diff, ToolInput.RepoSummary], m.Inputs);
+        Assert.Equal("sonnet", m.Model);
+        Assert.Equal([ToolAbility.Read, ToolAbility.Run], m.Abilities);
+        Assert.Equal(["change", "github:pr"], m.Inputs);
         Assert.Equal(["auth", "secrets"], m.AppliesTo!.RiskTags);
-        Assert.Equal(OutputKind.Findings, m.Output!.Kind);
-        Assert.Equal([ApprovedOutput.PrReviewComment, ApprovedOutput.PrSummaryComment], m.Permissions.Outputs);
+        Assert.Equal(OutputFormat.Findings, m.Output.Format);
         Assert.Equal(300, m.Budget!.TimeoutSeconds);
     }
 
     [Fact]
-    public void Minimal_manifest_gets_read_only_repo_access_by_default()
+    public void A_minimal_tool_reads_files_and_answers_in_text()
     {
         var result = ToolManifestParser.Parse("""
-            id: plan-ticket
+            id: say-hello
             version: 0.1.0
-            type: generator
-            description: Turns a ticket into a plan.
-            inputs: [ticket]
-            output:
-              kind: artifact
+            description: Says hello.
             """);
 
         Assert.True(result.IsValid, string.Join("; ", result.Errors));
-        Assert.Equal(["repo"], result.Value.Permissions.Read);
-        Assert.Empty(result.Value.Permissions.Outputs);
+        Assert.Equal([ToolAbility.Read], result.Value.Abilities);
+        Assert.Empty(result.Value.Inputs);
+        Assert.Equal(OutputFormat.Text, result.Value.Output.Format);
+        Assert.Null(result.Value.Model);
+    }
+
+    [Fact]
+    public void A_tool_can_have_no_abilities_at_all()
+    {
+        var result = ToolManifestParser.Parse("id: say-hello\nversion: 0.1.0\ndescription: Says hello.\nabilities: []\n");
+
+        Assert.True(result.IsValid, string.Join("; ", result.Errors));
+        Assert.Empty(result.Value.Abilities);
+    }
+
+    [Theory]
+    [InlineData("type: reviewer", "type")]
+    [InlineData("permissions:\n  read: [repo]", "permissions")]
+    public void The_old_format_is_explained_not_just_rejected(string oldKey, string path)
+    {
+        var result = ToolManifestParser.Parse($"id: x\nversion: 1.0.0\ndescription: d\n{oldKey}\n");
+
+        Assert.False(result.IsValid);
+        var error = Assert.Single(result.Errors);
+        Assert.Equal(path, error.Path);
+        Assert.Contains("ADR-0008", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -74,17 +91,10 @@ public class ToolManifestParserTests
     }
 
     [Fact]
-    public void Write_permission_cannot_be_declared()
+    public void Unknown_enum_values_are_errors()
     {
-        var result = ToolManifestParser.Parse(ValidManifest.Replace("read: [repo]", "read: [repo]\n  write: [repo]"));
-
-        Assert.False(result.IsValid);
-    }
-
-    [Fact]
-    public void Unknown_enum_value_is_an_error()
-    {
-        Assert.False(ToolManifestParser.Parse(ValidManifest.Replace("type: reviewer", "type: linter")).IsValid);
+        Assert.False(ToolManifestParser.Parse(ValidManifest.Replace("format: findings", "format: patch")).IsValid);
+        Assert.False(ToolManifestParser.Parse(ValidManifest.Replace("abilities: [read, run]", "abilities: [read, deploy]")).IsValid);
     }
 
     [Fact]
@@ -105,26 +115,26 @@ public class ToolManifestParserTests
     [Fact]
     public void Missing_required_fields_are_all_reported()
     {
-        var result = ToolManifestParser.Parse("description: x");
+        var result = ToolManifestParser.Parse("budget:\n  max_turns: 5\n");
 
         var paths = result.Errors.Select(e => e.Path).ToHashSet();
         Assert.Contains("id", paths);
         Assert.Contains("version", paths);
-        Assert.Contains("type", paths);
-        Assert.Contains("inputs", paths);
-        Assert.Contains("output", paths);
+        Assert.Contains("description", paths);
     }
 
     [Theory]
     [InlineData("id: security-review", "id: Security Review", "id")]
     [InlineData("version: 1.2.0", "version: \"1.2\"", "version")]
     [InlineData("version: 1.2.0", "version: v1.2.0", "version")]
-    [InlineData("kind: findings", "kind: patch", "output.kind")]
+    [InlineData("model: sonnet", "model: \"not a model!\"", "model")]
+    [InlineData("abilities: [read, run]", "abilities: [read, read]", "abilities")]
+    [InlineData("  - github:pr", "  - diff", "inputs")]
+    [InlineData("  - github:pr", "  - github:secrets", "inputs")]
+    [InlineData("  - github:pr", "  - change", "inputs")]
     [InlineData("schema: output.schema.json", "schema: ../shared/schema.json", "output.schema")]
     [InlineData("schema: output.schema.json", "schema: output.schema.yaml", "output.schema")]
-    [InlineData("read: [repo]", "read: [network]", "permissions.read")]
     [InlineData("max_turns: 20", "max_turns: 0", "budget.max_turns")]
-    [InlineData("  - repo_summary", "  - diff", "inputs")]
     public void Invalid_values_are_reported_at_their_path(string find, string replace, string expectedPath)
     {
         var yaml = ValidManifest.Replace(find, replace);
@@ -136,12 +146,36 @@ public class ToolManifestParserTests
         Assert.Contains(result.Errors, e => e.Path == expectedPath);
     }
 
-    [Fact]
-    public void Reviewer_without_output_schema_is_invalid()
+    [Theory]
+    [InlineData("findings")]
+    [InlineData("verdict")]
+    [InlineData("json")]
+    public void Structured_output_needs_a_schema(string format)
     {
-        var result = ToolManifestParser.Parse(ValidManifest.Replace("  schema: output.schema.json", ""));
+        var yaml = ValidManifest.Replace("format: findings", $"format: {format}").Replace("  schema: output.schema.json\n", "");
+
+        var result = ToolManifestParser.Parse(yaml);
 
         Assert.Contains(result.Errors, e => e.Path == "output.schema");
+    }
+
+    [Fact]
+    public void Text_output_has_no_schema()
+    {
+        var result = ToolManifestParser.Parse(ValidManifest.Replace("format: findings", "format: text"));
+
+        Assert.Contains(result.Errors, e => e.Path == "output.schema");
+        Assert.True(ToolManifestParser.Parse(ValidManifest.Replace("format: findings", "format: text").Replace("  schema: output.schema.json\n", "")).IsValid);
+    }
+
+    [Theory]
+    [InlineData("haiku")]
+    [InlineData("claude-opus-5-5")]
+    [InlineData("claude-opus-5-5[1m]")]
+    [InlineData("us.anthropic.claude-sonnet-5-5")]
+    public void Model_names_and_ids_are_accepted(string model)
+    {
+        Assert.True(ToolManifestParser.Parse(ValidManifest.Replace("model: sonnet", $"model: {model}")).IsValid);
     }
 
     [Fact]

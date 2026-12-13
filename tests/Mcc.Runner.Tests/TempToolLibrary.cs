@@ -23,14 +23,11 @@ internal sealed class TempToolLibrary : IDisposable
     public static string Manifest(string id, string version = "1.0.0") => $"""
         id: {id}
         version: {version}
-        type: reviewer
         description: Test reviewer.
-        inputs: [diff]
+        inputs: [change]
         output:
+          format: findings
           schema: output.schema.json
-          kind: findings
-        permissions:
-          outputs: [pr_review_comment]
         """;
 
     public static string Skill(string name) => $"""

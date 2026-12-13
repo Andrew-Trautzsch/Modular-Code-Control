@@ -4,7 +4,9 @@ using Mcc.Api.Auth;
 using Mcc.Api.Data;
 using Mcc.Api.Endpoints;
 using Mcc.Api.Ingestion;
+using Mcc.Api.Settings;
 using Mcc.Core;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -19,12 +21,41 @@ builder.Services.AddScoped<Mcc.Api.Tools.ToolPublisher>();
 builder.Services.AddScoped<Mcc.Api.Tools.ToolEditor>();
 builder.Services.AddScoped<Mcc.Api.Instances.InstanceConfigs>();
 
-// Pull requests for promoted tools and saved instance configs (GitHub:Token from user-secrets).
+// Settings made in the dashboard (Claude account, GitHub sign-in). Secrets are encrypted with Data Protection keys kept
+// on this machine, outside the database (Secrets:KeysDirectory; protected with DPAPI on Windows).
+var keysDirectory = builder.Configuration["Secrets:KeysDirectory"] is { Length: > 0 } keys
+    ? keys
+    : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MCC", "keys");
+var dataProtection = builder.Services.AddDataProtection().SetApplicationName("mcc").PersistKeysToFileSystem(new DirectoryInfo(keysDirectory));
+if (OperatingSystem.IsWindows())
+{
+    dataProtection.ProtectKeysWithDpapi();
+}
+
+builder.Services.AddScoped<SettingsStore>();
+builder.Services.AddSingleton<ClaudeAccountOptions>();
+builder.Services.AddSingleton<IClaudeCheck, ClaudeCodeCheck>();
+builder.Services.AddScoped<ClaudeAccount>();
+
+// GitHub: the signed-in account (or GitHub:Token from user-secrets) opens pull requests for promoted tools and saved
+// instance configs, and lists repositories.
 var gitHubHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
+builder.Services.AddSingleton<GitHubAccount>();
+builder.Services.AddSingleton<IGitHubTokenSource>(services => services.GetRequiredService<GitHubAccount>());
+builder.Services.AddSingleton<GitHubSignInFlows>();
+builder.Services.AddSingleton(services =>
+{
+    var configuration = services.GetRequiredService<IConfiguration>();
+    return new Mcc.GitHub.GitHubAccountApi(
+        gitHubHttp,
+        configuration["GitHub:WebUrl"] is { Length: > 0 } web ? new Uri(web) : null,
+        configuration["GitHub:ApiUrl"] is { Length: > 0 } apiUrl ? new Uri(apiUrl) : null);
+});
+builder.Services.AddScoped<GitHubSignIn>();
 builder.Services.AddSingleton<Mcc.Api.Tools.IToolDelivery>(services =>
-    new Mcc.Api.Tools.GitHubToolDelivery(services.GetRequiredService<IConfiguration>(), gitHubHttp));
+    new Mcc.Api.Tools.GitHubToolDelivery(services.GetRequiredService<IConfiguration>(), gitHubHttp, services.GetRequiredService<IGitHubTokenSource>()));
 builder.Services.AddSingleton<Mcc.Api.Instances.IInstanceDelivery>(services =>
-    new Mcc.Api.Instances.GitHubInstanceDelivery(services.GetRequiredService<IConfiguration>(), gitHubHttp));
+    new Mcc.Api.Instances.GitHubInstanceDelivery(services.GetRequiredService<IConfiguration>(), gitHubHttp, services.GetRequiredService<IGitHubTokenSource>()));
 builder.Services.AddOpenApi();
 
 // Responses use the same snake_case JSON as telemetry.
@@ -45,6 +76,8 @@ if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
     using var scope = app.Services.CreateScope();
     await scope.ServiceProvider.GetRequiredService<MccDbContext>().Database.MigrateAsync();
 }
+
+await app.Services.GetRequiredService<GitHubAccount>().LoadAsync(app.Services, app.Logger, CancellationToken.None);
 
 // The OpenAPI description (/openapi/v1.json): the dashboard's API client is generated from it, and a test keeps the
 // dashboard's copy up to date.
@@ -71,6 +104,7 @@ api.MapToolsEndpoints();
 api.MapToolPackageEndpoints();
 api.MapToolEditingEndpoints();
 api.MapInstanceConfigEndpoints();
+api.MapSettingsEndpoints();
 
 app.Run();
 

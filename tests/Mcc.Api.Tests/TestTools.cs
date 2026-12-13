@@ -20,7 +20,7 @@ internal static class TestTools
             text = relative switch
             {
                 "tool.yaml" => text.Replace("id: security-review", $"id: {toolId}", StringComparison.Ordinal)
-                    .Replace("version: 1.0.0", $"version: {version}", StringComparison.Ordinal),
+                    .ReplaceVersionLine(version),
                 "SKILL.md" => text.Replace("name: security-review", $"name: {toolId}", StringComparison.Ordinal) + extraInstructions,
                 _ => text,
             };
@@ -41,4 +41,11 @@ internal static class TestTools
 
         throw new InvalidOperationException("could not find the repository root (MCC.slnx)");
     }
+}
+
+internal static class ManifestText
+{
+    /// <summary>Replaces the top-level <c>version:</c> line, whatever version the repository's tool is at.</summary>
+    public static string ReplaceVersionLine(this string manifest, string version) =>
+        System.Text.RegularExpressions.Regex.Replace(manifest, "(?m)^version: .*$", $"version: {version}");
 }

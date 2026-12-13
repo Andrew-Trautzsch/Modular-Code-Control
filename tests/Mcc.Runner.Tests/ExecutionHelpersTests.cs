@@ -59,12 +59,12 @@ public class ToolConditionsTests
 
 public class PromptBuilderTests
 {
-    private static ToolPackage Tool(OutputKind kind = OutputKind.Findings) => new()
+    private static ToolPackage Tool(OutputFormat format = OutputFormat.Findings) => new()
     {
         Manifest = new ToolManifest
         {
-            Id = "security-review", Version = "1.0.0", Type = ToolType.Reviewer, Description = "d",
-            Inputs = [ToolInput.Diff], Output = new ToolOutputSpec { Kind = kind, Schema = "s.json" },
+            Id = "security-review", Version = "1.0.0", Description = "d",
+            Inputs = [ToolInputs.Change], Output = new ToolOutputSpec { Format = format, Schema = "s.json" },
         },
         ManifestText = "",
         Skill = new SkillDocument { Name = "security-review", Description = "d", Body = "Look for SQL injection." },
@@ -98,9 +98,23 @@ public class PromptBuilderTests
     }
 
     [Fact]
+    public void The_instructions_describe_the_tools_abilities()
+    {
+        static string For(params ToolAbility[] abilities) => string.Join(" | ", PromptBuilder.AbilityRules(abilities));
+
+        Assert.Contains("You cannot change files", For(ToolAbility.Read), StringComparison.Ordinal);
+        Assert.Contains("read and change files", For(ToolAbility.Read, ToolAbility.Edit), StringComparison.Ordinal);
+        Assert.Contains("Don't commit", For(ToolAbility.Edit), StringComparison.Ordinal);
+        Assert.Contains("run shell commands", For(ToolAbility.Run), StringComparison.Ordinal);
+        Assert.Contains("web", For(ToolAbility.Web), StringComparison.Ordinal);
+        Assert.Contains("no tools", For(), StringComparison.Ordinal);
+        Assert.Contains("You cannot change files", PromptBuilder.BuildInstructions(Tool()), StringComparison.Ordinal); // default: read
+    }
+
+    [Fact]
     public void Verdict_tools_are_told_to_return_a_verdict()
     {
-        Assert.Contains("`verdict`", PromptBuilder.BuildInstructions(Tool(OutputKind.Verdict)), StringComparison.Ordinal);
+        Assert.Contains("`verdict`", PromptBuilder.BuildInstructions(Tool(OutputFormat.Verdict)), StringComparison.Ordinal);
         Assert.DoesNotContain("`verdict`", PromptBuilder.BuildInstructions(Tool()), StringComparison.Ordinal);
     }
 
@@ -147,9 +161,9 @@ public class OutputValidatorTests
         { "file": "a.cs", "line_start": 1, "severity": "low", "category": "style", "confidence": 0.5, "title": "t", "message": "m" }
         """;
 
-    private static ToolPackage Tool(OutputKind kind = OutputKind.Findings) => new()
+    private static ToolPackage Tool(OutputFormat format = OutputFormat.Findings) => new()
     {
-        Manifest = new ToolManifest { Id = "t", Version = "1.0.0", Output = new ToolOutputSpec { Kind = kind } },
+        Manifest = new ToolManifest { Id = "t", Version = "1.0.0", Output = new ToolOutputSpec { Format = format } },
         ManifestText = "",
         Skill = new SkillDocument { Name = "t", Description = "d", Body = "b" },
         SkillText = "",
@@ -204,16 +218,16 @@ public class OutputValidatorTests
     [Fact]
     public void Verdicts_are_read()
     {
-        var result = OutputValidator.Validate(Tool(OutputKind.Verdict), Ok("""{ "verdict": "fail", "reason": "r", "findings": [] }"""), null);
+        var result = OutputValidator.Validate(Tool(OutputFormat.Verdict), Ok("""{ "verdict": "fail", "reason": "r", "findings": [] }"""), null);
 
         Assert.True(result.IsValid, string.Join("; ", result.Errors));
         Assert.Equal(Verdict.Fail, result.Verdict);
     }
 
     [Fact]
-    public void Unsupported_output_kinds_are_invalid()
+    public void Output_formats_the_runner_cant_use_yet_are_invalid()
     {
-        var result = OutputValidator.Validate(Tool(OutputKind.Patch), Ok("diff"), null);
+        var result = OutputValidator.Validate(Tool(OutputFormat.Text), Ok("some text"), null);
 
         Assert.False(result.IsValid);
         Assert.Contains("not supported", result.Errors[0], StringComparison.Ordinal);

@@ -1,17 +1,15 @@
-# Generator template. Copy this folder to tools/<your-tool-id>/ and replace every TODO.
-# Note: the runner does not execute generators yet (only reviewers and gates). The format is ready for when it does.
+# Generator starting point. Copy this folder to tools/<your-tool-id>/ and replace every TODO.
+# Writes new files (tests, docs, a plan) in the workspace and answers with a short summary. Note: the runner runs text
+# output from pipelines v2 on (ADR-0008); until then it reports this tool's output as unsupported.
 id: example-generator           # TODO: must match the folder name and SKILL.md name
 version: 0.1.0
-type: generator
 description: TODO one sentence on what this generator produces.
+abilities: [read, edit]
 inputs:
-  - diff
+  - task                        # what to generate
+  - change                      # optional context: the change it relates to
 output:
-  schema: output.schema.json
-  kind: artifact
-permissions:
-  read: [repo]
-  outputs: []
+  format: text
 budget:
   max_turns: 30
   timeout_seconds: 900

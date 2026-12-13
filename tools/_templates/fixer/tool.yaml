@@ -1,17 +1,14 @@
-# Fixer template. Copy this folder to tools/<your-tool-id>/ and replace every TODO.
-# Note: the runner does not execute fixers yet (only reviewers and gates). The format is ready for when it does.
+# Fixer starting point. Copy this folder to tools/<your-tool-id>/ and replace every TODO.
+# Edits files in the workspace and answers with a short summary. Note: the runner runs text output from pipelines v2
+# on (ADR-0008); until then it reports this tool's output as unsupported.
 id: example-fixer               # TODO: must match the folder name and SKILL.md name
 version: 0.1.0
-type: fixer
 description: TODO one sentence on what this fixer changes.
+abilities: [read, edit]
 inputs:
-  - diff
+  - change
 output:
-  schema: output.schema.json
-  kind: patch
-permissions:
-  read: [repo]
-  outputs: []                   # applying patches will be a separate approved output
+  format: text                  # the summary of what was changed; the changes themselves are recorded as a diff
 budget:
   max_turns: 30
   timeout_seconds: 900

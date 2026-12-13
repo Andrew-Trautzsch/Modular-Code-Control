@@ -1,21 +1,30 @@
-# Tool templates
+# Tool starting points
 
-Starting points for the four tool types. MCC skips this folder (it starts with `_`).
+Tools have no types (ADR-0008): a tool is any agent task, described by its abilities, inputs, and output format. These folders are starting points for four common shapes. MCC skips this folder (it starts with `_`).
 
-| Template | Output | Runner support |
-|---|---|---|
-| `reviewer/` | `findings` | yes |
-| `gate/` | `verdict` (+ optional findings) | yes |
-| `fixer/` | `patch` | format only, not executed yet |
-| `generator/` | `artifact` | format only, not executed yet |
+| Folder | Abilities | Output | What MCC can do with it |
+|---|---|---|---|
+| `reviewer/` | read | `findings` | Post PR comments; measure findings per tool version |
+| `gate/` | read | `verdict` (+ optional findings) | Set a commit status that can block a merge |
+| `fixer/` | read, edit | `text` | Record the files it changed as a diff (pipelines v2) |
+| `generator/` | read, edit | `text` | Record the files it wrote as a diff (pipelines v2) |
+
+Until the pipelines v2 runner arrives, only `findings` and `verdict` tools run; `text` and `json` output is reported as unsupported.
 
 ## Make a new tool
 
-1. Copy a template folder to `tools/<tool-id>/`, e.g. `tools/migration-check/`.
+1. Copy a folder to `tools/<tool-id>/`, e.g. `tools/migration-check/`.
 2. Set the same id in three places: the folder name, `id` in `tool.yaml`, and `name` in `SKILL.md`.
-3. Replace every `TODO`.
+3. Replace every `TODO`, and set `abilities`, `inputs`, `output.format`, and (optionally) `model`.
 4. Run `mcc validate` (or `mcc tools list`).
+
+`tool.yaml` keys:
+
+- `abilities`: `read`, `edit`, `run` (shell commands), `web`. Default `[read]`; `[]` for none.
+- `inputs`: `task`, `change`, `files`, or GitHub data MCC fetches (`github:pr`, `github:comments`, `github:reviews`, `github:issues`, `github:checks`).
+- `output.format`: `text`, `json`, `findings`, or `verdict`; `json`, `findings`, and `verdict` need `output.schema`.
+- `model`: the model the tool prefers (a pipeline can override it).
 
 Every change to a tool should bump `version` in `tool.yaml`. Results are attributed to the exact tool content (its content hash) either way, but the version is what people read.
 
-Keep reviewer and gate `output.schema.json` files in sync with MCC's finding contract (PROJECT_CONTEXT.md section 6.4). MCC validates against both, so a looser schema doesn't let invalid findings through; it only means the agent finds out later.
+Keep `findings` and `verdict` schemas in sync with MCC's finding contract (PROJECT_CONTEXT.md section 6.4). MCC validates against both, so a looser schema doesn't let invalid findings through; it only means the agent finds out later.

@@ -17,6 +17,9 @@ export const keys = {
   toolCheck: (id: string, files: Schemas["ToolFileDto"][]) => ["tool-check", id, files] as const,
   delivery: ["delivery"] as const,
   instanceCheck: (yaml: string) => ["instance-check", yaml] as const,
+  claudeSettings: ["settings", "claude"] as const,
+  gitHubSettings: ["settings", "github"] as const,
+  gitHubRepositories: ["github", "repositories"] as const,
 };
 
 /** How often pages refresh while a run they show is still in progress. */
@@ -209,5 +212,87 @@ export function useSaveInstanceConfig() {
   return useMutation({
     mutationFn: (request: Schemas["SaveInstanceRequest"]) => unwrap(api.POST("/api/instance-configs", { body: request })),
     onSuccess: () => client.invalidateQueries({ queryKey: keys.instances }),
+  });
+}
+
+/** The Claude account runs started by the dashboard use (only a hint of it: the API never returns the token). */
+export function useClaudeSettings() {
+  return useQuery({ queryKey: keys.claudeSettings, queryFn: () => unwrap(api.GET("/api/settings/claude")) });
+}
+
+export function useSaveClaudeCredential() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (request: Schemas["SaveClaudeCredentialRequest"]) => unwrap(api.PUT("/api/settings/claude", { body: request })),
+    onSuccess: (settings) => client.setQueryData(keys.claudeSettings, settings),
+  });
+}
+
+export function useRemoveClaudeCredential() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => unwrap(api.DELETE("/api/settings/claude")),
+    onSuccess: (settings) => client.setQueryData(keys.claudeSettings, settings),
+  });
+}
+
+/** One tiny request with the stored account, to show whether it works (uses a little of its usage). */
+export function useCheckClaudeCredential() {
+  return useMutation({ mutationFn: () => unwrap(api.POST("/api/settings/claude/check")) });
+}
+
+export function useGitHubSettings() {
+  return useQuery({ queryKey: keys.gitHubSettings, queryFn: () => unwrap(api.GET("/api/settings/github")) });
+}
+
+/** Signing in or out changes whether promoting and saving open pull requests, so those queries refresh too. */
+function useGitHubChanged() {
+  const client = useQueryClient();
+  return (settings: Schemas["GitHubSettings"]) => {
+    client.setQueryData(keys.gitHubSettings, settings);
+    void client.invalidateQueries({ queryKey: keys.delivery });
+    void client.invalidateQueries({ queryKey: keys.gitHubRepositories });
+  };
+}
+
+export function useSetGitHubClientId() {
+  const changed = useGitHubChanged();
+  return useMutation({
+    mutationFn: (clientId: string) => unwrap(api.PUT("/api/settings/github/client-id", { body: { client_id: clientId } })),
+    onSuccess: changed,
+  });
+}
+
+export function useStartGitHubSignIn() {
+  return useMutation({ mutationFn: () => unwrap(api.POST("/api/settings/github/sign-in")) });
+}
+
+/** Asks once whether the person approved the sign-in on github.com. */
+export function usePollGitHubSignIn() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (flowId: string) => unwrap(api.POST("/api/settings/github/sign-in/{flowId}", { params: { path: { flowId } } })),
+    onSuccess: (poll) => {
+      if (poll.status === "signed_in") {
+        void client.invalidateQueries({ queryKey: keys.gitHubSettings });
+        void client.invalidateQueries({ queryKey: keys.delivery });
+        void client.invalidateQueries({ queryKey: keys.gitHubRepositories });
+      }
+    },
+  });
+}
+
+export function useSignOutGitHub() {
+  const changed = useGitHubChanged();
+  return useMutation({ mutationFn: () => unwrap(api.DELETE("/api/settings/github/sign-in")), onSuccess: changed });
+}
+
+/** Repositories the signed-in account can access, most recently updated first. */
+export function useGitHubRepositories(enabled: boolean) {
+  return useQuery({
+    queryKey: keys.gitHubRepositories,
+    queryFn: () => unwrap(api.GET("/api/github/repositories")),
+    enabled,
+    staleTime: 60_000,
   });
 }

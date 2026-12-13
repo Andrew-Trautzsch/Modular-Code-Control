@@ -29,7 +29,7 @@ public sealed class ToolsListCommand(IAnsiConsole console) : AsyncCommand<Common
         var table = new Table().Border(TableBorder.Rounded).AddColumns(
             new TableColumn("Tool").NoWrap(),
             new TableColumn("Version").NoWrap(),
-            new TableColumn("Type").NoWrap(),
+            new TableColumn("Abilities").NoWrap(),
             new TableColumn("Output").NoWrap(),
             new TableColumn("Hash").NoWrap(),
             new TableColumn("Description"));
@@ -42,8 +42,8 @@ public sealed class ToolsListCommand(IAnsiConsole console) : AsyncCommand<Common
                 table.AddRow(
                     Markup.Escape(m.Id),
                     Markup.Escape(m.Version),
-                    m.Type!.Value.ToSnakeCase(),
-                    m.Output!.Kind!.Value.ToSnakeCase(),
+                    m.Abilities.Count == 0 ? "[grey]none[/]" : string.Join(", ", m.Abilities.Select(a => a.ToSnakeCase())),
+                    m.Output.Format.ToSnakeCase(),
                     $"[grey]{result.Package.ContentHash[..12]}[/]",
                     Markup.Escape(m.Description));
             }
