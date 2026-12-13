@@ -1,0 +1,12 @@
+# Example tool: the first step of the dev-feature pipeline (.mcc/instances/dev-feature.yaml).
+id: discover
+version: 1.0.0
+description: Finds the parts of the repository a task touches and explains how they work now, for the tools after it.
+model: haiku                    # reading and summarizing; a pipeline can ask for a stronger model
+abilities: [read]
+inputs: [task]
+output:
+  format: text
+budget:
+  max_turns: 30
+  timeout_seconds: 600

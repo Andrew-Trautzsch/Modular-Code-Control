@@ -158,7 +158,52 @@ export interface paths {
             };
         };
         put?: never;
-        post?: never;
+        /**
+         * Run a saved pipeline now
+         * @description Queues a run of the pipeline's latest saved version, in local mode (nothing is posted to GitHub), with the Claude account from the Settings page. It runs in an empty temporary folder, or in a temporary checkout of a branch or pull request made with the GitHub sign-in. 202 with the run's id; the run appears under /api/runs/{id} once it starts, and /api/runs/{id}/launch says where it is meanwhile. Problems that can be seen up front are refused (400).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["StartRunRequest"];
+                };
+            };
+            responses: {
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StartRunResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -191,6 +236,54 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["RunDetail"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/{id}/launch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where a run started from the dashboard is: queued, preparing, running, finished, or failed
+         * @description 404 for runs this API didn't start (or after it restarted).
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LaunchStatus"];
                     };
                 };
                 /** @description Not Found */
@@ -1612,6 +1705,263 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/watches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The repositories pipelines watch
+         * @description Optionally only one pipeline's (instance_id).
+         */
+        get: {
+            parameters: {
+                query?: {
+                    instance_id?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WatchSummary"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Watch a repository's pull requests with a pipeline
+         * @description Checks the repository right away with the GitHub sign-in, which notes the pull requests already open; they don't run. After that, new pull requests and new pushes run the pipeline, as its triggers.repo.pull_request says. 400 when the pipeline can't run from a watch or the repository can't be read; 409 when the pipeline already watches it.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateWatchRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WatchDetail"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/watches/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A watch, the pull requests it has seen, and what it did about them */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WatchDetail"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        /** Stop watching (the runs it started stay) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /**
+         * Pause or resume a watch, or turn posting results on or off
+         * @description Resuming starts over from the pull requests open at that point.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateWatchRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WatchDetail"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/watches/{id}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check the repository now instead of waiting for the next regular check */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WatchDetail"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1652,6 +2002,13 @@ export interface components {
             /** Format: date-time */
             updated_at: null | string;
         };
+        CreateWatchRequest: {
+            /** Format: uuid */
+            instance_id: string;
+            repo: string;
+            /** @default false */
+            post_results: boolean;
+        };
         DeliveryStatus: {
             tools: components["schemas"]["DeliveryTarget"];
             instances: components["schemas"]["DeliveryTarget"];
@@ -1661,6 +2018,16 @@ export interface components {
             target: null | string;
             reason: null | string;
         };
+        FileChange: {
+            path: string;
+            status: components["schemas"]["FileChangeStatus"];
+            /** Format: int32 */
+            added: null | number;
+            /** Format: int32 */
+            removed: null | number;
+        };
+        /** @enum {unknown} */
+        FileChangeStatus: "added" | "modified" | "deleted";
         FindingDetail: {
             /** Format: uuid */
             id: string;
@@ -1830,6 +2197,18 @@ export interface components {
             /** Format: int32 */
             findings: number;
         };
+        /** @enum {unknown} */
+        LaunchState: "queued" | "preparing" | "running" | "finished" | "failed" | "superseded";
+        LaunchStatus: {
+            /** Format: uuid */
+            run_id: string;
+            pipeline: string;
+            state: components["schemas"]["LaunchState"];
+            target: null | string;
+            error: null | string;
+            /** Format: date-time */
+            queued_at: string;
+        };
         OutputDetail: {
             /** Format: uuid */
             id: string;
@@ -1840,7 +2219,7 @@ export interface components {
             executed_at: string;
         };
         /** @enum {unknown} */
-        OutputFormat: "text" | "json" | "findings" | "verdict";
+        OutputFormat: "text" | "json" | "findings" | "verdict" | null;
         PromoteResponse: {
             version: components["schemas"]["ToolVersionChange"];
             previously_live: null | string;
@@ -1875,6 +2254,14 @@ export interface components {
             event_id: null | string;
             error: string;
         };
+        /** @enum {unknown} */
+        Relation: "independent" | "continue" | "pipe" | null;
+        RunChangesDetail: {
+            workspace: components["schemas"]["WorkspaceMode"];
+            files: components["schemas"]["FileChange"][];
+            diff: null | string;
+            diff_truncated: boolean;
+        };
         RunCounts: {
             /** Format: int32 */
             succeeded: number;
@@ -1901,6 +2288,9 @@ export interface components {
             skipped: components["schemas"]["SkipDetail"][];
             findings: components["schemas"]["FindingDetail"][];
             outputs: components["schemas"]["OutputDetail"][];
+            task?: null | string;
+            changes?: null | components["schemas"]["RunChangesDetail"];
+            watch?: null | components["schemas"]["RunWatch"];
         };
         /** @enum {unknown} */
         RunMode: "repo" | "local";
@@ -1935,6 +2325,15 @@ export interface components {
             /** Format: int32 */
             findings: number;
         };
+        RunWatch: {
+            /** Format: uuid */
+            watch_id: string;
+            repo: string;
+            /** Format: int32 */
+            pull_request: number;
+            event: string;
+            post_results: boolean;
+        };
         SaveCandidateRequest: {
             files: components["schemas"]["ToolFileDto"][];
             /** Format: uuid */
@@ -1967,9 +2366,24 @@ export interface components {
             stage: string;
             reason: components["schemas"]["SkipReason"];
             detail: null | string;
+            /** Format: int32 */
+            step?: null | number;
         };
         /** @enum {unknown} */
         SkipReason: "condition" | "adaptive" | "budget" | "missing_input" | "earlier_step_failed" | "no_earlier_result";
+        StartRunRequest: {
+            /** Format: uuid */
+            instance_id: string;
+            repo?: null | string;
+            branch?: null | string;
+            /** Format: int32 */
+            pull_request?: null | number;
+            task?: null | string;
+        };
+        StartRunResponse: {
+            /** Format: uuid */
+            run_id: string;
+        };
         /** @enum {unknown} */
         ToolAbility: "read" | "edit" | "run" | "web";
         ToolAbout: {
@@ -2029,6 +2443,16 @@ export interface components {
             /** Format: double */
             cost_usd: null | number;
             is_shadow: boolean;
+            /** Format: int32 */
+            step?: null | number;
+            relation?: null | components["schemas"]["Relation"];
+            session_id?: null | string;
+            abilities?: null | components["schemas"]["ToolAbility"][];
+            output_format?: null | components["schemas"]["OutputFormat"];
+            output?: null | string;
+            denied_tools?: null | string[];
+            changed_files?: null | components["schemas"]["FileChange"][];
+            changes_shared?: null | boolean;
         };
         ToolSummary: {
             id: string;
@@ -2097,6 +2521,10 @@ export interface components {
             version: components["schemas"]["ToolVersionDetail"];
             recent_runs: components["schemas"]["VersionRun"][];
         };
+        UpdateWatchRequest: {
+            enabled?: null | boolean;
+            post_results?: null | boolean;
+        };
         ValidationError: {
             path: string;
             message: string;
@@ -2128,6 +2556,60 @@ export interface components {
             /** Format: date-time */
             last_used_at: null | string;
         };
+        WatchDetail: {
+            watch: components["schemas"]["WatchSummary"];
+            pull_requests: components["schemas"]["WatchedPullRequestDto"][];
+            events: components["schemas"]["WatchEventDto"][];
+        };
+        WatchedPullRequestDto: {
+            /** Format: int32 */
+            number: number;
+            title: string;
+            author: null | string;
+            head_sha: string;
+            draft: boolean;
+            open: boolean;
+            /** Format: date-time */
+            last_seen_at: string;
+        };
+        WatchEventDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            number: number;
+            event: string;
+            head_sha: string;
+            /** Format: date-time */
+            detected_at: string;
+            outcome: components["schemas"]["WatchEventOutcome"];
+            detail: null | string;
+            /** Format: uuid */
+            run_id: null | string;
+            run_status?: null | components["schemas"]["RunStatus"];
+        };
+        /** @enum {unknown} */
+        WatchEventOutcome: "detected" | "started" | "not_triggered" | "draft" | "superseded" | "limit_reached" | "not_started";
+        WatchSummary: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            instance_id: string;
+            pipeline: string;
+            repo: string;
+            enabled: boolean;
+            post_results: boolean;
+            triggers: string[];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            checked_at: null | string;
+            last_error: null | string;
+            /** Format: int32 */
+            open_pull_requests: number;
+            last_event: null | components["schemas"]["WatchEventDto"];
+        };
+        /** @enum {unknown} */
+        WorkspaceMode: "in_place" | "isolated";
     };
     responses: never;
     parameters: never;

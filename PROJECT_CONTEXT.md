@@ -331,11 +331,11 @@ budget:
 - **Defaults filled in by the parser:** inside a car, `after: continue`, or `pipe` after a step with several tools; a car's first step takes the car's `after` (default `independent`). The first car can't continue or pipe.
 - **Rules it checks:** `continue` needs a single-tool step before it ("use pipe" otherwise) and can't set a model (it keeps the session's); `after` on a car's first-step tool belongs on the car; a `parallel:` group has at least two different tools; a step is `tool:` or `parallel:`, not both. Errors name their YAML path, e.g. `cars[0].steps[1].parallel[0].after`.
 - YAML keys and enum values are snake_case; unknown keys are errors. `selection: adaptive` is accepted but behaves like `all`. `shadow:` is gone until milestone 7 designs shadow runs.
-- Examples in this repository: `pr-review` (two reviewers in one parallel step, `input.change: required`), `demo-mock` (the same with the mock adapter), and `hello-opposite` (two text tools, the second piped from the first; no change, no task, `track: none`).
+- Examples in this repository: `pr-review` (two reviewers in one parallel step, `input.change: required`), `demo-mock` (the same with the mock adapter), `hello-opposite` (two text tools, the second piped from the first; no change, no task, `track: none`), and `dev-feature` (a development pipeline: `discover` then `plan` continuing its conversation, `implement` piped the plan with edit and run abilities, and `review-changes` piped the result, returning a verdict; task required).
 
 ### 7.2 Modes
 
-- **`repo` mode**: triggered by repository events. First implementation: a GitHub Action that runs `mcc run <pipeline> --mode repo` with PR context. Posts approved outputs via the GitHub API, and gives tools with `github:` inputs that pull request's data.
+- **`repo` mode**: triggered by repository events. First implementation: a GitHub Action that runs `mcc run <pipeline> --mode repo` with PR context. Posts approved outputs via the GitHub API, and gives tools with `github:` inputs that pull request's data. Second, for repositories the private Action can't serve: **watches** in the dashboard (milestone 6, ADR-0009), which poll a repository's pull requests and run the pipeline from the API, posting only when the watch allows it.
 - **`local` mode**: `mcc run <pipeline> [--task <text> | --task-file <path>] [--diff <ref>] [--pr <number>]`. Prints each tool's text answers and the findings, and lists each tool run's Claude session (`claude --resume <id>`). `--pr` fetches GitHub data for that pull request in the repository's origin, with `GITHUB_TOKEN` or `GH_TOKEN`. Telemetry is always written to a local JSONL buffer first and uploaded when `MCC_API_URL` is set (`mcc telemetry flush` uploads what was missed). The CLI (`mcc run`, `mcc validate`, `mcc tools list`) is documented in README.md, including where it looks for tools, pipelines, and telemetry, and its exit codes (0 ok, 1 failed, 2 partial, 3 gate failed).
 
 Agent sessions are **headless first** (the runner drives the agent and receives structured output). **Interactive** use, where a developer invokes a tool as a skill inside their own agent session and findings are submitted back to MCC (e.g. `mcc submit` or an MCP server) for validation and telemetry, is planned after headless works.
@@ -383,7 +383,7 @@ Implementation notes (`PipelineRunner`; v1 in milestone 1 step 5, v2 in mileston
   Texts are cut at 4,000 characters each and 60,000 in all. In Actions, `issues` and `checks` need `issues: read` and `checks: read` in the workflow.
 - **Validation:** text must not be empty; json must parse and match the tool's schema; findings and verdicts must match the tool's schema, then MCC's finding contract. Adapter failures and invalid output both give `valid_output: false` with the errors recorded. A run is `succeeded` only if every executed tool returned valid output and every approved output was published.
 - **Findings:** `in_diff` = overlaps a diff hunk's new-side range (context lines included, matching what GitHub accepts comments on). The fingerprint snippet is read from the working tree, fresh for each step since earlier steps may have changed files; a path that doesn't exist (or would leave the repo) gives an empty snippet. Exact duplicates within one tool run (same fingerprint, lines, title) are dropped.
-- **Telemetry** goes through `ITelemetrySink`. `JsonlTelemetrySink` writes `events.jsonl` plus `snapshots.txt` (content hashes already recorded) in a directory. Outputs, the task, and the run's diff are capped at 100,000 characters and redacted. Not done yet: storing outputs and changes in the database (step 7).
+- **Telemetry** goes through `ITelemetrySink`. `JsonlTelemetrySink` writes `events.jsonl` plus `snapshots.txt` (content hashes already recorded) in a directory. Outputs, the task, and the run's diff are capped at 100,000 characters and redacted. The API stores all of it (milestone 5 step 7, §8).
 - **Workspace** (`Mcc.Runner/Workspace`, milestone 5 step 6).
   - **Snapshots** are taken only when a tool can change files (abilities `edit` or `run`) and the folder is in a git repository: before the first step, and after each step where such a tool ran.
     - A snapshot is every file that isn't ignored, tracked or not, written as a git tree through a temporary copy of the index. The branch, the real index (staged changes), and the history are never touched.
@@ -493,7 +493,7 @@ Events are JSON with snake_case fields and a `type` field naming the event. `too
 | `run.changes` | workspace (`in_place`, `isolated`), files (path, status, added, removed), diff (unified, 3 lines of context, capped at 100,000 characters, redacted), diff_truncated. Only for runs with a tool that can change files, in git |
 | `run.completed` | status (`succeeded`, `partial`, `failed`), duration_ms, usage (optional), error |
 
-Fields added by pipelines v2 (step, relation, session_id, abilities, output_format, output, denied_tools, changed_files, changes_shared, task) are optional, so format v1 events still read. The API stores them from milestone 5 step 7; until then it ignores them.
+Fields added by pipelines v2 (step, relation, session_id, abilities, output_format, output, denied_tools, changed_files, changes_shared, task) are optional, so format v1 events still read. The API stores them (milestone 5 step 7): new nullable columns on `runs` (task, workspace, changed_files_json, diff, diff_truncated), `tool_runs` (step, relation, session_id, abilities, output_format, output, denied_tools, changed_files_json, changes_shared), and `tool_skips` (step); `GET /api/runs/{id}` returns them, with nulls for older runs.
 
 Usage totals only include a field (tokens, cost) if every tool run reported it; otherwise the total is unknown rather than an undercount.
 
@@ -532,6 +532,9 @@ benchmark_results(id, case_id, tool_version_id, run_id, detected, matching_findi
 experiments(id, live_tool_version_id, candidate_tool_version_id, type[regression|shadow], status, summary_json)
 proposals(id, tool_id, base_version_id, candidate_version_id, rationale, status, reviewed_by)
 manual_labels(finding_id, label, labeled_by, labeled_at)   # for label-reliability checks
+watches(id, instance_id, repo, enabled, post_results, created_at, checked_at, e_tag, last_error)                  # milestone 6
+watched_pull_requests(watch_id, number, head_sha, draft, open, title, author, first_seen_at, last_seen_at)
+watch_events(id, watch_id, number, event, head_sha, detected_at, outcome[started|not_triggered|draft|superseded|limit_reached|not_started|detected], detail, run_id)
 ```
 
 `tool_versions` is unique on `(tool_id, content_hash)`; importing `tool.snapshot` events populates it with `source = imported`.
@@ -679,8 +682,8 @@ Build the evaluation harness so each criterion can be re-run with one command an
 | 2 | **Integration and data** | Done | GitHub Action runs an instance on a PR and posts approved comments; telemetry reaches the dashboard API and is stored; mutation injector produces cases for at least one repo; SZZ miner produces cases for at least one repo |
 | 3 | **Dashboard** | Built; pilot in progress | Instance monitor, run detail, tool library (DB-backed versions), tool editor (creates candidate versions), drag-and-drop instance editor (outputs config); pilot on initial repos |
 | 4 | **Connect** (setup and ease of use) | In progress: steps 1–2 done | The Claude account and GitHub sign-in set up in the dashboard, with no user-secrets or hand-copied tokens. On-demand runs, new tools, and automatic triggers moved to milestones 5–6 |
-| 5 | **Pipelines v2** | In progress: steps 1–3 done | Untyped tools; pipelines as trains of cars with continue / pipe / independent relations; writing (in place, or an optional isolated copy) without permanent actions; a model per tool; tracks (universal tools per pipeline and per car); runs on demand from the dashboard; new tools from the dashboard |
-| 6 | **Automatic runs** | Not started | "Run pipeline X when Y happens in repository Z", pull requests first, set up in one click |
+| 5 | **Pipelines v2** | Done (the default track's wording awaits the developer's review) | Untyped tools; pipelines as trains of cars with continue / pipe / independent relations; writing (in place, or an optional isolated copy) without permanent actions; a model per tool; tracks (universal tools per pipeline and per car); runs on demand from the dashboard; new tools from the dashboard |
+| 6 | **Automatic runs** | Done | "Run pipeline X when Y happens in repository Z", pull requests first: the dashboard watches repositories (ADR-0009) |
 | 7 | **Evaluation and improvement** | Not started | Benchmark runner and per-version metrics first; then evaluating any tool, regression testing, outcome tracking, shadow runs, AI-proposed revisions, adaptive selection, drift alerts |
 | 8 | **Final evaluation and delivery** | Not started | All baselines run; held-out results; label reliability check; report per success criterion; final report, presentation, demo |
 
@@ -782,18 +785,71 @@ The forward plan for this milestone, with each step's details, is in [docs/PLAN.
    - Found and fixed: keeping aligned comment spacing also restored the old indentation of whole-line comments that an edit had moved; it now applies only to comments after content.
    - Checked in Edge with real pointer drags; nothing was saved.
 6. Workspace: snapshots and diffs, undo, isolated worktree. *(done 2026-12-13; §7.3, details in docs/PLAN.md)*
-   - `Snapshots`, `RunWorkspace`, and `RunRecords` in `Mcc.Runner/Workspace`; `changed_files` on `tool.completed` and the new `run.changes` event (stored by the API in the event log, shown from step 7); `mcc diff`, `mcc undo`, `mcc apply`.
+   - `Snapshots`, `RunWorkspace`, and `RunRecords` in `Mcc.Runner/Workspace`; `changed_files` on `tool.completed` and the new `run.changes` event (stored and returned by the API from step 7); `mcc diff`, `mcc undo`, `mcc apply`.
    - Checked live (haiku, a few cents) in a scratch repository: an editing tool changed two files, `mcc diff` and `mcc undo` worked and left `git status` as it was; an isolated run left the folder alone, removed its worktree, and `mcc apply` brought the change in.
-7. API and database: outputs, changes, the run's input; run detail v2.
-8. Dashboard: run on demand, run page v2.
-9. Content: example tools and pipelines (`mcc-default-track` itself came with step 4).
+7. API and database: outputs, changes, the run's input; run detail v2. *(done 2026-12-13)*
+   - Migration `PipelinesV2Runs`: nullable columns for everything telemetry v2 reports (§8). Ingestion fills them; `run.changes` sets the run's workspace, files, and diff.
+   - `GET /api/runs/{id}`: `task`, `changes` (workspace, files, diff, diff_truncated), each tool run's step, relation, session_id, abilities, output_format, output, denied_tools, changed_files, changes_shared, and each skip's step. All new fields are optional in the API description, so older runs and clients are unaffected.
+   - Checked with real data: step 6's live runs imported into the dev API (`mcc telemetry import`) came back with their task, isolated changes and diff, and the tool's car, step, session, abilities, model, and answer.
+8. Dashboard: run on demand, run page v2. *(done 2026-12-13; details in docs/PLAN.md)*
+   - `POST /api/runs` queues a run of a pipeline's latest saved version; `RunLauncher` (a hosted service in the API) runs them one at a time in local mode (nothing posted), with the Settings page's Claude account, in an empty temporary folder or a temporary checkout of a branch or pull request (`GitHubCheckout`, token passed to git only through its environment). Tools come from the database (`DatabaseToolSource`), telemetry goes straight into it (`DatabaseTelemetrySink`), and the folder is deleted afterwards. Problems visible up front are refused with a 400; a failure while preparing (e.g. the clone) is recorded as a failed run. `GET /api/runs/{id}/launch` says where a run is meanwhile.
+   - Dashboard: **Run…** on a pipeline's page; the run page shows the task, the train (cars, steps, each tool run with relation, model, cost, abilities, session id, answer, and changed files; skipped tools in place), and Changes (files, colored diff, and the `mcc undo` / `mcc apply` command for runs made with `mcc`). A just-started run shows where it is until it's recorded.
+   - Checked live: a dashboard run of `demo-mock` on MCC's `feature/pipeline-write` branch cloned with the fallback GitHub token, ran, and recorded its skips (that branch on GitHub equals `main`, so there was no change); `hello-opposite` was refused because no Claude account is set; the new run page shown in Edge.
+9. Content: example tools and pipelines. *(done 2026-12-13)*
+   - Tools `discover`, `plan`, `implement`, `review-changes` (verdict, the gate template's schema) and the `dev-feature` pipeline. Checked live on a scratch Node project with haiku everywhere (about a cent): discover → plan (continued) → implement (added `subtract` with a test, ran `npm test`, 2 passing) → review (pass, one info finding).
+   - `mcc run` and the run page no longer label findings "outside the diff" for runs that compared no change.
+   - `mcc-default-track`'s wording is shown to the developer for review.
+
+### Milestone 6: Automatic runs (watches)
+
+The plan, with each step's details, is in [docs/PLAN.md](docs/PLAN.md); the design is [ADR-0009](docs/adr/0009-watches.md). The MCC repository stays private, so the Action keeps serving the developer's own repositories, and the dashboard watches any repository the GitHub sign-in can read (the developer chose this on 2026-12-13).
+
+1. Watches and pull request detection. *(done 2026-12-13)*
+   - Migration `Watches`: tables `watches`, `watched_pull_requests`, `watch_events` (§9.2).
+   - `Mcc.Api/Watches`:
+     - `PullRequestWatcher`, a hosted service, checks enabled watches every `Watches:IntervalSeconds` (60; `Watches:Poll=false` turns the timer off, as the tests do).
+     - `PullRequestEvents` works out `opened` / `synchronize` / `reopened` / `ready_for_review` from two lists of open pull requests.
+     - `WatchService` covers create, update, and delete.
+   - `GitHubOpenPullRequests` (in `Mcc.GitHub`) lists open pull requests with `If-None-Match`, so an unchanged list is a free 304.
+   - Endpoints: `/api/watches` (list, show, create, `PATCH`, delete, `POST …/check`).
+   - **Rules:**
+     - what's open at a watch's first check, or after resuming, is only noted;
+     - drafts are recorded as `draft` and run when marked ready;
+     - events outside the pipeline's triggers are `not_triggered` (no triggers: all four events);
+     - pipelines needing a task are refused, as are `modes` that don't fit the posting choice;
+     - a repository GitHub can't see is refused, and nothing is kept.
+   - MCC's `pr-review` gained `ready_for_review` in its triggers, like the Action's example.
+   - **Found and fixed (step 8):** a dashboard run counted as finished just before its temporary folder was deleted, which made one test flaky. It's now finished only after cleanup.
+   - **Checked live, read-only:** a watch of BlochSphereAR by the dev database's `pr-review` reached GitHub with the fallback token and found no open pull requests. A second check worked too; the watch was then deleted.
+2. Runs from watches. *(done 2026-12-13; decisions in ADR-0009)*
+   - `RunLauncher.QueueForWatchAsync`: a watch's runs share the Run button's queue (one at a time, temporary checkout of the pull request, compared with its base branch).
+     - Posting off runs in local mode. Posting on runs in repo mode, with a `GitHubPublisher` (behind `IRunPublishers`, so tests never post) on the commit actually checked out.
+     - Trigger `pull_request.<event>`, actor = the pull request's author.
+   - `PullRequestWatcher` queues a run for each event the pipeline triggers on, recording `started` with its `run_id`. It enforces `Watches:DailyRunLimit` (20 per watch per 24 hours; `limit_reached`) and records `not_started` with the reason when a run can't start.
+   - A newer event on the same pull request replaces a queued run that hasn't started (`superseded`; launch state `superseded`, and the run page says it never ran). At startup, runs queued before the API stopped are marked `not_started`.
+   - Tests use a local repository for checkouts, canned agents, and a recording publisher. They cover runs with posting off and on, superseding, the daily limit, and a pipeline that changed so it can't run. Not checked live: that needs a real pull request (step 4).
+3. Dashboard: watches. *(done 2026-12-13; details in docs/PLAN.md)*
+   - Pages `/watches` (every watch) and `/watches/:id`: state, triggers, a posting switch that asks before turning on, Check now, Pause/Resume, Stop watching, events with their runs, and pull requests.
+   - **Watch a repository** dialog (`AddWatchModal`), on the Watches page and a pipeline's new Watches tab. A run started by a watch links to it from its trigger.
+   - API: `run_status` on watch events, and `watch` on `GET /api/runs/{id}`. `unwrapEmpty` in the dashboard's client handles 204 answers.
+   - Checked in Edge against the dev API with a read-only watch of BlochSphereAR, deleted afterwards.
+4. **Live trial and wrap-up.** *(done 2026-12-13, with the developer's OK)*
+   - **The trial,** on BlochSphereAR with the dev database's `pr-review` (Sonnet) and the fallback GitHub token. Test commits carried `[skip ci]`, so the repository's own Action didn't review them too.
+     - **Posting off:** test PR #5 (two planted bugs) was seen as `opened` on Check now. Its run was local mode, `pull_request.opened`, with you as the actor, compared with `origin/main`. correctness-review found both bugs; nothing was posted; about $0.07.
+     - **Conversion PR #6:** opening it was also seen as `opened`. Its run found nothing (about $0.01).
+     - **Posting on:** a push to #5 fixing one bug was found by the timer 31 seconds later (`synchronize`). Its run was repo mode and posted two inline comments on #5, as the developer, on the reviewed commit: the remaining off-by-one (high) and the empty-list `NaN` (medium). About $0.02.
+     - Then #5 was closed, its branch deleted, and the watch deleted.
+   - **BlochSphereAR PR #6** converts `.mcc/instances/pr-review.yaml` to format v2. It's left open, to be merged together with MCC's merge to `main`.
+   - **Found and fixed:** the Settings page's repository list was cut off at 420px without scrolling (`Table.ScrollContainer` only scrolls sideways). It now scrolls in a `ScrollArea`.
 
 ### Current state and next steps (as of 2026-12-13)
 
 **Where things stand.**
 - Milestones 1–3 are built: Foundations, Integration and data, and the dashboard (Milestone 3 steps 1–8). The pilot (step 9) has started.
 - Milestone 4 (Connect) has its first two steps done: the Claude account and GitHub sign-in, on the Settings page.
-- **Now: milestone 5, pipelines v2.** The design ([ADR-0008](docs/adr/0008-pipelines-v2.md)) is accepted, and steps 2–6 are done: formats, adapter, the runner switch, the editors, and the workspace. Pipelines run as trains of cars everywhere (`mcc`, the API's validation, the Action); the dashboard edits them and creates tools; runs record what they change, which `mcc` can show, undo, or apply. Next is step 7: the API and database store outputs, changes, and the run's input.
+- **Milestone 5, pipelines v2, is done** (all 9 steps; ADR-0008). Pipelines run as trains of cars everywhere (`mcc`, the API's validation, the Action, and the dashboard's Run button); the dashboard edits them, creates tools, and shows each run car by car with its answers and changes; `dev-feature` shows a whole development flow. Open: the developer's review of `mcc-default-track`'s wording.
+- **Milestone 6, automatic runs, is done** (ADR-0009): the dashboard watches repositories' pull requests and runs pipelines on them, posting only when the watch allows it, so MCC stays private. Tried live on BlochSphereAR (PR #5, closed): posting off, then on, with comments posted as the developer.
+- **Next:** commit, then merge `feature/pipeline-write` to MCC's `main` together with BlochSphereAR PR #6 (the pipeline conversion). Then milestone 7.
 - The evaluation and improvement loop (milestone 7), the project's core contribution, hasn't started.
 
 **What's built, and what isn't yet**, measured against the design in §§6–11:
@@ -801,34 +857,45 @@ The forward plan for this milestone, with each step's details, is in [docs/PLAN.
 | Area | Built | Not built yet |
 |---|---|---|
 | Tools (§6) | The package format and its validation; content hash v1; tool format v2 (no types; abilities, inputs, output format, preferred model) with four starting points; the starter reviewers `security-review` and `correctness-review` 1.1.0 (their instructions are still placeholders); `mcc-default-track`; the examples `say-hello` and `say-the-opposite`; versions in the database (observed / candidate / live / retired); publishing, and promoting through a PR | Creating a tool from the dashboard (step 5); `applies_to` is read but not used |
-| Pipeline and CLI (§7) | Pipelines v2: cars, steps, parallel tools, continue / pipe / independent, tracks, a model per tool, the task, the change and file list, GitHub data fetched by MCC, every output format, failure handling; `when.paths_changed`; budget skips; findings with IDs and fingerprints; approved outputs in repo mode; telemetry v2; `mcc run` (with `--task` and `--pr`), `validate`, `tools`, `instances`, `telemetry`; pipelines and tools from the API, falling back to files | Storing outputs and changes in the database (step 7); running on demand from the dashboard, and Undo there (step 8); shadow runs (milestone 7); adaptive selection (`selection: adaptive` behaves like `all`); interactive mode (`mcc submit` or an MCP server) |
+| Pipeline and CLI (§7) | Pipelines v2: cars, steps, parallel tools, continue / pipe / independent, tracks, a model per tool, the task, the change and file list, GitHub data fetched by MCC, every output format, failure handling; `when.paths_changed`; budget skips; findings with IDs and fingerprints; approved outputs in repo mode; telemetry v2; `mcc run` (with `--task` and `--pr`), `validate`, `tools`, `instances`, `telemetry`; pipelines and tools from the API, falling back to files | A dashboard button for undo (the run page shows the `mcc undo` command) and "open a PR with these changes" (later); posting from dashboard runs (they're local); shadow runs (milestone 7); adaptive selection (`selection: adaptive` behaves like `all`); interactive mode (`mcc submit` or an MCP server) |
 | Adapters (§7.4) | `claude-code` (headless; tools from the abilities; sessions kept, continued, and forked) and `mock` | `copilot-cli` and a direct `api` adapter |
-| GitHub (§7.2) | Sign-in from the dashboard (device flow) and the list of the account's repositories; the GitHub Action (repo mode); inline and summary comments, without repeating a finding on later pushes; commit statuses for gates; PRs opened by the dashboard for promoted tools and saved instance configs | A GitHub App or webhook receiver; reading review threads, reactions, and later commits, which outcome tracking needs |
+| GitHub (§7.2) | Sign-in from the dashboard (device flow) and the list of the account's repositories; the GitHub Action (repo mode); inline and summary comments, without repeating a finding on later pushes; commit statuses for gates; PRs opened by the dashboard for promoted tools and saved instance configs; watches that detect pull request activity by polling and run pipelines on it, posting when allowed, managed from the dashboard (milestone 6 steps 1–3) | A live trial on a real pull request (step 4); a GitHub App or webhook receiver (only if the dashboard is hosted); reading review threads, reactions, and later commits, which outcome tracking needs |
 | Telemetry and data (§8, §9.2) | Every §8 event; secret redaction; local buffer, upload, and CI artifact import; PostgreSQL tables for instances, instance versions, tools, tool versions, runs, tool runs, skipped tools, findings, outputs, and raw events | Tables for outcome signals, finding labels, benchmark cases and results, experiments, proposals, and manual labels |
-| Dashboard (§9.1) | 1 Pipeline monitor and run detail; 2 Tool library with version diffs; 3 Tool editor (with the tool.yaml form and New tool) and the pipeline editor (cars and steps); the Settings page (Claude account, GitHub sign-in) | 4 Analytics (so far only per-version counts of runs, invalid outputs, and findings); 5 Experiments; 6 Proposals; 7 Alerts. Hosting and sign-in are deferred by decision (it runs locally) |
+| Dashboard (§9.1) | 1 Pipeline monitor, run on demand (Run…), watches (milestone 6), and the run page v2 (the train, answers, sessions, changes); 2 Tool library with version diffs; 3 Tool editor (with the tool.yaml form and New tool) and the pipeline editor (cars and steps); the Settings page (Claude account, GitHub sign-in) | 4 Analytics (so far only per-version counts of runs, invalid outputs, and findings); 5 Experiments; 6 Proposals; 7 Alerts. Hosting and sign-in are deferred by decision (it runs locally) |
 | Analytics and improvement (§10) | The attribution data every metric depends on: tool version and content hash on every tool run and finding, and the links between PR comments and findings | Outcome tracking and labels (§10.1), metrics (§10.2), regression testing (§10.4), shadow comparison (§10.5), adaptive selection (§10.6), AI-proposed revisions (§10.7), drift detection (§10.8) |
 | Benchmark and evaluation (§10.3, §11) | The case format; the mutation injector (9 operators for C#, JS/TS, and Java); the SZZ miner; 133 cases for BlochSphereAR (115 seeded, 18 historical) | Cases from a C# and a Java repository; the evaluation harness (run tools on cases, score them, write reports to `benchmark/reports/`); the three baselines (no tooling, CodeRabbit, static pipeline); the label-reliability check |
 
 **Code**
 - MCC: `main` = `1ab414e`, pushed. Branch `feature/pipeline-write` = `ee4567e` (local): the handoff docs, milestone 4 steps 1–2, and milestone 5 steps 2–3 (the developer's commit "store accounts in the dashboard and add pipeline format v2").
-- Uncommitted in the working tree: milestone 5 steps 4 (the runner switch), 5 (the editors), and 6 (the workspace), and these docs; see the milestone 5 section above.
-- **Merging to `main` changes CI:** the Action runs `main`, and BlochSphereAR's `.mcc/instances/pr-review.yaml` is still format v1. Its converted file is `examples/github-action/pr-review.yaml`; that PR in BlochSphereAR must be merged together with MCC's merge to `main`.
-- Tests on 2026-12-13, after milestone 5 step 6: `dotnet test --solution MCC.slnx` ran 669 tests, 666 passing and 3 skipped by design (the live Claude calls, which also pass when run explicitly). In `web/dashboard`, 123 vitest tests pass. The warning about the ~3.3 MB Monaco chunk is expected; that chunk is lazy-loaded.
+- Committed by the developer: milestone 5 steps 4–6 (`c7912f7`). Uncommitted in the working tree: milestone 5 steps 7 (storage), 8 (dashboard runs and the run page), and 9 (content), milestone 6 (watches), and these docs.
+- **Merging to `main` changes CI:** the Action runs `main`, and BlochSphereAR's `.mcc/instances/pr-review.yaml` on its `main` is still format v1. **BlochSphereAR PR #6** (branch `mcc/pipeline-v2`, open) converts it; merge it together with MCC's merge to `main`.
+- Tests on 2026-12-13, after milestone 6: `dotnet test --solution MCC.slnx` ran 687 tests, 684 passing and 3 skipped by design (the live Claude calls, which also pass when run explicitly). In `web/dashboard`, 135 vitest tests pass. The warning about the ~3.3 MB Monaco chunk is expected; that chunk is lazy-loaded.
 
 **Pilot repository (BlochSphereAR-Webapp, private).**
 - `main` = `b251d6c` has `.github/workflows/mcc-review.yml` and `.mcc/instances/pr-review.yaml` (`model: default`, format v1), so every PR into `main` is reviewed by the Action, which runs MCC's `main` (also v1 until the merge above). `CLAUDE_CODE_OAUTH_TOKEN` was set as a repository secret in October; re-check it if a run fails to authenticate.
 - Also on `main`: `src/utils/mccDemo.js`, deliberately buggy demo code from October (an off-by-one in `lastItems`, SQL injection in `findUser`). The app doesn't use it; remove it when convenient.
-- Cleaned up on 2026-12-06: the local demo branch with planted bugs was discarded, and test PR #4 was closed (its branch `mcc/instances/pr-review` deleted). Branches `Andrew` and `tmp` are the developer's own; `test/MCC` is merged and can go.
+- Cleaned up on 2026-12-06: the local demo branch with planted bugs was discarded, and test PR #4 was closed (its branch `mcc/instances/pr-review` deleted). On 2026-12-13, watch-trial PR #5 was closed with its two MCC comments, and its branch deleted. PR #6 (the pipeline conversion) is open. Branches `Andrew` and `tmp` are the developer's own; `test/MCC` is merged and can go.
 
 **Local dev database** (reset on 2026-12-13 for format v2)
 - Pipelines: `demo-mock`, `hello-opposite`, and `pr-review` for the MCC repo, version 1 each.
 - Tools, all live: `security-review` and `correctness-review` 1.1.0, `mcc-default-track`, `say-hello`, and `say-the-opposite` 1.0.0.
-- Runs: one `demo-mock` and one `hello-opposite` run from the step 4 checks. (The old stuck run is gone with the reset; backlog 1 still applies to any killed run.)
+- Runs:
+  - one `demo-mock` and one `hello-opposite` run from the step 4 checks;
+  - the three `edit` / `edit-isolated` runs from step 6's live check (imported in step 7; local-only pipelines from a scratch repository);
+  - one dashboard run of `demo-mock` from step 8;
+  - the three `pr-review` runs from milestone 6's trial (BlochSphereAR #5 twice, #6 once).
+- Watches: none (the checks and the trial deleted theirs). Migration `Watches` is applied.
+- Settings: the developer's Claude account (a subscription token, set 2026-12-13). No GitHub sign-in, so GitHub uses the user-secrets token. (The old stuck run is gone with the reset; backlog 1 still applies to any killed run.)
 
 **Next steps**
-1. **Developer:** register the GitHub OAuth app, sign in, and paste the work Claude token on the Settings page (README, "Accounts"). Then press Check.
-2. **Pipelines v2** ([ADR-0008](docs/adr/0008-pipelines-v2.md)). Steps 2–6 are done; next is step 7, the API and database (docs/PLAN.md, milestone 5).
-3. **Before merging to `main`:** prepare BlochSphereAR's PR converting `.mcc/instances/pr-review.yaml` (copy `examples/github-action/pr-review.yaml`), and merge both together. Ask the developer before pushing or opening it.
+1. **Developer, optional:** sign in to GitHub on the Settings page (README, "Accounts") to act as yourself instead of the user-secrets token. For company repositories, the organization must approve the OAuth app (github.com → Settings → Applications → the app → Organization access → Request).
+2. **Commit, then merge to `main`:** merge `feature/pipeline-write` into MCC's `main` and BlochSphereAR PR #6 together. Ask the developer before pushing or merging anything.
+3. **Feedback the developer deferred until milestones 5–6 were done** (raised after step 5):
+   - the version badges and bumping on the pipeline board feel odd;
+   - a car's first-step tools can't each set their relation;
+   - it's unclear what pipe and continue take from;
+   - track tools can be dropped into steps.
+4. **Milestone 7, evaluation** (docs/PLAN.md), after the developer's usage and cost questions.
 
 Pilot leftovers (step 9):
 1. **A real PR review since PR numbers were added** is still untested: the next PR into BlochSphereAR's `main` is reviewed by the Action; import its `mcc-telemetry-*` artifact (`mcc telemetry import <zip>`) and check that the run page shows the PR link and links from Posted to each comment. (The prepared demo PR was dropped on 2026-12-06.)
@@ -874,7 +941,7 @@ Promote and Save open real PRs; close them afterwards.
 - [x] Finding line numbers, out-of-diff handling, and fingerprint v1 (§6.4).
 - [x] Tool storage: file-based now, DB later; attribution by id + version + content hash. ADR-0002.
 - [x] Model provider for company code: the developer's company Claude account is approved for company repositories (2026-12-06). Test fixtures stay synthetic (§14.7).
-- [ ] GitHub Action only, or GitHub App for webhooks (outcome tracking needs PR comment/thread events; an App, a webhook receiver, or polling GitHub's REST API is needed for milestone 4; with the dashboard local, polling is probably simplest).
+- [x] GitHub Action only, or GitHub App for webhooks: the Action for the developer's own repositories, and the dashboard polling GitHub for everything else (watches, ADR-0009, 2026-12-13). A GitHub App only if the dashboard is ever hosted. Outcome tracking (milestone 7) can poll the same way.
 - [x] Dashboard hosting: local for now, with no sign-in; GitHub login before any hosting (2026-11-04). Edits reach git through PRs opened with a fine-grained token.
 - [ ] Which repos are used for the pilot, benchmark, and the 3-stack portability check. (Decided so far: BlochSphereAR-Webapp, the developer's own React repo, is the GitHub Action test repo and the first mutation/SZZ repo. C# and Java repos still needed.)
 - [ ] How CodeRabbit is run on benchmark cases (forked repos with it enabled vs. historical comments).

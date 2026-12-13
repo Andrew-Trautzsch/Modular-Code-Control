@@ -1,0 +1,24 @@
+# A development pipeline: understand the code, plan the change, build it, review it. Give it a task:
+#   mcc run dev-feature --task "Add a dark mode toggle to the settings page"
+# It changes files in this folder but never commits: see them with mcc diff <run>, undo them with mcc undo <run>,
+# or set `workspace: isolated` to keep them aside for mcc apply <run>. Every agent follows mcc-default-track.
+# Cost: haiku explores and plans; sonnet builds and reviews.
+name: dev-feature
+description: Understand the code, plan the change, build it, and review it.
+input:
+  task: required
+  change: optional
+cars:
+  - name: plan
+    steps:
+      - tool: discover@^1
+        model: haiku
+      - tool: plan@^1               # continues discover's conversation, so it knows what was found (and keeps haiku)
+  - name: build
+    after: pipe                     # a fresh agent with the plan
+    steps:
+      - tool: implement@^1
+  - name: check
+    after: pipe                     # a fresh agent with the builder's report and the files it changed
+    steps:
+      - tool: review-changes@^1

@@ -317,3 +317,57 @@ cars:
     steps:
       - tool: security-review@^1
 `;
+
+export const watchId = "01a27110-29e7-7caa-b3ec-71166750538b";
+
+export function watchSummary(overrides: Partial<Schemas["WatchSummary"]> = {}): Schemas["WatchSummary"] {
+  return {
+    id: watchId,
+    instance_id: instanceId,
+    pipeline: "pr-review",
+    repo,
+    enabled: true,
+    post_results: false,
+    triggers: ["opened", "synchronize", "reopened", "ready_for_review"],
+    created_at: minutesAgo(60),
+    checked_at: minutesAgo(1),
+    last_error: null,
+    open_pull_requests: 2,
+    last_event: {
+      id: "01a27110-2a17-7932-a0f6-74570162577d",
+      number: 12,
+      event: "synchronize",
+      head_sha: "abc1234def5678",
+      detected_at: minutesAgo(2),
+      outcome: "started",
+      detail: null,
+      run_id: runId,
+      run_status: "succeeded",
+    },
+    ...overrides,
+  };
+}
+
+export function watchDetail(overrides: Partial<Schemas["WatchSummary"]> = {}): Schemas["WatchDetail"] {
+  return {
+    watch: watchSummary(overrides),
+    pull_requests: [
+      { number: 12, title: "Add dark mode", author: "octocat", head_sha: "abc1234def5678", draft: false, open: true, last_seen_at: minutesAgo(1) },
+      { number: 13, title: "WIP: settings", author: "hubot", head_sha: "def5678abc1234", draft: true, open: true, last_seen_at: minutesAgo(1) },
+    ],
+    events: [
+      {
+        id: "01a27110-2a17-7932-a0f6-74570162577d", number: 12, event: "synchronize", head_sha: "abc1234def5678", detected_at: minutesAgo(2),
+        outcome: "started", detail: null, run_id: runId, run_status: "succeeded",
+      },
+      {
+        id: "01a27110-2a17-7932-a0f6-74570162577e", number: 13, event: "opened", head_sha: "def5678abc1234", detected_at: minutesAgo(3),
+        outcome: "draft", detail: "it's a draft; it runs when it's marked ready for review", run_id: null, run_status: null,
+      },
+      {
+        id: "01a27110-2a17-7932-a0f6-74570162577f", number: 12, event: "opened", head_sha: "0001111222333", detected_at: minutesAgo(9),
+        outcome: "not_started", detail: "runs from the dashboard use the Claude account on the Settings page, and none is set", run_id: null, run_status: null,
+      },
+    ],
+  };
+}

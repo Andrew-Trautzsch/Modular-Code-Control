@@ -14,6 +14,9 @@ public sealed record RunRequest
 {
     public required Pipeline Pipeline { get; init; }
 
+    /// <summary>The run's id, when the caller needs it before the run starts (e.g. the dashboard). Null: a new one.</summary>
+    public Guid? RunId { get; init; }
+
     public RunMode Mode { get; init; } = RunMode.Local;
 
     /// <summary>

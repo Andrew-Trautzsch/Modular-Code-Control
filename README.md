@@ -42,7 +42,7 @@ dotnet test --project tests/Mcc.Adapters.Tests -- --explicit only
 
 Run them as `.\dev-start.ps1` from the repo root, not with `powershell -File`, so the environment variables stay in your session. The API and dashboard run in the background, detached from the terminal (it stays usable, and closing it doesn't stop them); `.\dev-stop.ps1` stops them from any window. Logs go to `.dev/`. `-NoDashboard` starts only the database and the API; the first start installs the dashboard's packages.
 
-To try `mcc` without using Claude, make any uncommitted change (e.g. add a line to this README) and run `mcc run demo-mock`. It uses the mock adapter with the canned answers in `.mcc/mock/`. For a real two-step pipeline that needs no code change, run `mcc run hello-opposite`: one agent says hello, the next gets that answer and says the opposite (Claude Code with haiku, about a cent).
+To try `mcc` without using Claude, make any uncommitted change (e.g. add a line to this README) and run `mcc run demo-mock`. It uses the mock adapter with the canned answers in `.mcc/mock/`. For a whole development flow, run `mcc run dev-feature --task "..."` in a repository: it explores the code, plans, makes the change (in your folder, never committed; `mcc undo <run>` puts it back), and reviews it. For a real two-step pipeline that needs no code change, run `mcc run hello-opposite`: one agent says hello, the next gets that answer and says the opposite (Claude Code with haiku, about a cent).
 
 ## Dashboard
 
@@ -61,16 +61,37 @@ Open http://localhost:5173 after `.\dev-start.ps1`. The UI lives in `web/dashboa
 What's there so far:
 
 - **Pipelines** (called instances in the API): every pipeline with its latest run. Open one for run totals (by outcome, findings, cost), its runs (newest first, with older pages on demand), and its saved versions with their YAML.
-- **Runs**: what the run reviewed (repository, PR, commit, config version), each tool's result (exit status, valid or invalid output and why, findings, time, tokens, cost), skipped tools and why, findings (most severe first, filterable by severity and tool; shadow findings hidden unless asked for), and what was posted, linked to the comment or commit on GitHub. Pages showing a run in progress refresh every 5 seconds.
+- **Run…** (on a pipeline's page): runs the pipeline's latest saved version now, on this machine, in a temporary folder that's deleted afterwards:
+  - **an empty folder,** for pipelines that need no code;
+  - **a branch** of a repository, compared with its default branch;
+  - **a pull request,** compared with its base branch; tools that ask get its GitHub data.
+
+  Details:
+  - The task box is for pipelines that take one. Runs go one at a time and never post to GitHub.
+  - They use the Claude account on the Settings page, and check repositories out with your GitHub sign-in. The token never ends up in the checkout.
+  - Problems are shown in the dialog before anything starts.
+- **Runs**: what the run worked on (task, repository, PR, commit, pipeline version), then the run as its train: each car and step in order, each tool run with its result (exit status, valid or invalid output and why), relation (independent, piped, continued), model, time, tokens, cost, abilities, Claude session id, its answer, and the files it changed; skipped tools sit in their step with the reason. **Changes** lists the files the run changed with a colored diff, and for runs made with `mcc` the `mcc undo` (or `mcc apply`) command. Then findings (most severe first, filterable; shadow findings hidden unless asked for) and what was posted, linked to GitHub. A run just started from the dashboard shows where it is (queued, checking out, running) until its first results arrive; pages showing a run in progress refresh every few seconds.
 - **Tools**: each tool's live version and pending candidates. **New tool** starts one from a blank tool or from a copy of any saved version (also **Copy as new tool** on a version's page); it's then edited like any tool and saved as a candidate. Open one for every version with its usage (runs, invalid outputs, findings), and for the selected version: its files, its changes against any other version (by default the one it was edited from), and the runs that used it.
 - **Pipeline editor** (Edit config on a pipeline, Edit from vN on any saved version, or New pipeline): the pipeline as a train. Cars are columns, run left to right, with the relation to the car before between them. Each car is a stack of steps, run top to bottom; a step with several tools shows them side by side and runs them at once. Drag tools in from the library: onto a step to run alongside it, or between steps (or at a car's end) for a new step. Drag cars by their handle; move steps with their arrows. Every drag has a button too: the library's +, a card's Move to. Each card shows the tool's version, how it gets work from the step before (continue, pipe, or independent), its model, and what it can do beyond reading (edit, run, web). Its settings set those, and the paths that must change for it to run. A car's settings set its relation and its track; the pipeline's track shows above the cars. The Settings tab covers the description, where it runs, whether it needs a task and a code change, the runtime, the default model, the track, the workspace, what it may post, and a budget. Every change edits the YAML in place, keeping comments; the YAML tab edits it directly and Changes shows the diff. The API validates as you go, marking problems on the car, step, or tool they belong to. **Save** asks what changed, then opens (or updates) a pull request in the pipeline's repository changing `.mcc/instances/<name>.yaml`, and adds the next version. If someone saved in the meantime, the save is refused instead of overwriting theirs. See [ADR-0006](docs/adr/0006-instance-editor-board.md).
 - **Tool editor** (Edit on any version): edits every file of the tool in a code editor, with a form above `tool.yaml` for its description, model, abilities, inputs, and output format (picking a structured format offers to create the schema file) ([Monaco](https://microsoft.github.io/monaco-editor/), bundled, not loaded from a CDN). The version number starts at the next free patch version, since saved versions never change. Each edit is validated by the API (the same checks as `mcc validate`) half a second after you stop typing; clicking a problem opens its file. Changes shows your edit against the starting version. **Save as candidate** stores it without affecting runs; back on the tool, **Promote** makes it live (opening the tools pull request first, when GitHub delivery is configured), **Retire** discards a candidate, and promoting a retired version rolls back to it. Leaving with unsaved changes asks first.
 
 - **Settings**: the accounts MCC uses (see "Accounts" below).
+- **Watches** (in the sidebar, and a Watches tab on each pipeline): a pipeline watching a repository's pull requests. While the API runs, it checks the repository every minute with your GitHub sign-in. A new pull request (`opened`), a new push (`synchronize`), `reopened`, or a draft marked ready (`ready_for_review`) runs the pipeline on that pull request, as its triggers say, in the same queue as Run….
+  - Pull requests already open when a watch starts (or resumes) are only noted, and drafts wait until they're marked ready.
+  - Posting results on the pull request is off by default, so results only show in the dashboard. Turned on, the pipeline's approved outputs are posted with your GitHub account, as the Action posts them.
+  - Every run uses the Settings page's Claude account. A newer push replaces a run that hasn't started yet, and a watch starts at most 20 runs a day (`Watches:DailyRunLimit`).
+  - **Watch a repository** asks for the pipeline and the repository; posting starts off.
+  - A watch's page shows:
+    - its state and the events it runs on;
+    - the posting switch, which asks before turning on;
+    - **Check now**, **Pause**/**Resume**, and **Stop watching**;
+    - every event: what happened to which pull request, what the watch did and why, and the run it started with its result;
+    - the pull requests it has seen.
+  - A run started by a watch links back to it. See [ADR-0009](docs/adr/0009-watches.md).
 
 ### Accounts (Settings page)
 
-- **Claude account.** The account runs started from the dashboard use. Paste a token from `claude setup-token` (run it while signed in to the account the app should use; uses that account's subscription) or an Anthropic API key (billed per use). It's stored encrypted and never shown again, only a hint like `sk-ant-oat…4f2a`. **Check** sends one tiny request to show whether it works. `mcc` in a terminal keeps using your Claude Code login, so the app can use a work account while you develop with a personal one. Runs started from the dashboard get the token plus a Claude Code configuration folder of their own (`%LOCALAPPDATA%\MCC\claude-app-account`), so the machine's own login is never used by mistake. Nothing in the dashboard starts runs yet; on-demand runs come next ([docs/PLAN.md](docs/PLAN.md)).
+- **Claude account.** The account runs started from the dashboard use. Paste a token from `claude setup-token` (run it while signed in to the account the app should use; uses that account's subscription) or an Anthropic API key (billed per use). It's stored encrypted and never shown again, only a hint like `sk-ant-oat…4f2a`. **Check** sends one tiny request to show whether it works. `mcc` in a terminal keeps using your Claude Code login, so the app can use a work account while you develop with a personal one. Runs started from the dashboard (Run…, and watches) get the token plus a Claude Code configuration folder of their own (`%LOCALAPPDATA%\MCC\claude-app-account`), so the machine's own login is never used by mistake.
 - **GitHub sign-in.** The account MCC acts as: it opens the pull requests for promoted tools and saved instance configs, and lists the repositories you can access. It uses GitHub's device sign-in: you approve a short code on github.com. Set up once:
   1. On github.com: Settings → Developer settings → OAuth Apps → **New OAuth App**. Name it (e.g. `MCC (local)`), and use `http://localhost:5173` for the homepage and callback URL (the callback isn't used).
   2. Register it, tick **Enable Device Flow**, save, and paste its **Client ID** on the Settings page. The client ID isn't a secret, and no client secret is needed.
@@ -97,7 +118,15 @@ dotnet run --project src/Mcc.Api       # http://localhost:5191, applies migratio
 | `GET /health` | Checks the database connection (no token needed) |
 | `POST /api/events` | Stores a JSON array of telemetry events (up to 5000). Safe to resend: events already stored count as duplicates. Returns `{ accepted, duplicates, rejected: [{ index, event_id, error }] }`. |
 | `GET /api/runs` | Runs, newest first. Filters: `instance`, `instance_id`, `repo`, `limit` (max 200), `before` (for paging). |
-| `GET /api/runs/{id}` | One run with its tool runs, skipped tools, findings, and outputs, plus the config version it used (matched by `instance_hash`) |
+| `POST /api/runs` | Runs a saved pipeline now (`{ instance_id, repo?, branch?, pull_request?, task? }`): queued, one at a time, in local mode, with the Settings page's Claude account, in an empty temporary folder or a temporary checkout. 202 with `{ run_id }`; problems that can be seen up front are refused (400). |
+| `GET /api/runs/{id}/launch` | Where a run started from the dashboard or a watch is: `queued`, `preparing`, `running`, `finished`, `failed` (with the error), or `superseded` (a newer push replaced it before it started). 404 for other runs. |
+| `GET /api/watches` | The repositories pipelines watch (filter: `instance_id`), each with its triggers, last check, last error, open pull requests, and latest event. |
+| `POST /api/watches` | Watch a repository with a pipeline (`{ instance_id, repo, post_results? }`). Checks it right away, noting the pull requests already open (they don't run). 400 when the pipeline can't run from a watch (it needs a task, or its `modes` don't allow the posting choice) or GitHub can't see the repository; 409 if that pipeline already watches it. |
+| `GET /api/watches/{id}` | One watch, the pull requests it has seen, and its latest 50 events with what it did about each (`started` with its `run_id` and `run_status`, `not_triggered`, `draft`, `superseded`, `limit_reached`, `not_started`). |
+| `PATCH /api/watches/{id}` | `{ enabled?, post_results? }`: pause or resume (resuming starts over from what's open), or turn posting on or off. |
+| `POST /api/watches/{id}/check` | Check now instead of waiting for the next check (every `Watches:IntervalSeconds`, 60 by default). |
+| `DELETE /api/watches/{id}` | Stop watching. |
+| `GET /api/runs/{id}` | One run with its tool runs, skipped tools, findings, and outputs, plus the pipeline version it used (matched by `instance_hash`) and the watch that started it, if one did (`watch`). For pipelines v2 runs also its `task`, its `changes` (workspace, files, diff), and for each tool run its car (`stage`), step, relation, session id, abilities, output format, answer (`output`), denied tools, and changed files; null for older runs. |
 | `GET /api/instances` | Every instance, most recently active first, with its run count and latest run |
 | `GET /api/instances/{id}` | One instance: runs by outcome (succeeded, partial, failed, running), total findings and cost, and its 50 most recent runs |
 | `GET /api/tools` | Tools and every version seen, whether each version's content has arrived, and what it is (`about`: description, model, abilities, output format, from its `tool.yaml`) |
@@ -281,7 +310,7 @@ The workflow checks out the PR's head commit (so comment lines match), with full
 | `src/Mcc.GitHub` | Posts approved outputs to GitHub pull requests |
 | `tools/` | First-party tools and templates |
 | `action.yml`, `examples/github-action/` | The GitHub Action and the files to add to a reviewed repository |
-| `.mcc/instances/` | This repo's own pipelines (`pr-review`, `demo-mock`, `hello-opposite`) |
+| `.mcc/instances/` | This repo's own pipelines (`pr-review`, `demo-mock`, `hello-opposite`, `dev-feature`) |
 | `tests/` | xUnit test projects |
 | `docs/adr/` | Architecture decision records |
 | `web/dashboard/` | The dashboard UI (React + TypeScript) |

@@ -1,0 +1,13 @@
+# Example tool: the build step of the dev-feature pipeline. It changes files in the run's folder and can run
+# commands (to run the tests); MCC records what it changed, and `mcc undo <run>` puts it back.
+id: implement
+version: 1.0.0
+description: Carries out a task (following a plan, when one is given) by changing the code, runs the tests, and reports what it did.
+model: sonnet
+abilities: [read, edit, run]
+inputs: [task]
+output:
+  format: text
+budget:
+  max_turns: 60
+  timeout_seconds: 1200

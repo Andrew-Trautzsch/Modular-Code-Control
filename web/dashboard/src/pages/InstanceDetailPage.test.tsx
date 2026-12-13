@@ -53,7 +53,7 @@ describe("instance detail", () => {
     await userEvent.click(within(rows[1]!).getByText("27.0 s"));
 
     expect(router.state.location.pathname).toBe(`/runs/${runId}`);
-    expect(await screen.findByText("Tool runs")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /^Tools/ })).toBeInTheDocument();
   });
 
   test("lists config versions and shows the selected version's YAML", async () => {
@@ -83,5 +83,60 @@ describe("instance detail", () => {
     renderApp("/instances/00000000-0000-0000-0000-000000000000");
 
     expect(await screen.findByText("Couldn't load this")).toBeInTheDocument();
+  });
+
+  test("runs the pipeline on a pull request from the Run dialog, then follows the run", async () => {
+    let started: Record<string, unknown> | undefined;
+    mockApi({
+      ...routes,
+      "/api/settings/claude": { configured: true, kind: "oauth_token", hint: "sk-ant-oat…abcd", label: "work", updated_at: null },
+      "/api/settings/github": {
+        client_id: "c", signed_in: true, login: "dev", name: null, avatar_url: null, scopes: ["repo"], origin: "sign_in", signed_in_at: null,
+      },
+      "/api/github/repositories": [],
+      "/api/runs": async (request: Request) => {
+        if (request.method === "POST") {
+          started = (await request.json()) as Record<string, unknown>;
+          return Response.json({ run_id: runId }, { status: 202 });
+        }
+        return [runSummary()];
+      },
+    });
+    const { router } = renderApp(`/instances/${instanceId}`);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Run…" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByRole("textbox", { name: /^Repository/ })).toHaveValue("acme/widgets");
+    await userEvent.click(dialog.getByText("A pull request"));
+    await userEvent.type(dialog.getByRole("textbox", { name: /^Pull request/ }), "12");
+    await userEvent.type(dialog.getByRole("textbox", { name: /^Task/ }), "Check the new endpoint.");
+    await userEvent.click(dialog.getByRole("button", { name: "Run" }));
+
+    await screen.findByRole("heading", { name: "Run 01a1a98d" });
+    expect(router.state.location.pathname).toBe(`/runs/${runId}`);
+    expect(started).toEqual({ instance_id: instanceId, repo: "acme/widgets", branch: null, pull_request: 12, task: "Check the new endpoint." });
+  });
+
+  test("the Run dialog explains why a run can't start", async () => {
+    mockApi({
+      ...routes,
+      "/api/settings/claude": { configured: false, kind: null, hint: null, label: null, updated_at: null },
+      "/api/settings/github": {
+        client_id: null, signed_in: false, login: null, name: null, avatar_url: null, scopes: [], origin: "none", signed_in_at: null,
+      },
+      "/api/runs": (request: Request) =>
+        request.method === "POST"
+          ? Response.json({ title: "pr-review needs a task: say what it should do", errors: [] }, { status: 400 })
+          : [runSummary()],
+    });
+    renderApp(`/instances/${instanceId}`);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Run…" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText(/you're not signed in/)).toBeInTheDocument();
+    expect(dialog.getByText(/Pipelines that use Claude Code won't start until one is/)).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Run" }));
+
+    expect(await dialog.findByText("pr-review needs a task: say what it should do")).toBeInTheDocument();
   });
 });

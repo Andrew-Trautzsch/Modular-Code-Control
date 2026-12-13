@@ -359,6 +359,10 @@ namespace Mcc.Api.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("adapter");
 
+                    b.Property<string>("ChangedFilesJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("changed_files_json");
+
                     b.Property<string>("CommitSha")
                         .HasColumnType("text")
                         .HasColumnName("commit_sha");
@@ -371,9 +375,17 @@ namespace Mcc.Api.Data.Migrations
                         .HasColumnType("numeric")
                         .HasColumnName("cost_usd");
 
+                    b.Property<string>("Diff")
+                        .HasColumnType("text")
+                        .HasColumnName("diff");
+
                     b.Property<string>("DiffBase")
                         .HasColumnType("text")
                         .HasColumnName("diff_base");
+
+                    b.Property<bool>("DiffTruncated")
+                        .HasColumnType("boolean")
+                        .HasColumnName("diff_truncated");
 
                     b.Property<long?>("DurationMs")
                         .HasColumnType("bigint")
@@ -431,10 +443,19 @@ namespace Mcc.Api.Data.Migrations
                         .HasColumnType("character varying(40)")
                         .HasColumnName("status");
 
+                    b.Property<string>("Task")
+                        .HasColumnType("text")
+                        .HasColumnName("task");
+
                     b.Property<string>("Trigger")
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("trigger");
+
+                    b.Property<string>("Workspace")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("workspace");
 
                     b.HasKey("Id")
                         .HasName("pk_runs");
@@ -474,6 +495,18 @@ namespace Mcc.Api.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.PrimitiveCollection<List<string>>("Abilities")
+                        .HasColumnType("text[]")
+                        .HasColumnName("abilities");
+
+                    b.Property<string>("ChangedFilesJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("changed_files_json");
+
+                    b.Property<bool?>("ChangesShared")
+                        .HasColumnType("boolean")
+                        .HasColumnName("changes_shared");
+
                     b.Property<DateTimeOffset>("CompletedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("completed_at");
@@ -481,6 +514,10 @@ namespace Mcc.Api.Data.Migrations
                     b.Property<decimal?>("CostUsd")
                         .HasColumnType("numeric")
                         .HasColumnName("cost_usd");
+
+                    b.PrimitiveCollection<List<string>>("DeniedTools")
+                        .HasColumnType("text[]")
+                        .HasColumnName("denied_tools");
 
                     b.Property<long>("DurationMs")
                         .HasColumnType("bigint")
@@ -508,18 +545,40 @@ namespace Mcc.Api.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("model");
 
+                    b.Property<string>("Output")
+                        .HasColumnType("text")
+                        .HasColumnName("output");
+
+                    b.Property<string>("OutputFormat")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("output_format");
+
                     b.Property<long?>("OutputTokens")
                         .HasColumnType("bigint")
                         .HasColumnName("output_tokens");
+
+                    b.Property<string>("Relation")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("relation");
 
                     b.Property<Guid>("RunId")
                         .HasColumnType("uuid")
                         .HasColumnName("run_id");
 
+                    b.Property<string>("SessionId")
+                        .HasColumnType("text")
+                        .HasColumnName("session_id");
+
                     b.Property<string>("Stage")
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("stage");
+
+                    b.Property<int?>("Step")
+                        .HasColumnType("integer")
+                        .HasColumnName("step");
 
                     b.Property<Guid>("ToolVersionId")
                         .HasColumnType("uuid")
@@ -579,6 +638,10 @@ namespace Mcc.Api.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("stage");
+
+                    b.Property<int?>("Step")
+                        .HasColumnType("integer")
+                        .HasColumnName("step");
 
                     b.Property<Guid>("ToolVersionId")
                         .HasColumnType("uuid")
@@ -683,6 +746,153 @@ namespace Mcc.Api.Data.Migrations
                         .HasDatabaseName("ix_tool_versions_tool_id_content_hash");
 
                     b.ToTable("tool_versions", (string)null);
+                });
+
+            modelBuilder.Entity("Mcc.Api.Data.WatchEventRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Detail")
+                        .HasColumnType("text")
+                        .HasColumnName("detail");
+
+                    b.Property<DateTimeOffset>("DetectedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("detected_at");
+
+                    b.Property<string>("Event")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("event");
+
+                    b.Property<string>("HeadSha")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("head_sha");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer")
+                        .HasColumnName("number");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("outcome");
+
+                    b.Property<Guid?>("RunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("run_id");
+
+                    b.Property<Guid>("WatchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("watch_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_watch_events");
+
+                    b.HasIndex("WatchId", "DetectedAt")
+                        .HasDatabaseName("ix_watch_events_watch_id_detected_at");
+
+                    b.ToTable("watch_events", (string)null);
+                });
+
+            modelBuilder.Entity("Mcc.Api.Data.WatchRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("CheckedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("checked_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("ETag")
+                        .HasColumnType("text")
+                        .HasColumnName("e_tag");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled");
+
+                    b.Property<Guid>("InstanceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("instance_id");
+
+                    b.Property<string>("LastError")
+                        .HasColumnType("text")
+                        .HasColumnName("last_error");
+
+                    b.Property<bool>("PostResults")
+                        .HasColumnType("boolean")
+                        .HasColumnName("post_results");
+
+                    b.Property<string>("Repo")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("repo");
+
+                    b.HasKey("Id")
+                        .HasName("pk_watches");
+
+                    b.HasIndex("InstanceId", "Repo")
+                        .IsUnique()
+                        .HasDatabaseName("ix_watches_instance_id_repo");
+
+                    b.ToTable("watches", (string)null);
+                });
+
+            modelBuilder.Entity("Mcc.Api.Data.WatchedPullRequestRecord", b =>
+                {
+                    b.Property<Guid>("WatchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("watch_id");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer")
+                        .HasColumnName("number");
+
+                    b.Property<string>("Author")
+                        .HasColumnType("text")
+                        .HasColumnName("author");
+
+                    b.Property<bool>("Draft")
+                        .HasColumnType("boolean")
+                        .HasColumnName("draft");
+
+                    b.Property<DateTimeOffset>("FirstSeenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("first_seen_at");
+
+                    b.Property<string>("HeadSha")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("head_sha");
+
+                    b.Property<DateTimeOffset>("LastSeenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_seen_at");
+
+                    b.Property<bool>("Open")
+                        .HasColumnType("boolean")
+                        .HasColumnName("open");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("title");
+
+                    b.HasKey("WatchId", "Number")
+                        .HasName("pk_watched_pull_requests");
+
+                    b.ToTable("watched_pull_requests", (string)null);
                 });
 
             modelBuilder.Entity("Mcc.Api.Data.FindingRecord", b =>
@@ -805,6 +1015,38 @@ namespace Mcc.Api.Data.Migrations
                     b.Navigation("Tool");
                 });
 
+            modelBuilder.Entity("Mcc.Api.Data.WatchEventRecord", b =>
+                {
+                    b.HasOne("Mcc.Api.Data.WatchRecord", null)
+                        .WithMany()
+                        .HasForeignKey("WatchId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_watch_events_watches_watch_id");
+                });
+
+            modelBuilder.Entity("Mcc.Api.Data.WatchRecord", b =>
+                {
+                    b.HasOne("Mcc.Api.Data.InstanceRecord", "Instance")
+                        .WithMany()
+                        .HasForeignKey("InstanceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_watches_instances_instance_id");
+
+                    b.Navigation("Instance");
+                });
+
+            modelBuilder.Entity("Mcc.Api.Data.WatchedPullRequestRecord", b =>
+                {
+                    b.HasOne("Mcc.Api.Data.WatchRecord", null)
+                        .WithMany("PullRequests")
+                        .HasForeignKey("WatchId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_watched_pull_requests_watches_watch_id");
+                });
+
             modelBuilder.Entity("Mcc.Api.Data.InstanceRecord", b =>
                 {
                     b.Navigation("Runs");
@@ -826,6 +1068,11 @@ namespace Mcc.Api.Data.Migrations
             modelBuilder.Entity("Mcc.Api.Data.ToolRecord", b =>
                 {
                     b.Navigation("Versions");
+                });
+
+            modelBuilder.Entity("Mcc.Api.Data.WatchRecord", b =>
+                {
+                    b.Navigation("PullRequests");
                 });
 #pragma warning restore 612, 618
         }

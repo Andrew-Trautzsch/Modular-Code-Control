@@ -1,0 +1,14 @@
+# Example tool: the last step of the dev-feature pipeline. It gets the builder's report and the list of files it
+# changed (piped), reads them, and returns pass or fail. A fail makes `mcc run` exit with code 3.
+id: review-changes
+version: 1.0.0
+description: Reviews a change made for a task and passes or fails it, pointing at the lines behind a fail.
+model: sonnet
+abilities: [read]
+inputs: [task]
+output:
+  format: verdict
+  schema: output.schema.json
+budget:
+  max_turns: 30
+  timeout_seconds: 900

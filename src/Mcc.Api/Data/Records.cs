@@ -1,6 +1,8 @@
 using Mcc.Core;
 using Mcc.Core.Findings;
+using Mcc.Core.Pipelines;
 using Mcc.Core.Telemetry;
+using Mcc.Core.Tools;
 
 namespace Mcc.Api.Data;
 
@@ -201,6 +203,20 @@ public sealed class RunRecord
 
     public string? Error { get; set; }
 
+    /// <summary>The task the run was given (from <c>run.started</c>), when it had one.</summary>
+    public string? Task { get; set; }
+
+    /// <summary>Where it worked, from <c>run.changes</c>; null when the run recorded no changes.</summary>
+    public WorkspaceMode? Workspace { get; set; }
+
+    /// <summary>The files the run changed (JSON list of <see cref="FileChange"/>), from <c>run.changes</c>.</summary>
+    public string? ChangedFilesJson { get; set; }
+
+    /// <summary>The run's changes as a unified diff (capped and redacted by the runner).</summary>
+    public string? Diff { get; set; }
+
+    public bool DiffTruncated { get; set; }
+
     public List<ToolRunRecord> ToolRuns { get; set; } = [];
 
     public List<ToolSkipRecord> Skips { get; set; } = [];
@@ -223,7 +239,31 @@ public sealed class ToolRunRecord
 
     public ToolVersionRecord? ToolVersion { get; set; }
 
+    /// <summary>The car's name (still called stage in telemetry and here).</summary>
     public required string Stage { get; set; }
+
+    /// <summary>The step within the car, counting from 1. The fields from here to <see cref="ChangesShared"/> are null for format v1 runs.</summary>
+    public int? Step { get; set; }
+
+    public Relation? Relation { get; set; }
+
+    /// <summary>The agent session the tool run used (<c>claude --resume &lt;id&gt;</c>).</summary>
+    public string? SessionId { get; set; }
+
+    /// <summary>The tool's abilities, as snake_case names (read, edit, run, web).</summary>
+    public List<string>? Abilities { get; set; }
+
+    public OutputFormat? OutputFormat { get; set; }
+
+    /// <summary>The tool's answer (capped and redacted by the runner).</summary>
+    public string? Output { get; set; }
+
+    public List<string>? DeniedTools { get; set; }
+
+    /// <summary>Files changed during the tool's step (JSON list of <see cref="FileChange"/>), for tools that can change files.</summary>
+    public string? ChangedFilesJson { get; set; }
+
+    public bool? ChangesShared { get; set; }
 
     public bool IsShadow { get; set; }
 
@@ -262,6 +302,8 @@ public sealed class ToolSkipRecord
     public ToolVersionRecord? ToolVersion { get; set; }
 
     public required string Stage { get; set; }
+
+    public int? Step { get; set; }
 
     public SkipReason Reason { get; set; }
 
@@ -383,4 +425,113 @@ public sealed class AppSettingRecord
     public string? Details { get; set; }
 
     public DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary>
+/// A pipeline watching a GitHub repository's pull requests (milestone 6): the dashboard's API checks the repository
+/// every minute or so, and a new pull request or a new push to one starts a run, as the pipeline's
+/// <c>triggers.repo.pull_request</c> says.
+/// </summary>
+public sealed class WatchRecord
+{
+    public Guid Id { get; set; }
+
+    public Guid InstanceId { get; set; }
+
+    public InstanceRecord? Instance { get; set; }
+
+    /// <summary>The watched repository, <c>owner/name</c>.</summary>
+    public required string Repo { get; set; }
+
+    /// <summary>Paused watches aren't checked. Resuming starts over from the pull requests open at that point.</summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>Post results on the pull request (comments, statuses) with the GitHub sign-in. Off: results only in the dashboard.</summary>
+    public bool PostResults { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>When GitHub was last asked. Null until the first check, which only notes the pull requests already open.</summary>
+    public DateTimeOffset? CheckedAt { get; set; }
+
+    /// <summary>GitHub's ETag for the last list of open pull requests: asking again with it costs nothing if nothing changed.</summary>
+    public string? ETag { get; set; }
+
+    /// <summary>Why the last check failed; cleared by the next one that works.</summary>
+    public string? LastError { get; set; }
+
+    public List<WatchedPullRequestRecord> PullRequests { get; set; } = [];
+}
+
+/// <summary>A pull request a watch has seen, with the state it was in at the last check.</summary>
+public sealed class WatchedPullRequestRecord
+{
+    public Guid WatchId { get; set; }
+
+    public int Number { get; set; }
+
+    /// <summary>The commit at the tip of the pull request's branch.</summary>
+    public required string HeadSha { get; set; }
+
+    public bool Draft { get; set; }
+
+    /// <summary>False once it's no longer open (closed or merged); it reopens if it shows up again.</summary>
+    public bool Open { get; set; }
+
+    public string Title { get; set; } = "";
+
+    public string? Author { get; set; }
+
+    public DateTimeOffset FirstSeenAt { get; set; }
+
+    public DateTimeOffset LastSeenAt { get; set; }
+}
+
+/// <summary>What a watch did about something that happened to a pull request.</summary>
+public enum WatchEventOutcome
+{
+    /// <summary>Noted before watches started runs (milestone 6 step 1); no run.</summary>
+    Detected,
+
+    /// <summary>A run was queued for it: see <see cref="WatchEventRecord.RunId"/>.</summary>
+    Started,
+
+    /// <summary>The pipeline's triggers don't include this kind of event.</summary>
+    NotTriggered,
+
+    /// <summary>The pull request is a draft; it's picked up when it's marked ready for review.</summary>
+    Draft,
+
+    /// <summary>A newer event on the same pull request replaced its run before the run started.</summary>
+    Superseded,
+
+    /// <summary>The watch had already started its daily limit of runs (<c>Watches:DailyRunLimit</c>).</summary>
+    LimitReached,
+
+    /// <summary>The run couldn't start, e.g. no Claude account is set or the pipeline changed; see the detail.</summary>
+    NotStarted,
+}
+
+/// <summary>Something that happened to a watched pull request, and what the watch did about it.</summary>
+public sealed class WatchEventRecord
+{
+    public Guid Id { get; set; }
+
+    public Guid WatchId { get; set; }
+
+    public int Number { get; set; }
+
+    /// <summary>Named like GitHub's pull request events: <c>opened</c>, <c>synchronize</c>, <c>reopened</c>, <c>ready_for_review</c>.</summary>
+    public required string Event { get; set; }
+
+    public required string HeadSha { get; set; }
+
+    public DateTimeOffset DetectedAt { get; set; }
+
+    public WatchEventOutcome Outcome { get; set; }
+
+    public string? Detail { get; set; }
+
+    /// <summary>The run it started, if any.</summary>
+    public Guid? RunId { get; set; }
 }

@@ -56,6 +56,17 @@ builder.Services.AddSingleton<Mcc.Api.Tools.IToolDelivery>(services =>
     new Mcc.Api.Tools.GitHubToolDelivery(services.GetRequiredService<IConfiguration>(), gitHubHttp, services.GetRequiredService<IGitHubTokenSource>()));
 builder.Services.AddSingleton<Mcc.Api.Instances.IInstanceDelivery>(services =>
     new Mcc.Api.Instances.GitHubInstanceDelivery(services.GetRequiredService<IConfiguration>(), gitHubHttp, services.GetRequiredService<IGitHubTokenSource>()));
+// Runs started from the dashboard: queued, one at a time, in temporary folders (milestone 5 step 8).
+builder.Services.AddSingleton<Mcc.Api.Runs.IRepositoryCheckout, Mcc.Api.Runs.GitHubCheckout>();
+builder.Services.AddSingleton<Mcc.Api.Runs.IRunAdapters, Mcc.Api.Runs.RunAdapters>();
+builder.Services.AddSingleton<Mcc.Api.Runs.IRunPublishers, Mcc.Api.Runs.GitHubRunPublishers>();
+builder.Services.AddSingleton<Mcc.Api.Runs.RunLauncher>();
+builder.Services.AddHostedService(services => services.GetRequiredService<Mcc.Api.Runs.RunLauncher>());
+// Watches: pipelines that run on repositories' pull requests, found by checking GitHub every minute (milestone 6).
+builder.Services.AddSingleton<Mcc.Api.Watches.IPullRequestLister, Mcc.Api.Watches.GitHubPullRequestLister>();
+builder.Services.AddSingleton<Mcc.Api.Watches.PullRequestWatcher>();
+builder.Services.AddHostedService(services => services.GetRequiredService<Mcc.Api.Watches.PullRequestWatcher>());
+builder.Services.AddScoped<Mcc.Api.Watches.WatchService>();
 builder.Services.AddOpenApi();
 
 // Responses use the same snake_case JSON as telemetry.
@@ -99,12 +110,14 @@ app.MapGet("/health", async (MccDbContext db, CancellationToken ct) =>
 var api = app.MapGroup("/api").AddEndpointFilter<ApiTokenFilter>();
 api.MapEventsEndpoints();
 api.MapRunsEndpoints();
+api.MapRunLaunchEndpoints();
 api.MapInstancesEndpoints();
 api.MapToolsEndpoints();
 api.MapToolPackageEndpoints();
 api.MapToolEditingEndpoints();
 api.MapInstanceConfigEndpoints();
 api.MapSettingsEndpoints();
+api.MapWatchesEndpoints();
 
 app.Run();
 

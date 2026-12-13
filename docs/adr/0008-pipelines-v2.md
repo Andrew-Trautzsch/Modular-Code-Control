@@ -287,6 +287,11 @@ Decisions made in step 6 (the workspace):
 - **An isolated copy has the repository's files, not its ignored ones** (dependencies, build output). Tools that need those should run in place.
 - **Recording is best effort:** if git fails partway, the run goes on and says it stopped recording.
 
+Decisions made in step 8 (running from the dashboard):
+- **Dashboard runs are local runs inside the API,** one at a time, with the Settings page's Claude account. They never post to GitHub; posting stays with repo-mode runs (the Action). Their trigger and actor are `dashboard`.
+- **They run in a temporary folder:** empty, or a clone of a branch or pull request. The GitHub token reaches git only through its environment (`GIT_CONFIG_*`), so it's neither on the command line nor in the clone, where agents can read files. A branch is compared with the default branch, a pull request with its base. The folder is deleted afterwards; the run's changes stay as its diff.
+- **Undo stays with `mcc`.** The run page shows `mcc undo` / `mcc apply` for runs made on the developer's machine instead of touching those folders from the API. A dashboard run's Claude session is kept, but its folder is gone, so it can't be resumed.
+
 ## Consequences
 
 - MCC can run any pipeline the developer can describe; review pipelines keep working once converted.

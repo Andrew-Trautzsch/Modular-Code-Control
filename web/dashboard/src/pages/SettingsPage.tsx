@@ -1,24 +1,4 @@
-import {
-  Alert,
-  Anchor,
-  Avatar,
-  Badge,
-  Button,
-  Card,
-  Code,
-  CopyButton,
-  Group,
-  List,
-  Loader,
-  Modal,
-  PasswordInput,
-  Stack,
-  Table,
-  Text,
-  TextInput,
-  Title,
-  Tooltip,
-} from "@mantine/core";
+import { Alert, Anchor, Avatar, Badge, Button, Card, Code, CopyButton, Group, List, Loader, Modal, PasswordInput, ScrollArea, Stack, Table, Text, TextInput, Title, Tooltip } from "@mantine/core";
 import { IconAlertTriangle, IconBrandGithub, IconCheck, IconExternalLink, IconSearch } from "@tabler/icons-react";
 import { useEffect, useRef, useState } from "react";
 import type { Schemas } from "../api/client";
@@ -361,8 +341,9 @@ function Repositories() {
                 {list.length} repositories{list.length >= 500 ? " (the 500 most recently updated)" : ""}. Organization repositories appear when the
                 organization allows this OAuth app.
               </Text>
-              <Table.ScrollContainer minWidth={560} mah={420}>
-                <Table verticalSpacing={6} stickyHeader>
+              {/* Scrolls both ways inside a fixed height (Table.ScrollContainer only scrolls sideways, so a height cut the list off). */}
+              <ScrollArea.Autosize mah={480} type="auto" offsetScrollbars aria-label="Repositories you can access">
+                <Table verticalSpacing={6} stickyHeader miw={560}>
                   <Table.Thead>
                     <Table.Tr>
                       <Table.Th>Repository</Table.Th>
@@ -392,7 +373,7 @@ function Repositories() {
                     ))}
                   </Table.Tbody>
                 </Table>
-              </Table.ScrollContainer>
+              </ScrollArea.Autosize>
             </>
           );
         }}

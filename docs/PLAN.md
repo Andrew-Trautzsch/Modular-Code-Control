@@ -4,7 +4,7 @@ The forward plan, written with the developer on 2026-12-06. [PROJECT_CONTEXT.md]
 
 Work is planned as numbered steps. Each step is built only after the developer approves it ("go ahead with N"); see [AGENTS.md](../AGENTS.md).
 
-**Status:** milestones 1–3 are built. Milestone 4 (Connect) has steps 1–2 done. **Now: milestone 5, pipelines v2. The design ([ADR-0008](adr/0008-pipelines-v2.md)) is accepted, and steps 2–6 are done (formats, adapter, runner switch, editors, workspace). Next is step 7, the API and database.**
+**Status:** milestones 1–3 are built. Milestone 4 (Connect) has steps 1–2 done. Milestone 5 (pipelines v2, [ADR-0008](adr/0008-pipelines-v2.md)) is done. **Milestone 6, automatic runs ([ADR-0009](adr/0009-watches.md)), is done. Next: commit and merge to `main` together with BlochSphereAR PR #6. Milestone 7 is planned (below); its budget is settled after a test batch.**
 
 ---
 
@@ -92,7 +92,7 @@ The remaining ease-of-use steps depend on how pipelines run, so they moved:
 
 ---
 
-## Milestone 5: Pipelines v2 *(in progress)*
+## Milestone 5: Pipelines v2 *(done 2026-12-13)*
 
 Generalizes the core to the direction above. The design is [ADR-0008](adr/0008-pipelines-v2.md).
 
@@ -137,7 +137,7 @@ Generalizes the core to the direction above. The design is [ADR-0008](adr/0008-p
      - The pipeline's `input` decides whether a task is required or refused, and whether the change is read at all. A pipeline without one runs in any folder.
    - **Outputs:** text and JSON tools work. Their answers are printed by `mcc run`, passed to piped tools, and recorded in telemetry (capped at 100,000 characters, redacted).
    - **Failures:** a failed tool skips the rest of its car (`earlier_step_failed`), and the next car if it continues or pipes from it. Independent cars still run, and the run is partial. With nothing to continue or pipe from, a tool is skipped (`no_earlier_result`).
-   - **Telemetry v2:** step, relation, session, abilities, output format, output, and denied tools per tool run, and the task per run. The API stores these from step 7.
+   - **Telemetry v2:** step, relation, session, abilities, output format, output, and denied tools per tool run, and the task per run. The API stores these (step 7).
    - **The switch:**
      - `mcc run`, `mcc validate`, and the API's pipeline validation use the v2 parser, and check tracks too.
      - `mcc run` lists each tool run's Claude session.
@@ -184,31 +184,143 @@ Generalizes the core to the direction above. The design is [ADR-0008](adr/0008-p
      - your folder isn't touched; the result is kept for `mcc diff` and `mcc apply`;
      - the worktree is removed afterwards.
    - **Checked live** in a scratch repository with a real editing tool: in place with diff and undo, and isolated with apply.
-   - **Dashboard:** the dashboard's Undo button comes with the run page (step 8). The API keeps `run.changes` in its event log until step 7 stores and shows it.
-7. **API and database:** outputs, changes, and the run's input; the run detail v2.
-8. **Dashboard:** run on demand with the app's Claude account (from Connect step 3), and the run page v2.
-9. **Content:** the example tools and pipelines for the dev pipeline (discover / plan / build / review), and a review of `mcc-default-track`'s wording. (The track itself, `say-hello`, and `say-the-opposite` came with step 4.)
+   - **Dashboard:** the dashboard's Undo button comes with the run page (step 8). The API stores `run.changes` with the run (step 7).
+7. **API and database.** *(done 2026-12-13)*
+   - **New columns** (migration `PipelinesV2Runs`; older runs have nulls):
+     - on runs: the task, the workspace, the changed files, and the diff;
+     - on tool runs: step, relation, session, abilities, output format, output, denied tools, changed files, and whether they're shared;
+     - on skips: the step.
+   - **Ingestion** fills them from telemetry v2.
+   - **The run detail** (`GET /api/runs/{id}`) returns them: `task`, `changes`, and the new fields on each tool run and skip. They're optional in the API description, so nothing that reads it breaks.
+   - **Checked with real data:** step 6's live runs, imported into the dev API, came back complete.
+8. **Dashboard: run on demand, and the run page v2.** *(done 2026-12-13)*
+   - **Run…** on a pipeline's page runs its latest saved version now, in one of three places:
+     - an empty temporary folder;
+     - a branch of a repository, compared with the default branch;
+     - a pull request, compared with its base branch; tools that ask get its GitHub data.
+   - **How it runs:**
+     - inside the API, one at a time, in local mode: nothing is posted to GitHub;
+     - with the Claude account from the Settings page;
+     - repositories are cloned into a temporary folder with the GitHub sign-in. The token reaches git only through its environment, never written into the clone. The folder is deleted afterwards; its changes are kept as the run's diff.
+   - **Refusals and failures:**
+     - problems visible up front are refused in the dialog: no Claude account, not signed in to GitHub, a task missing or not wanted, a code change needed, a pipeline that doesn't run locally;
+     - a failure while preparing (e.g. a branch that doesn't exist) shows up as a failed run with the reason.
+   - **Run page v2:**
+     - the task;
+     - the run as a train: cars, steps, and each tool run with its relation, model, cost, abilities, session id, answer, and changed files; skipped tools sit in their step with the reason;
+     - a Changes section with the files, a colored diff, and the `mcc undo` / `mcc apply` command for runs made with `mcc`;
+     - a just-started run shows "queued / checking out / running" until it's recorded.
+   - **Not done:**
+     - an Undo button for local runs: the dashboard doesn't touch folders on your machine, so it shows the command;
+     - "open a PR with these changes";
+     - reopening a dashboard run's Claude session: its folder is gone. These are candidates for later.
+   - **Checked live** with `demo-mock` on a real branch (cloned with the fallback GitHub token), and the new pages in Edge.
+9. **Content.** *(done 2026-12-13)*
+   - **A development pipeline, `dev-feature`** (task required):
+     - `discover` explores the code for the task (haiku);
+     - `plan` continues that conversation and writes a step-by-step plan;
+     - `implement` gets the plan piped, changes the files, and runs the tests (edit and run abilities, sonnet);
+     - `review-changes` gets the builder's report and changed files piped, and returns a pass/fail verdict with findings.
+   - **Checked live** on a small Node project (haiku everywhere, about a cent). It added the function and its test, the tests passed, and the review passed.
+   - **Fix:** findings are no longer labelled "outside the diff" when a run compared no change.
+   - **`mcc-default-track`'s wording** goes to the developer for review. (The track itself, `say-hello`, and `say-the-opposite` came with step 4.)
 
-## Milestone 6: Automatic runs (triggers)
+## Milestone 6: Automatic runs (watches) *(done 2026-12-13)*
 
-- **"Run pipeline X when Y happens in repository Z"**, pull requests first:
-  - one click opens a PR adding the workflow and the pipeline config, and stores the app's Claude token as the repository's secret;
-  - the action gets version tags (`@v1`), so repositories don't follow `main`.
-- **The MCC repository stays private** (decided 2026-12-06), so the action works for repositories owned by the same account.
-  - Repositories owned by others (a company organization) use on-demand runs, or a private copy of the action inside that organization.
-- **If the dashboard is ever hosted:** a GitHub App with webhooks runs pipelines from the server, with nothing to add to repositories.
+**"Run pipeline X when Y happens in repository Z"**, pull requests first. The design is [ADR-0009](adr/0009-watches.md).
+
+**How it works.**
+- **The MCC repository stays private** (decided 2026-12-06). GitHub only lets a workflow use a private action from a repository with the same owner, so the Action keeps working as it is for the developer's own repositories.
+- **For any repository, the dashboard watches** (the developer chose this on 2026-12-13).
+  - A *watch* is a pipeline plus a repository. While the dashboard's API runs, it checks the repository's open pull requests every minute with the GitHub sign-in.
+  - New pull requests and new pushes run the pipeline, as its `triggers.repo.pull_request` says.
+  - Posting results on the pull request is a choice per watch, off by default. Comments then come from the developer's account.
+- **Dropped from the earlier draft:** one-click setup of the Action in a repository (it needs an encryption library to store the repository secret), and version tags (`@v1`). Both can come back if the Action is used beyond the developer's repositories.
+- **If the dashboard is ever hosted,** a GitHub App with webhooks can replace polling.
+
+**Steps.**
+1. **Watches and pull request detection.** *(done 2026-12-13)*
+   - Tables `watches`, `watched_pull_requests`, `watch_events`, and `/api/watches`: list, show, create, pause and resume, turn posting on and off, delete, and check now.
+   - `PullRequestWatcher` lists each enabled watch's open pull requests every `Watches:IntervalSeconds` (60). It uses conditional requests, so an unchanged list costs nothing against GitHub's rate limit.
+   - It records events named like GitHub's: `opened`, `synchronize`, `reopened`, `ready_for_review`.
+   - What's open when a watch starts, or resumes, is only noted, never run. Drafts wait until they're marked ready.
+   - Pipelines that need a task are refused. So are pipelines whose `modes` don't allow the watch's posting choice.
+   - MCC's own `pr-review` now also triggers on `ready_for_review`, like the Action's example.
+   - Step 1 recorded events as `detected` without running anything; step 2 starts the runs.
+2. **Runs from watches.** *(done 2026-12-13)*
+   - Each event the pipeline triggers on queues a run on that pull request, in the dashboard's run queue (milestone 5 step 8, one run at a time): a temporary checkout of the pull request, its change compared with its base branch, and its GitHub data for tools that ask.
+   - **Posting off:** local mode, with results only in the dashboard.
+   - **Posting on:** repo mode, posting the pipeline's approved outputs with the GitHub sign-in, as the Action does: no finding is repeated on later pushes. Inline comments attach to the commit that was checked out; if a push landed in between, they go in the summary instead.
+   - The run records the trigger (`pull_request.synchronize`) and the PR's author as its actor. The event records its run (`started`, with `run_id`).
+   - **Limits:**
+     - runs go one at a time;
+     - a newer event on the same pull request replaces its run if that hasn't started yet (`superseded`; that run never happens);
+     - at most `Watches:DailyRunLimit` runs (default 20) per watch in 24 hours (`limit_reached`);
+     - a run that can't start, for example with no Claude account set or a pipeline that now needs a task, is recorded as `not_started` with the reason;
+     - runs that were queued when the API stopped are marked `not_started` when it starts again.
+   - The run page says when a run never ran because a newer push replaced it.
+   - Not checked live yet: that needs a real pull request, which is step 4.
+3. **Dashboard: watches.** *(done 2026-12-13)*
+   - **Watches** in the sidebar lists every watch: repository, pipeline, state (watching, paused, or a problem with the reason), where results go, open pull requests, last check, and the latest event.
+   - **Watch a repository** (there, and on a pipeline's new **Watches** tab):
+     - pick the pipeline (unless it's that pipeline's tab) and the repository, from the sign-in's repositories or typed;
+     - posting is off, with a plain explanation of what turning it on does;
+     - it warns when MCC can't reach GitHub at all, or no Claude account is set.
+   - **A watch's page:**
+     - its state, the events it runs on, the posting switch (turning it on asks first), and Check now, Pause/Resume, and Stop watching (asks first);
+     - its events: when, which pull request, what happened, what the watch did and why, and the run with its result;
+     - the pull requests it has seen.
+     It refreshes every 15 seconds, and every 5 while a run is going.
+   - **A run started by a watch** says so next to its trigger, linking to the watch. Like Run… runs, it notes that its temporary checkout is gone.
+   - **API:**
+     - each watch event carries its run's status (`run_status`);
+     - `GET /api/runs/{id}` gained `watch` (which watch started it, the pull request, the event, and whether it posts).
+   - Checked in Edge against the dev API: adding a watch of BlochSphereAR (posting off), its page, the posting confirmation (cancelled), Check now, the list and the pipeline's tab, then Stop watching. There were no console errors.
+4. **Live trial and wrap-up.** *(done 2026-12-13, with the developer's OK)*
+   - **The trial,** on BlochSphereAR with the dev database's `pr-review` (Sonnet) and the fallback GitHub token. Test commits carried `[skip ci]`, so the repository's own Action didn't review them too.
+     - **Posting off:** test PR #5 (two planted bugs) was seen as `opened` on Check now. Its run was local mode, `pull_request.opened`, with you as the actor, compared with `origin/main`. correctness-review found both bugs; nothing was posted; about $0.07.
+     - **Conversion PR #6:** opening it was also seen as `opened`. Its run found nothing (about $0.01).
+     - **Posting on:** a push to #5 fixing one bug was found by the timer 31 seconds later (`synchronize`). Its run was repo mode and posted two inline comments on #5, as the developer, on the reviewed commit: the remaining off-by-one (high) and the empty-list `NaN` (medium). About $0.02.
+     - Then #5 was closed, its branch deleted, and the watch deleted.
+   - **BlochSphereAR PR #6** converts `.mcc/instances/pr-review.yaml` to format v2. It's left open, to be merged together with MCC's merge to `main`.
+   - **Found and fixed:** the Settings page's repository list was cut off at 420px without scrolling (`Table.ScrollContainer` only scrolls sideways). It now scrolls in a `ScrollArea`.
 
 ---
 
 ## Milestone 7: Evaluation and improvement *(benchmark first)*
 
-The core contribution: measure every tool version and improve tools safely. Order:
-1. **Benchmark runner and scoring** on the existing cases: 133 for BlochSphereAR (115 planted bugs, 18 from history). How it works is described in PROJECT_CONTEXT §10.3 and in `benchmark/README.md`. Usage and cost need discussing first; the developer has questions.
-2. **Per-version metrics and an Analytics page,** with sample sizes and comparison of two versions.
-3. **Evaluating any tool,** not only reviewers: each tool gets its own cases and a way to judge them (an exact check, a script, or an AI judge with a rubric). The bug benchmark is the first such suite.
-4. **Regression testing** of candidate versions, and an Experiments page with promote and reject.
-5. **Outcome tracking** on real runs: PR comment resolution, later fixes, a thumbs up or down in the dashboard.
-6. **Shadow runs,** AI-proposed revisions (approved by a person), adaptive tool selection, drift alerts.
+The project's "+1": every tool is versioned and measured, so a change to a tool can be tested before it goes live, and tools get measurably better. Milestone 7 produces the evidence for the paper, the presentation, and the demo. Planned with the developer on 2026-12-13.
+
+**What the paper shows** (the evaluation questions):
+
+| # | Question | How |
+|---|---|---|
+| RQ1 | How good are the starting tools? | Bugs caught and false alarms on benchmark cases, against a plain "review this diff" baseline on the same model |
+| RQ2 | **Does the improvement loop work?** (the core) | 3 rounds: an improver drafts a revised tool from its misses and false alarms on the dev cases; a regression test accepts or rejects it; a person approves. Then the starting and final versions are compared on held-out cases |
+| RQ3 | Does the safety gate catch bad changes? | A deliberately weakened version is given to the gate, which must reject it |
+| RQ4 | Does it work across stacks, and what does it cost? | The same pipeline on JS/TS, C#, and Java repositories; cost and time per bug caught; spread across repeat runs |
+
+**Decisions (2026-12-13).**
+- **Scope:** live outcome tracking, shadow mode, adaptive selection, and drift alerts become future work in the paper. Just enough to show the loop working.
+- **Baseline:** a plain-prompt reviewer on the same model. No CodeRabbit for now.
+- **Public repositories, used read-only.**
+  - They're cloned locally and cases are built in local folders, with no forks, pushes, PRs, or issues anywhere.
+  - Generated cases stay in `benchmark/data/` (git-ignored); the paper cites the repositories and commits.
+- **Cases hide each bug inside a real commit.**
+  - A real change from the repository's history gets a planted bug in lines it touches, so a reviewer has to find it among normal work.
+  - False alarms are measured against the same commit without the bug.
+  - History-mined bugs are a second set; the model may have seen popular repositories' history, so they're reported separately as a threat to validity.
+- **Runs use the Claude subscription.** The budget is to be decided: a small test batch first measures how much of the plan one case uses, then the number of cases and repeats is set. The runner must pause when the plan's limit is reached and resume later.
+
+**Steps.**
+1. **Design:** an ADR with the questions, the repositories, how a case is built, how a finding counts as a match (file and lines ± a tolerance), splits, repeats, and the test-batch plan.
+2. **Cases:** clone the repositories and generate cases, adding a mode to the existing tools (`benchmark/`) that plants a bug inside a real commit.
+3. **Evaluation runner:** runs a tool version on a set of cases N times; resumable, skipping results it already has; scores each run; stores results.
+4. **Test batch:** a handful of cases on one repository, to measure usage per case and check the scoring by hand. Then the budget is set.
+5. **Metrics and reports:** per-version catch rate, false alarms, cost, and time, with spread across repeats, in `benchmark/reports/`; an Analytics page comparing two versions.
+6. **Baseline:** the plain-prompt reviewer, run on the same cases.
+7. **Improvement loop:** the improver (itself an MCC tool), the regression gate, an Experiments page (candidate against live, gains and losses, Promote), then 3 rounds.
+8. **Final evaluation:** the weakened-version test and the held-out comparison, producing the paper's tables.
 
 ---
 

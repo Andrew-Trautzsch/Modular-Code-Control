@@ -6,9 +6,9 @@ Start here if you are an AI coding agent (Claude Code loads this through `CLAUDE
 
 1. **This file.**
 2. **[PROJECT_CONTEXT.md](PROJECT_CONTEXT.md), the whole file.** It is the source of truth for the idea (§1), the design (§§2–12), and the plan (§13: each milestone's steps with what was done). §13 ends with **"Current state and next steps"**: a map of what's built and what isn't, the state of the repositories, the next steps, and draft plans for the milestones not started yet. §14 has the coding rules, §15 the open decisions.
-3. **[docs/PLAN.md](docs/PLAN.md)**: the forward plan. It has the developer's direction (untyped tools, pipelines as trains of cars, writing without permanent actions, a model per tool, tracks: universal tools for a pipeline or a car) and milestones 4–8 with each step's status. **Now: milestone 5, pipelines v2, built one step at a time from [docs/adr/0008-pipelines-v2.md](docs/adr/0008-pipelines-v2.md) (accepted). Steps 2–6 are done (formats, adapter, runner switch, editors, workspace); next is step 7, the API and database.**
+3. **[docs/PLAN.md](docs/PLAN.md)**: the forward plan. It has the developer's direction (untyped tools, pipelines as trains of cars, writing without permanent actions, a model per tool, tracks: universal tools for a pipeline or a car) and milestones 4–8 with each step's status. **Milestone 5, pipelines v2, was built one step at a time from [docs/adr/0008-pipelines-v2.md](docs/adr/0008-pipelines-v2.md) (accepted). Milestone 5 is done. Milestone 6, automatic runs, follows [docs/adr/0009-watches.md](docs/adr/0009-watches.md): the dashboard watches repositories' pull requests (MCC stays private). Milestone 6 is done (tried live on BlochSphereAR). Next: commit and merge to `main` together with BlochSphereAR PR #6, then milestone 7.**
 4. **[README.md](README.md)**: how to build, run, and use everything (CLI, dev environment, dashboard and its Settings page, API, GitHub Action).
-5. **[docs/adr/](docs/adr/)**: recorded decisions (stack, tool storage, Python benchmark, PostgreSQL, CI telemetry via artifacts, the pipeline editor board, accounts in the dashboard, and the pipelines v2 design).
+5. **[docs/adr/](docs/adr/)**: recorded decisions (stack, tool storage, Python benchmark, PostgreSQL, CI telemetry via artifacts, the pipeline editor board, accounts in the dashboard, the pipelines v2 design, and watches).
 
 ## Working with the developer
 
@@ -105,7 +105,8 @@ cd web/dashboard; npm run api:generate; npm run build
   - Native commands writing to stderr become errors under `$ErrorActionPreference = 'Stop'`; the dev scripts wrap them in `Invoke-Native`.
 - **Git Bash** rewrites `branch:path` arguments. Use `MSYS_NO_PATHCONV=1 git show origin/main:path`.
 - **Tests can't run Monaco or drag-and-drop** (jsdom). `src/test/setup.ts` replaces `src/editor` with a textarea. Real-browser checks were done with `playwright-core` driving the installed Edge from a scratch folder, not a project dependency.
-- **Dashboard actions with real effects.** Promote (tools) and Save (instance configs) open real PRs on GitHub before changing the database. If GitHub refuses, nothing changes.
+- **Dashboard actions with real effects.** Promote (tools) and Save (instance configs) open real PRs on GitHub before changing the database. If GitHub refuses, nothing changes. **Run…** on a pipeline spends the Settings page Claude account's usage (and clones private repositories with the GitHub sign-in); ask before using it on Claude pipelines.
+- **Watches run on their own** while the dev API runs: every event they trigger on starts a run with the Settings page's Claude account, and a watch with posting on comments on real pull requests as the developer. Ask before creating one on a real repository, and delete test watches afterwards. Tests turn the timer off (`Watches:Poll=false`) and never post (`IRunPublishers` is replaced).
 
 ## Finishing a piece of work
 

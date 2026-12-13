@@ -1,14 +1,18 @@
 import { Anchor, Badge, Breadcrumbs, Button, Card, Center, Code, Group, SimpleGrid, Stack, Tabs, Text, Tooltip } from "@mantine/core";
-import { IconEdit } from "@tabler/icons-react";
+import { IconEdit, IconEye, IconPlayerPlay } from "@tabler/icons-react";
+import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import type { Schemas } from "../api/client";
-import { useInstance, useInstanceRuns } from "../api/queries";
+import { useInstance, useInstanceRuns, useWatches } from "../api/queries";
+import { AddWatchModal } from "../components/AddWatchModal";
 import { ConfigVersions } from "../components/ConfigVersions";
 import { ExternalLink } from "../components/ExternalLink";
 import { PageHeader } from "../components/PageHeader";
 import { QueryState } from "../components/QueryState";
+import { RunPipelineModal } from "../components/RunPipelineModal";
 import { RunsTable } from "../components/RunsTable";
 import { StatCard } from "../components/StatCard";
+import { WatchesTable } from "../components/WatchesTable";
 import { formatCost, plural } from "../lib/format";
 import { repoUrl } from "../lib/github";
 import { timeAgo } from "../lib/time";
@@ -75,12 +79,46 @@ function Runs({ instanceId }: { instanceId: string }) {
   );
 }
 
-/** One instance: totals, its runs, and its config versions. `?tab=config&version=N` opens a config version. */
+function Watches({ pipeline }: { pipeline: Schemas["InstanceSummary"] }) {
+  const watches = useWatches(pipeline.id);
+  const [adding, setAdding] = useState(false);
+  return (
+    <Stack>
+      <QueryState query={watches}>
+        {(data) => (
+          <WatchesTable
+            watches={data}
+            showPipeline={false}
+            empty={
+              <>
+                <Text fw={600}>Not watching any repository</Text>
+                <Text size="sm" c="dimmed">
+                  A watch runs this pipeline on a repository's new pull requests and pushes, while the dashboard is running.
+                </Text>
+              </>
+            }
+          />
+        )}
+      </QueryState>
+      {pipeline.config_version ? (
+        <Group>
+          <Button variant="default" leftSection={<IconEye size={16} />} onClick={() => setAdding(true)}>
+            Watch a repository
+          </Button>
+        </Group>
+      ) : null}
+      {adding && <AddWatchModal pipeline={pipeline} onClose={() => setAdding(false)} />}
+    </Stack>
+  );
+}
+
+/** One instance: totals, its runs, its watches, and its config versions. `?tab=config&version=N` opens a config version. */
 export function InstanceDetailPage() {
   const { id = "" } = useParams();
   const [search, setSearch] = useSearchParams();
   const instance = useInstance(id);
-  const tab = search.get("tab") === "config" ? "config" : "runs";
+  const [running, setRunning] = useState(false);
+  const tab = search.get("tab") === "config" ? "config" : search.get("tab") === "watches" ? "watches" : "runs";
   const version = Number.parseInt(search.get("version") ?? "", 10);
 
   return (
@@ -108,8 +146,11 @@ export function InstanceDetailPage() {
                   <Badge variant="default" size="lg">
                     config v{detail.instance.config_version}
                   </Badge>
-                  <Button component={Link} to={`/instances/${detail.instance.id}/edit`} leftSection={<IconEdit size={16} />}>
+                  <Button variant="default" component={Link} to={`/instances/${detail.instance.id}/edit`} leftSection={<IconEdit size={16} />}>
                     Edit config
+                  </Button>
+                  <Button onClick={() => setRunning(true)} leftSection={<IconPlayerPlay size={16} />}>
+                    Run…
                   </Button>
                 </Group>
               ) : (
@@ -124,17 +165,21 @@ export function InstanceDetailPage() {
           <Stats detail={detail} />
           <Tabs
             value={tab}
-            onChange={(value) => setSearch(value === "config" ? { tab: "config" } : {}, { replace: true })}
+            onChange={(value) => setSearch(value === "config" || value === "watches" ? { tab: value } : {}, { replace: true })}
             keepMounted={false}
           >
             <Tabs.List mb="md">
               <Tabs.Tab value="runs">Runs</Tabs.Tab>
+              <Tabs.Tab value="watches">Watches</Tabs.Tab>
               <Tabs.Tab value="config">
                 Config versions{detail.instance.config_version ? ` (${detail.instance.config_version})` : ""}
               </Tabs.Tab>
             </Tabs.List>
             <Tabs.Panel value="runs">
               <Runs instanceId={id} />
+            </Tabs.Panel>
+            <Tabs.Panel value="watches">
+              <Watches pipeline={detail.instance} />
             </Tabs.Panel>
             <Tabs.Panel value="config">
               <ConfigVersions
@@ -144,6 +189,7 @@ export function InstanceDetailPage() {
               />
             </Tabs.Panel>
           </Tabs>
+          {running && <RunPipelineModal pipeline={detail.instance} opened onClose={() => setRunning(false)} />}
           {detail.runs.running > 0 && (
             <Text size="xs" c="dimmed" mt="sm">
               {plural(detail.runs.running, "run")} in progress; this page refreshes every few seconds.

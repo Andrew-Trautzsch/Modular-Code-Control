@@ -20,7 +20,7 @@ function location(f: Finding): string {
 }
 
 // Finding text comes from an agent reading untrusted code, so it is shown as plain text only (never as HTML or markdown).
-function FindingItem({ finding, posted }: { finding: Finding; posted: boolean }) {
+function FindingItem({ finding, posted, compared }: { finding: Finding; posted: boolean; compared: boolean }) {
   return (
     <Accordion.Item value={finding.id}>
       <Accordion.Control>
@@ -36,7 +36,7 @@ function FindingItem({ finding, posted }: { finding: Finding; posted: boolean })
                   posted
                 </Badge>
               )}
-              {!finding.in_diff && (
+              {compared && !finding.in_diff && (
                 <Badge size="xs" color="gray" variant="outline">
                   outside the diff
                 </Badge>
@@ -76,10 +76,12 @@ interface FindingsListProps {
   findings: Finding[];
   /** IDs of findings an approved output posted. */
   posted: Set<string>;
+  /** Whether the run compared a code change: only then does "outside the diff" mean something. */
+  compared?: boolean;
 }
 
 /** A run's findings with severity and tool filters. Shadow findings (never posted) are hidden unless asked for. */
-export function FindingsList({ findings, posted }: FindingsListProps) {
+export function FindingsList({ findings, posted, compared = true }: FindingsListProps) {
   const [shownSeverities, setShownSeverities] = useState<string[]>([...severities]);
   const [tool, setTool] = useState<string | null>(null);
   const [showShadow, setShowShadow] = useState(false);
@@ -144,7 +146,7 @@ export function FindingsList({ findings, posted }: FindingsListProps) {
       ) : (
         <Accordion multiple variant="separated">
           {visible.map((f) => (
-            <FindingItem key={f.id} finding={f} posted={posted.has(f.id)} />
+            <FindingItem key={f.id} finding={f} posted={posted.has(f.id)} compared={compared} />
           ))}
         </Accordion>
       )}

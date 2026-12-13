@@ -105,7 +105,7 @@ internal sealed partial class GitHubClient(HttpClient http, PullRequestContext p
     private static Task EnsureSuccessAsync(HttpResponseMessage response, CancellationToken ct) =>
         GitHubRest.EnsureSuccessAsync(response, WriteHint, ct);
 
-    private static Uri? NextPage(HttpResponseMessage response) =>
+    internal static Uri? NextPage(HttpResponseMessage response) =>
         response.Headers.TryGetValues("Link", out var values)
         && NextLinkRegex().Match(string.Join(',', values)) is { Success: true } match
             ? new Uri(match.Groups["url"].Value)

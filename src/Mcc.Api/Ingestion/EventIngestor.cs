@@ -170,6 +170,7 @@ public sealed class EventIngestor(MccDbContext db, TimeProvider time)
                     DiffBase = e.DiffBase,
                     InstanceHash = e.InstanceHash,
                     PullRequest = e.PullRequest,
+                    Task = e.Task,
                     Adapter = e.Adapter,
                     Model = e.Model,
                     MccVersion = e.MccVersion,
@@ -198,6 +199,7 @@ public sealed class EventIngestor(MccDbContext db, TimeProvider time)
                     RunId = e.RunId,
                     ToolVersion = await EnsureToolVersionAsync(e.Tool, e.Timestamp, ct),
                     Stage = e.Stage,
+                    Step = e.Step,
                     Reason = e.Reason,
                     Detail = e.Detail,
                     SkippedAt = e.Timestamp,
@@ -217,6 +219,15 @@ public sealed class EventIngestor(MccDbContext db, TimeProvider time)
                     RunId = e.RunId,
                     ToolVersion = await EnsureToolVersionAsync(e.Tool, e.Timestamp, ct),
                     Stage = e.Stage,
+                    Step = e.Step,
+                    Relation = e.Relation,
+                    SessionId = e.SessionId,
+                    Abilities = e.Abilities is { } abilities ? [.. abilities.Select(a => JsonNamingPolicy.SnakeCaseLower.ConvertName(a.ToString()))] : null,
+                    OutputFormat = e.OutputFormat,
+                    Output = e.Output,
+                    DeniedTools = e.DeniedTools is { } denied ? [.. denied] : null,
+                    ChangedFilesJson = e.ChangedFiles is { } changed ? JsonSerializer.Serialize(changed, MccJson.Options) : null,
+                    ChangesShared = e.ChangesShared,
                     IsShadow = e.IsShadow,
                     DurationMs = e.DurationMs,
                     ExitStatus = e.ExitStatus,
@@ -290,8 +301,11 @@ public sealed class EventIngestor(MccDbContext db, TimeProvider time)
                 break;
 
             case RunChanges e:
-                // Kept in the event log; shown with the run from milestone 5 step 7.
-                await RequireRunAsync(e.RunId, ct);
+                var changedRun = await RequireRunAsync(e.RunId, ct);
+                changedRun.Workspace = e.Workspace;
+                changedRun.ChangedFilesJson = JsonSerializer.Serialize(e.Files, MccJson.Options);
+                changedRun.Diff = e.Diff;
+                changedRun.DiffTruncated = e.DiffTruncated;
                 break;
 
             default:

@@ -145,6 +145,55 @@
             }
           }
         }
+      },
+      "post": {
+        "tags": [
+          "RunLaunchEndpoints"
+        ],
+        "summary": "Run a saved pipeline now",
+        "description": "Queues a run of the pipeline\u0027s latest saved version, in local mode (nothing is posted to GitHub), with the Claude account from the Settings page. It runs in an empty temporary folder, or in a temporary checkout of a branch or pull request made with the GitHub sign-in. 202 with the run\u0027s id; the run appears under /api/runs/{id} once it starts, and /api/runs/{id}/launch says where it is meanwhile. Problems that can be seen up front are refused (400).",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartRunRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartRunResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/runs/{id}": {
@@ -171,6 +220,41 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RunDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/runs/{id}/launch": {
+      "get": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "Where a run started from the dashboard is: queued, preparing, running, finished, or failed",
+        "description": "404 for runs this API didn\u0027t start (or after it restarted).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LaunchStatus"
                 }
               }
             }
@@ -1340,6 +1424,245 @@
           }
         }
       }
+    },
+    "/api/watches": {
+      "get": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "The repositories pipelines watch",
+        "description": "Optionally only one pipeline\u0027s (instance_id).",
+        "parameters": [
+          {
+            "name": "instance_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WatchSummary"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "Watch a repository\u0027s pull requests with a pipeline",
+        "description": "Checks the repository right away with the GitHub sign-in, which notes the pull requests already open; they don\u0027t run. After that, new pull requests and new pushes run the pipeline, as its triggers.repo.pull_request says. 400 when the pipeline can\u0027t run from a watch or the repository can\u0027t be read; 409 when the pipeline already watches it.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateWatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/watches/{id}": {
+      "get": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "A watch, the pull requests it has seen, and what it did about them",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "Pause or resume a watch, or turn posting results on or off",
+        "description": "Resuming starts over from the pull requests open at that point.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateWatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "Stop watching (the runs it started stay)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/watches/{id}/check": {
+      "post": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "Check the repository now instead of waiting for the next regular check",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1499,6 +1822,26 @@
           }
         }
       },
+      "CreateWatchRequest": {
+        "required": [
+          "instance_id",
+          "repo"
+        ],
+        "type": "object",
+        "properties": {
+          "instance_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "repo": {
+            "type": "string"
+          },
+          "post_results": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
       "DeliveryStatus": {
         "required": [
           "tools",
@@ -1538,6 +1881,44 @@
             ]
           }
         }
+      },
+      "FileChange": {
+        "required": [
+          "path",
+          "status",
+          "added",
+          "removed"
+        ],
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/FileChangeStatus"
+          },
+          "added": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "removed": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "FileChangeStatus": {
+        "enum": [
+          "added",
+          "modified",
+          "deleted"
+        ]
       },
       "FindingDetail": {
         "required": [
@@ -2197,6 +2578,55 @@
           }
         }
       },
+      "LaunchState": {
+        "enum": [
+          "queued",
+          "preparing",
+          "running",
+          "finished",
+          "failed",
+          "superseded"
+        ]
+      },
+      "LaunchStatus": {
+        "required": [
+          "run_id",
+          "pipeline",
+          "state",
+          "target",
+          "error",
+          "queued_at"
+        ],
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "pipeline": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/LaunchState"
+          },
+          "target": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "error": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "queued_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "OutputDetail": {
         "required": [
           "id",
@@ -2235,7 +2665,8 @@
           "text",
           "json",
           "findings",
-          "verdict"
+          "verdict",
+          null
         ]
       },
       "PromoteResponse": {
@@ -2384,6 +2815,43 @@
           }
         }
       },
+      "Relation": {
+        "enum": [
+          "independent",
+          "continue",
+          "pipe",
+          null
+        ]
+      },
+      "RunChangesDetail": {
+        "required": [
+          "workspace",
+          "files",
+          "diff",
+          "diff_truncated"
+        ],
+        "type": "object",
+        "properties": {
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceMode"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FileChange"
+            }
+          },
+          "diff": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "diff_truncated": {
+            "type": "boolean"
+          }
+        }
+      },
       "RunCounts": {
         "required": [
           "succeeded",
@@ -2496,6 +2964,32 @@
             "items": {
               "$ref": "#/components/schemas/OutputDetail"
             }
+          },
+          "task": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "changes": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RunChangesDetail"
+              }
+            ]
+          },
+          "watch": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RunWatch"
+              }
+            ]
           }
         }
       },
@@ -2629,6 +3123,35 @@
           "findings": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "RunWatch": {
+        "required": [
+          "watch_id",
+          "repo",
+          "pull_request",
+          "event",
+          "post_results"
+        ],
+        "type": "object",
+        "properties": {
+          "watch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "repo": {
+            "type": "string"
+          },
+          "pull_request": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "event": {
+            "type": "string"
+          },
+          "post_results": {
+            "type": "boolean"
           }
         }
       },
@@ -2777,6 +3300,13 @@
               "null",
               "string"
             ]
+          },
+          "step": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -2789,6 +3319,55 @@
           "earlier_step_failed",
           "no_earlier_result"
         ]
+      },
+      "StartRunRequest": {
+        "required": [
+          "instance_id"
+        ],
+        "type": "object",
+        "properties": {
+          "instance_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "repo": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "branch": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pull_request": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "task": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "StartRunResponse": {
+        "required": [
+          "run_id"
+        ],
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
       },
       "ToolAbility": {
         "enum": [
@@ -3041,6 +3620,78 @@
           },
           "is_shadow": {
             "type": "boolean"
+          },
+          "step": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "relation": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Relation"
+              }
+            ]
+          },
+          "session_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "abilities": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ToolAbility"
+            }
+          },
+          "output_format": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OutputFormat"
+              }
+            ]
+          },
+          "output": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "denied_tools": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "changed_files": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/FileChange"
+            }
+          },
+          "changes_shared": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },
@@ -3311,6 +3962,23 @@
           }
         }
       },
+      "UpdateWatchRequest": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "post_results": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          }
+        }
+      },
       "ValidationError": {
         "required": [
           "path",
@@ -3415,6 +4083,223 @@
             "format": "date-time"
           }
         }
+      },
+      "WatchDetail": {
+        "required": [
+          "watch",
+          "pull_requests",
+          "events"
+        ],
+        "type": "object",
+        "properties": {
+          "watch": {
+            "$ref": "#/components/schemas/WatchSummary"
+          },
+          "pull_requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WatchedPullRequestDto"
+            }
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WatchEventDto"
+            }
+          }
+        }
+      },
+      "WatchedPullRequestDto": {
+        "required": [
+          "number",
+          "title",
+          "author",
+          "head_sha",
+          "draft",
+          "open",
+          "last_seen_at"
+        ],
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          },
+          "author": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "head_sha": {
+            "type": "string"
+          },
+          "draft": {
+            "type": "boolean"
+          },
+          "open": {
+            "type": "boolean"
+          },
+          "last_seen_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "WatchEventDto": {
+        "required": [
+          "id",
+          "number",
+          "event",
+          "head_sha",
+          "detected_at",
+          "outcome",
+          "detail",
+          "run_id"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "event": {
+            "type": "string"
+          },
+          "head_sha": {
+            "type": "string"
+          },
+          "detected_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/WatchEventOutcome"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "run_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "run_status": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RunStatus"
+              }
+            ]
+          }
+        }
+      },
+      "WatchEventOutcome": {
+        "enum": [
+          "detected",
+          "started",
+          "not_triggered",
+          "draft",
+          "superseded",
+          "limit_reached",
+          "not_started"
+        ]
+      },
+      "WatchSummary": {
+        "required": [
+          "id",
+          "instance_id",
+          "pipeline",
+          "repo",
+          "enabled",
+          "post_results",
+          "triggers",
+          "created_at",
+          "checked_at",
+          "last_error",
+          "open_pull_requests",
+          "last_event"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "instance_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "pipeline": {
+            "type": "string"
+          },
+          "repo": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "post_results": {
+            "type": "boolean"
+          },
+          "triggers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "checked_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "last_error": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "open_pull_requests": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "last_event": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WatchEventDto"
+              }
+            ]
+          }
+        }
+      },
+      "WorkspaceMode": {
+        "enum": [
+          "in_place",
+          "isolated"
+        ]
       }
     }
   },
@@ -3427,6 +4312,9 @@
     },
     {
       "name": "RunsEndpoints"
+    },
+    {
+      "name": "RunLaunchEndpoints"
     },
     {
       "name": "InstancesEndpoints"

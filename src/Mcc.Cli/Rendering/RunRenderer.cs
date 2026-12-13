@@ -104,7 +104,8 @@ internal static class RunRenderer
         }
     }
 
-    public static void Findings(IAnsiConsole console, IReadOnlyList<Finding> findings)
+    /// <param name="compared">Whether the run compared a change: only then does "outside diff" mean something.</param>
+    public static void Findings(IAnsiConsole console, IReadOnlyList<Finding> findings, bool compared = true)
     {
         if (findings.Count == 0)
         {
@@ -118,7 +119,7 @@ internal static class RunRenderer
             foreach (var f in file.OrderBy(f => f.LineStart).ThenByDescending(f => f.Severity))
             {
                 var lines = f.LineEnd > f.LineStart ? $"L{f.LineStart}-{f.LineEnd}" : $"L{f.LineStart}";
-                var outside = f.InDiff ? "" : " [grey](outside diff)[/]";
+                var outside = f.InDiff || !compared ? "" : " [grey](outside diff)[/]";
                 console.MarkupLine(
                     $"  [{SeverityStyle(f.Severity)}]{f.Severity.ToString().ToUpperInvariant(),-8}[/] {lines,-9} " +
                     $"[bold]{Markup.Escape(f.Title)}[/]{outside}");

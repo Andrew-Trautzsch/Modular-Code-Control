@@ -67,6 +67,24 @@ export async function unwrap<T>(request: Promise<Result<T>>): Promise<T> {
     return data;
   }
 
+  throw problemOf(response, error);
+}
+
+/** For requests answered with no content (204): nothing, or an {@link ApiRequestError} with the API's explanation. */
+export async function unwrapEmpty(request: Promise<Result<unknown>>): Promise<void> {
+  let result: Result<unknown>;
+  try {
+    result = await request;
+  } catch {
+    throw new ApiRequestError(0, unreachableMessage);
+  }
+
+  if (!result.response.ok) {
+    throw problemOf(result.response, result.error);
+  }
+}
+
+function problemOf(response: Response, error: unknown): ApiRequestError {
   const problem = (typeof error === "object" && error !== null ? error : {}) as Partial<Schemas["ApiProblem"]>;
-  throw new ApiRequestError(response.status, problem.title ?? describe(response.status), problem.errors ?? []);
+  return new ApiRequestError(response.status, problem.title ?? describe(response.status), problem.errors ?? []);
 }

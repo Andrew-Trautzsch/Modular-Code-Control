@@ -47,6 +47,8 @@ public sealed class ApiFixture : IAsyncLifetime
             web.UseSetting("Api:Tokens:0", Token);
             // Encryption keys for stored settings go to a throwaway folder, never the machine's real key ring.
             web.UseSetting("Secrets:KeysDirectory", KeysDirectory);
+            // Watches are checked by the tests themselves, never by the timer (which would call GitHub).
+            web.UseSetting("Watches:Poll", "false");
         });
 
         // Starting the host applies migrations.

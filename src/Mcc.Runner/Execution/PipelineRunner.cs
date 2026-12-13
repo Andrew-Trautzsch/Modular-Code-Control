@@ -28,7 +28,7 @@ public sealed class PipelineRunner(IToolSource tools, AdapterRegistry adapters, 
 {
     public async Task<RunResult> RunAsync(RunRequest request, CancellationToken cancellationToken = default)
     {
-        var runId = Guid.CreateVersion7();
+        var runId = request.RunId ?? Guid.CreateVersion7();
         var startedAt = DateTimeOffset.UtcNow;
         var stopwatch = Stopwatch.StartNew();
         var pipeline = request.Pipeline;

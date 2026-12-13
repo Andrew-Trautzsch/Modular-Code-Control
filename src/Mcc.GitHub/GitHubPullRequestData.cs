@@ -47,6 +47,13 @@ public sealed partial class GitHubPullRequestData(HttpClient http, PullRequestCo
     private async Task<JsonElement> PullAsync(GitHubClient github, CancellationToken ct) =>
         _pull ??= await github.GetPullRequestAsync(ct);
 
+    /// <summary>The branch the pull request goes into, and its head commit: what a checkout of it needs.</summary>
+    public async Task<(string BaseRef, string HeadSha)> BaseAndHeadAsync(CancellationToken cancellationToken = default)
+    {
+        var pull = await PullAsync(new GitHubClient(http, pr), cancellationToken);
+        return (Ref(pull, "base"), pull.TryGetProperty("head", out var head) ? Text(head, "sha") : "");
+    }
+
     private static string Describe(JsonElement pull)
     {
         var sb = new StringBuilder();

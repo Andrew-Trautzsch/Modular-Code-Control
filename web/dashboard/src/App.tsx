@@ -10,6 +10,8 @@ import { RunDetailPage } from "./pages/RunDetailPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { ToolDetailPage } from "./pages/ToolDetailPage";
 import { ToolsPage } from "./pages/ToolsPage";
+import { WatchDetailPage } from "./pages/WatchDetailPage";
+import { WatchesPage } from "./pages/WatchesPage";
 import { theme } from "./theme";
 
 // The editors bring their own libraries (YAML, drag and drop), so they load only when opened.
@@ -44,6 +46,8 @@ export const routes: RouteObject[] = [
       { path: "instances/:id", element: <InstanceDetailPage /> },
       { path: "instances/:id/edit", element: <Lazy><EditInstancePage /></Lazy> },
       { path: "runs/:id", element: <RunDetailPage /> },
+      { path: "watches", element: <WatchesPage /> },
+      { path: "watches/:id", element: <WatchDetailPage /> },
       { path: "tools", element: <ToolsPage /> },
       { path: "tools/new", element: <Lazy><NewToolPage /></Lazy> },
       { path: "tools/:id", element: <ToolDetailPage /> },

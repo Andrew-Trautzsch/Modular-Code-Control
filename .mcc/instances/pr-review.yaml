@@ -7,7 +7,7 @@ description: Review a code change for security and correctness problems.
 modes: [repo, local]
 triggers:
   repo:
-    pull_request: [opened, synchronize, reopened]
+    pull_request: [opened, synchronize, reopened, ready_for_review]
   local: [manual]
 input:
   change: required

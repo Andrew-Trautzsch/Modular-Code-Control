@@ -1,7 +1,9 @@
 using System.Text.Json;
 using Mcc.Core;
 using Mcc.Core.Findings;
+using Mcc.Core.Pipelines;
 using Mcc.Core.Telemetry;
+using Mcc.Core.Tools;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
@@ -31,6 +33,12 @@ public sealed class MccDbContext(DbContextOptions<MccDbContext> options) : DbCon
 
     public DbSet<AppSettingRecord> Settings => Set<AppSettingRecord>();
 
+    public DbSet<WatchRecord> Watches => Set<WatchRecord>();
+
+    public DbSet<WatchedPullRequestRecord> WatchedPullRequests => Set<WatchedPullRequestRecord>();
+
+    public DbSet<WatchEventRecord> WatchEvents => Set<WatchEventRecord>();
+
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
         // Enums are stored as the same snake_case text used in telemetry JSON ("pr_review_comment", "succeeded"),
@@ -46,6 +54,10 @@ public sealed class MccDbContext(DbContextOptions<MccDbContext> options) : DbCon
         Snake<ToolVersionStatus>(configurationBuilder);
         Snake<ToolVersionSource>(configurationBuilder);
         Snake<InstanceVersionSource>(configurationBuilder);
+        Snake<Relation>(configurationBuilder);
+        Snake<OutputFormat>(configurationBuilder);
+        Snake<WorkspaceMode>(configurationBuilder);
+        Snake<WatchEventOutcome>(configurationBuilder);
     }
 
     protected override void OnModelCreating(ModelBuilder model)
@@ -55,6 +67,25 @@ public sealed class MccDbContext(DbContextOptions<MccDbContext> options) : DbCon
             // One instance per (name, repo); local-only instances have no repo, and two of those with the same
             // name are the same instance (NULLS NOT DISTINCT).
             e.HasIndex(i => new { i.Name, i.Repo }).IsUnique().AreNullsDistinct(false);
+        });
+
+        model.Entity<WatchRecord>(e =>
+        {
+            e.HasOne(w => w.Instance).WithMany().HasForeignKey(w => w.InstanceId);
+            e.HasIndex(w => new { w.InstanceId, w.Repo }).IsUnique(); // a pipeline watches a repository once
+        });
+
+        model.Entity<WatchedPullRequestRecord>(e =>
+        {
+            e.HasKey(p => new { p.WatchId, p.Number });
+            e.HasOne<WatchRecord>().WithMany(w => w.PullRequests).HasForeignKey(p => p.WatchId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        model.Entity<WatchEventRecord>(e =>
+        {
+            e.Property(v => v.Id).ValueGeneratedNever();
+            e.HasOne<WatchRecord>().WithMany().HasForeignKey(v => v.WatchId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(v => new { v.WatchId, v.DetectedAt });
         });
 
         model.Entity<InstanceVersionRecord>(e =>
@@ -85,6 +116,7 @@ public sealed class MccDbContext(DbContextOptions<MccDbContext> options) : DbCon
             e.HasOne(r => r.Instance).WithMany(i => i.Runs).HasForeignKey(r => r.InstanceId);
             e.HasIndex(r => r.StartedAt);
             e.HasIndex(r => r.Repo);
+            e.Property(r => r.ChangedFilesJson).HasColumnType("jsonb");
         });
 
         model.Entity<ToolRunRecord>(e =>
@@ -92,6 +124,7 @@ public sealed class MccDbContext(DbContextOptions<MccDbContext> options) : DbCon
             e.Property(t => t.Id).ValueGeneratedNever();
             e.HasOne(t => t.Run).WithMany(r => r.ToolRuns).HasForeignKey(t => t.RunId);
             e.HasOne(t => t.ToolVersion).WithMany().HasForeignKey(t => t.ToolVersionId);
+            e.Property(t => t.ChangedFilesJson).HasColumnType("jsonb");
         });
 
         model.Entity<ToolSkipRecord>(e =>

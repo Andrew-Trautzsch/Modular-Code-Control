@@ -5,6 +5,7 @@ using System.Text.Json;
 using Mcc.Core;
 using Mcc.Core.Findings;
 using Mcc.Core.Telemetry;
+using Mcc.Core.Tools;
 using Microsoft.EntityFrameworkCore;
 
 namespace Mcc.Api.Tests;
@@ -57,22 +58,76 @@ public sealed class IngestionTests(ApiFixture api)
     }
 
     [Fact]
-    public async Task A_runs_changes_are_kept_with_the_run()
+    public async Task A_pipelines_v2_run_keeps_its_task_outputs_sessions_and_changes()
     {
         var sample = new SampleRun();
-        var changes = new RunChanges
-        {
-            InstanceId = "pr-review", RunId = sample.RunId, Mode = RunMode.Repo, Repo = sample.Repo,
-            Workspace = Core.Pipelines.WorkspaceMode.InPlace, Files = [new FileChange("src/app.js", FileChangeStatus.Modified, 1, 1)],
-            Diff = "--- a/src/app.js\n+++ b/src/app.js\n", Timestamp = sample.RunCompleted.Timestamp.AddSeconds(-1),
-        };
+        var sessionId = sample.SecurityRunId.ToString();
+        var appJs = new FileChange("src/app.js", FileChangeStatus.Modified, 3, 1);
+        TelemetryEvent[] events =
+        [
+            sample.RunStarted with { Task = "Add a dark mode toggle." },
+            sample.Snapshot,
+            sample.Skipped with { Step = 2 },
+            sample.SecurityCompleted with
+            {
+                Stage = "build", Step = 1, Relation = Core.Pipelines.Relation.Independent, SessionId = sessionId,
+                Abilities = [ToolAbility.Read, ToolAbility.Edit], OutputFormat = OutputFormat.Text, Output = "Added the toggle.",
+                DeniedTools = ["Bash"], ChangedFiles = [appJs], ChangesShared = false,
+            },
+            .. sample.Findings,
+            sample.CorrectnessCompleted,
+            sample.Output,
+            new RunChanges
+            {
+                InstanceId = "pr-review", RunId = sample.RunId, Mode = RunMode.Repo, Repo = sample.Repo,
+                Workspace = Core.Pipelines.WorkspaceMode.Isolated, Files = [appJs],
+                Diff = "--- a/src/app.js\n+++ b/src/app.js\n", DiffTruncated = true, Timestamp = sample.RunCompleted.Timestamp.AddSeconds(-1),
+            },
+            sample.RunCompleted,
+        ];
 
-        var (status, body) = await PostAsync([.. sample.Events, changes]);
-
+        var (status, body) = await PostAsync(events);
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Empty(body.GetProperty("rejected").EnumerateArray());
+
+        var detail = await api.CreateAuthorizedClient().GetFromJsonAsync<JsonElement>($"/api/runs/{sample.RunId}", Ct);
+        Assert.Equal("Add a dark mode toggle.", detail.GetProperty("task").GetString());
+
+        var changes = detail.GetProperty("changes");
+        Assert.Equal("isolated", changes.GetProperty("workspace").GetString());
+        Assert.Equal("src/app.js", changes.GetProperty("files")[0].GetProperty("path").GetString());
+        Assert.Equal(3, changes.GetProperty("files")[0].GetProperty("added").GetInt32());
+        Assert.StartsWith("--- a/src/app.js", changes.GetProperty("diff").GetString(), StringComparison.Ordinal);
+        Assert.True(changes.GetProperty("diff_truncated").GetBoolean());
+
+        var tool = detail.GetProperty("tool_runs").EnumerateArray().Single(t => t.GetProperty("tool_id").GetString() == sample.Security.ToolId);
+        Assert.Equal("build", tool.GetProperty("stage").GetString());
+        Assert.Equal(1, tool.GetProperty("step").GetInt32());
+        Assert.Equal("independent", tool.GetProperty("relation").GetString());
+        Assert.Equal(sessionId, tool.GetProperty("session_id").GetString());
+        Assert.Equal(["read", "edit"], tool.GetProperty("abilities").EnumerateArray().Select(a => a.GetString()));
+        Assert.Equal("text", tool.GetProperty("output_format").GetString());
+        Assert.Equal("Added the toggle.", tool.GetProperty("output").GetString());
+        Assert.Equal("Bash", tool.GetProperty("denied_tools")[0].GetString());
+        Assert.Equal("modified", tool.GetProperty("changed_files")[0].GetProperty("status").GetString());
+        Assert.False(tool.GetProperty("changes_shared").GetBoolean());
+        Assert.Equal(2, detail.GetProperty("skipped")[0].GetProperty("step").GetInt32());
+
         await using var db = api.CreateDbContext();
-        Assert.True(await db.Events.AnyAsync(e => e.EventId == changes.EventId && e.Type == "run.changes", Ct));
+        Assert.True(await db.Events.AnyAsync(e => e.RunId == sample.RunId && e.Type == "run.changes", Ct));
+    }
+
+    [Fact]
+    public async Task A_format_v1_run_has_no_v2_details()
+    {
+        var sample = new SampleRun();
+        await PostAsync(sample.Events);
+
+        var detail = await api.CreateAuthorizedClient().GetFromJsonAsync<JsonElement>($"/api/runs/{sample.RunId}", Ct);
+
+        Assert.Equal(JsonValueKind.Null, detail.GetProperty("changes").ValueKind);
+        Assert.Equal(JsonValueKind.Null, detail.GetProperty("task").ValueKind);
+        Assert.Equal(JsonValueKind.Null, detail.GetProperty("tool_runs")[0].GetProperty("step").ValueKind);
     }
 
     [Fact]

@@ -1,5 +1,5 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, ApiRequestError, unreachableMessage, unwrap, type Schemas } from "./client";
+import { api, ApiRequestError, unreachableMessage, unwrap, unwrapEmpty, type Schemas } from "./client";
 
 /** Query keys, in one place so screens that change data can refresh what depends on it. */
 export const keys = {
@@ -10,6 +10,7 @@ export const keys = {
   instanceVersions: (id: string) => ["instances", id, "versions"] as const,
   instanceVersion: (id: string, number: number) => ["instances", id, "versions", number] as const,
   run: (id: string) => ["runs", id] as const,
+  launch: (id: string) => ["runs", id, "launch"] as const,
   tools: ["tools"] as const,
   tool: (id: string) => ["tools", id] as const,
   toolVersion: (id: string, versionId: string) => ["tools", id, "versions", versionId] as const,
@@ -20,6 +21,9 @@ export const keys = {
   claudeSettings: ["settings", "claude"] as const,
   gitHubSettings: ["settings", "github"] as const,
   gitHubRepositories: ["github", "repositories"] as const,
+  allWatches: ["watches"] as const,
+  watches: (instanceId?: string) => ["watches", "list", instanceId ?? "all"] as const,
+  watch: (id: string) => ["watches", "one", id] as const,
 };
 
 /** How often pages refresh while a run they show is still in progress. */
@@ -102,12 +106,47 @@ export function useInstanceVersion(id: string, number: number | null) {
   });
 }
 
-/** One run with its tool runs, skipped tools, findings, and outputs; refreshed while it's in progress. */
-export function useRun(id: string) {
+/** How often a run started from the dashboard is checked while it starts (queued, getting the repository). */
+export const startingRefreshMs = 1_500;
+
+/**
+ * One run with its tool runs, skipped tools, findings, and outputs; refreshed while it's in progress. With
+ * `starting`, a run the API doesn't have yet (just started from the dashboard) is checked again until it appears.
+ */
+export function useRun(id: string, starting = false) {
   return useQuery({
     queryKey: keys.run(id),
     queryFn: () => unwrap(api.GET("/api/runs/{id}", { params: { path: { id } } })),
-    refetchInterval: (query) => (query.state.data && isRunning(query.state.data.run) ? runningRefreshMs : false),
+    retry: false,
+    refetchInterval: (query) =>
+      query.state.data && isRunning(query.state.data.run)
+        ? runningRefreshMs
+        : !query.state.data && starting
+          ? startingRefreshMs
+          : false,
+  });
+}
+
+const launchDone = (state: Schemas["LaunchState"]) => state === "finished" || state === "failed" || state === "superseded";
+
+/** Where a run started from the dashboard is (queued, preparing, running, ...); 404 for other runs. */
+export function useLaunch(id: string) {
+  return useQuery({
+    queryKey: keys.launch(id),
+    queryFn: () => unwrap(api.GET("/api/runs/{id}/launch", { params: { path: { id } } })),
+    retry: false,
+    refetchInterval: (query) => (query.state.data && !launchDone(query.state.data.state) ? startingRefreshMs : false),
+  });
+}
+
+/** Runs a saved pipeline now, from the dashboard. */
+export function useStartRun(instanceId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (request: Omit<Schemas["StartRunRequest"], "instance_id">) =>
+      unwrap(api.POST("/api/runs", { body: { ...request, instance_id: instanceId } })),
+    onSuccess: () =>
+      Promise.all([client.invalidateQueries({ queryKey: keys.instance(instanceId) }), client.invalidateQueries({ queryKey: keys.instanceRuns(instanceId) })]),
   });
 }
 
@@ -294,5 +333,70 @@ export function useGitHubRepositories(enabled: boolean) {
     queryFn: () => unwrap(api.GET("/api/github/repositories")),
     enabled,
     staleTime: 60_000,
+  });
+}
+
+/** How often watch pages refresh: watches check GitHub every minute, so new events can appear at any time. */
+export const watchRefreshMs = 15_000;
+
+/** The repositories pipelines watch; one pipeline's with `instanceId`. */
+export function useWatches(instanceId?: string) {
+  return useQuery({
+    queryKey: keys.watches(instanceId),
+    queryFn: () => unwrap(api.GET("/api/watches", { params: { query: { instance_id: instanceId } } })),
+    refetchInterval: watchRefreshMs,
+  });
+}
+
+/** One watch, its pull requests, and its latest events; refreshed faster while one of its runs is in progress. */
+export function useWatch(id: string) {
+  return useQuery({
+    queryKey: keys.watch(id),
+    queryFn: () => unwrap(api.GET("/api/watches/{id}", { params: { path: { id } } })),
+    refetchInterval: (query) =>
+      query.state.data?.events.some((e) => e.run_id && !e.run_status) ? runningRefreshMs : watchRefreshMs,
+  });
+}
+
+function useWatchesChanged() {
+  const client = useQueryClient();
+  return () => client.invalidateQueries({ queryKey: keys.allWatches });
+}
+
+/** Starts watching a repository with a pipeline; the API checks it once right away. */
+export function useCreateWatch() {
+  const changed = useWatchesChanged();
+  return useMutation({
+    mutationFn: (request: Schemas["CreateWatchRequest"]) => unwrap(api.POST("/api/watches", { body: request })),
+    onSuccess: changed,
+  });
+}
+
+/** Pauses or resumes a watch, or turns posting on or off. */
+export function useUpdateWatch(id: string) {
+  const changed = useWatchesChanged();
+  return useMutation({
+    mutationFn: (request: Schemas["UpdateWatchRequest"]) => unwrap(api.PATCH("/api/watches/{id}", { params: { path: { id } }, body: request })),
+    onSuccess: changed,
+  });
+}
+
+/** Checks the repository now instead of waiting for the next regular check. */
+export function useCheckWatch(id: string) {
+  const changed = useWatchesChanged();
+  return useMutation({
+    mutationFn: () => unwrap(api.POST("/api/watches/{id}/check", { params: { path: { id } } })),
+    onSuccess: changed,
+  });
+}
+
+export function useDeleteWatch(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => unwrapEmpty(api.DELETE("/api/watches/{id}", { params: { path: { id } } })),
+    onSuccess: () => {
+      client.removeQueries({ queryKey: keys.watch(id) });
+      return client.invalidateQueries({ queryKey: keys.allWatches });
+    },
   });
 }

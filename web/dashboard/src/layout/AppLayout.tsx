@@ -12,13 +12,14 @@ import {
   useMantineColorScheme,
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import { IconMoon, IconSettings, IconStack2, IconSun, IconTool } from "@tabler/icons-react";
+import { IconEye, IconMoon, IconSettings, IconStack2, IconSun, IconTool } from "@tabler/icons-react";
 import { Link, Outlet, useLocation } from "react-router";
 import { useHealth } from "../api/queries";
 
 // `sections`: the paths each entry stays highlighted for (a run belongs under Pipelines).
 const navigation = [
   { to: "/instances", label: "Pipelines", icon: IconStack2, sections: ["/instances", "/runs"] },
+  { to: "/watches", label: "Watches", icon: IconEye, sections: ["/watches"] },
   { to: "/tools", label: "Tools", icon: IconTool, sections: ["/tools"] },
   { to: "/settings", label: "Settings", icon: IconSettings, sections: ["/settings"] },
 ];

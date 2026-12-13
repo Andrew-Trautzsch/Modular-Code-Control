@@ -241,7 +241,7 @@ public sealed class RunCommand(IAnsiConsole console) : AsyncCommand<RunSettings>
         var reportsFindings = result.ToolRuns.Any(r => r.OutputFormat is OutputFormat.Findings or OutputFormat.Verdict);
         if (reportsFindings)
         {
-            RunRenderer.Findings(console, result.Findings);
+            RunRenderer.Findings(console, result.Findings, compared: result.Change?.IsCompared == true);
         }
 
         if (request.Mode == RunMode.Repo)
