@@ -20,6 +20,7 @@ public sealed class SuiteTests
         Assert.Equal(("mcc-default-track", "1.0.0"), (suite.Track.Id, suite.Track.Version));
         Assert.Equal((2, 2, 1), (suite.RepeatsFor("dev"), suite.RepeatsFor("heldout"), suite.RepeatsFor("calibration")));
         Assert.Equal(1, suite.CleanRepeats);
+        Assert.Equal((0.05, 0.10), (suite.GateCatchRateGain, suite.GateFalseAlarmDrop));
         Assert.Equal(3, suite.Repositories.Count);
         Assert.Equal(Path.Combine(root, "benchmark", "data", "results", "bug-finding", "claude-haiku-5-5"), suite.ResultsDirectory);
     }

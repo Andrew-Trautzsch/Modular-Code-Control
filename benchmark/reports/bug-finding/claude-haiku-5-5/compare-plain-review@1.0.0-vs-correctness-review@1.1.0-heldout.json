@@ -1,0 +1,264 @@
+{
+  "suite": "bug-finding",
+  "model": "claude-haiku-5-5",
+  "group": "heldout",
+  "a": "plain-review@1.0.0",
+  "b": "correctness-review@1.1.0",
+  "paired_cases": 30,
+  "metrics": [
+    {
+      "metric": "catch_rate",
+      "higher_is_better": true,
+      "a": 0.75,
+      "b": 0.8166666666666667,
+      "difference": {
+        "value": 0.06666666666666665,
+        "low": -0.05,
+        "high": 0.2
+      },
+      "verdict": "no_clear_difference"
+    },
+    {
+      "metric": "false_alarms_per_case",
+      "higher_is_better": false,
+      "a": 0.43333333333333335,
+      "b": 0.1,
+      "difference": {
+        "value": -0.33333333333333337,
+        "low": -0.5333333333333333,
+        "high": -0.15
+      },
+      "verdict": "better"
+    },
+    {
+      "metric": "precision",
+      "higher_is_better": true,
+      "a": 0.6388888888888888,
+      "b": 0.8928571428571429,
+      "difference": {
+        "value": 0.25396825396825407,
+        "low": 0.11997625508819544,
+        "high": 0.39028658814262324
+      },
+      "verdict": "better"
+    },
+    {
+      "metric": "category_match_rate",
+      "higher_is_better": true,
+      "a": 0.13333333333333333,
+      "b": 0.7333333333333333,
+      "difference": {
+        "value": 0.6,
+        "low": 0.43333333333333335,
+        "high": 0.7666666666666667
+      },
+      "verdict": "better"
+    }
+  ],
+  "gains": [
+    {
+      "case_id": "seeded-1b1405bfb895abc0",
+      "repo": "lingui/js-lingui",
+      "defect_type": "off-by-one",
+      "caught_a": 0.5,
+      "caught_b": 1,
+      "false_alarms_a": 0.5,
+      "false_alarms_b": 0
+    },
+    {
+      "case_id": "seeded-73b6f910bc56d4d0",
+      "repo": "Shane32/QRCoder",
+      "defect_type": "off-by-one",
+      "caught_a": 0,
+      "caught_b": 0.5,
+      "false_alarms_a": 1,
+      "false_alarms_b": 0
+    },
+    {
+      "case_id": "seeded-dd3cc2567fb4073d",
+      "repo": "Shane32/QRCoder",
+      "defect_type": "swapped-variables",
+      "caught_a": 0.5,
+      "caught_b": 1,
+      "false_alarms_a": 0,
+      "false_alarms_b": 0
+    },
+    {
+      "case_id": "seeded-56999e9fdf68010d",
+      "repo": "Shane32/QRCoder",
+      "defect_type": "inverted-condition",
+      "caught_a": 0,
+      "caught_b": 1,
+      "false_alarms_a": 0,
+      "false_alarms_b": 0
+    },
+    {
+      "case_id": "seeded-065432693ba7164c",
+      "repo": "Shane32/QRCoder",
+      "defect_type": "inverted-condition",
+      "caught_a": 0,
+      "caught_b": 1,
+      "false_alarms_a": 1.5,
+      "false_alarms_b": 0
+    },
+    {
+      "case_id": "seeded-fe9defa9cd6df26a",
+      "repo": "Shane32/QRCoder",
+      "defect_type": "swapped-variables",
+      "caught_a": 0.5,
+      "caught_b": 1,
+      "false_alarms_a": 1.5,
+      "false_alarms_b": 0
+    }
+  ],
+  "losses": [
+    {
+      "case_id": "seeded-6389ae59575b701b",
+      "repo": "lingui/js-lingui",
+      "defect_type": "swallowed-error",
+      "caught_a": 1,
+      "caught_b": 0.5,
+      "false_alarms_a": 0,
+      "false_alarms_b": 0
+    },
+    {
+      "case_id": "seeded-4fa0cc9a6b5c2e71",
+      "repo": "lingui/js-lingui",
+      "defect_type": "removed-null-check",
+      "caught_a": 0.5,
+      "caught_b": 0,
+      "false_alarms_a": 0,
+      "false_alarms_b": 0
+    },
+    {
+      "case_id": "seeded-73e2f1a05f6fd709",
+      "repo": "Shane32/QRCoder",
+      "defect_type": "inverted-condition",
+      "caught_a": 1,
+      "caught_b": 0.5,
+      "false_alarms_a": 0.5,
+      "false_alarms_b": 0.5
+    },
+    {
+      "case_id": "seeded-4dc055bc82e33139",
+      "repo": "JSQLParser/JSqlParser",
+      "defect_type": "removed-null-check",
+      "caught_a": 1,
+      "caught_b": 0.5,
+      "false_alarms_a": 1,
+      "false_alarms_b": 1
+    }
+  ],
+  "fewer_false_alarms": [
+    {
+      "case_id": "seeded-71d791e564d2020b",
+      "repo": "lingui/js-lingui",
+      "defect_type": "swapped-variables",
+      "caught_a": 1,
+      "caught_b": 1,
+      "false_alarms_a": 1,
+      "false_alarms_b": 0
+    },
+    {
+      "case_id": "seeded-1b1405bfb895abc0",
+      "repo": "lingui/js-lingui",
+      "defect_type": "off-by-one",
+      "caught_a": 0.5,
+      "caught_b": 1,
+      "false_alarms_a": 0.5,
+      "false_alarms_b": 0
+    },
+    {
+      "case_id": "seeded-73b6f910bc56d4d0",
+      "repo": "Shane32/QRCoder",
+      "defect_type": "off-by-one",
+      "caught_a": 0,
+      "caught_b": 0.5,
+      "false_alarms_a": 1,
+      "false_alarms_b": 0
+    },
+    {
+      "case_id": "seeded-065432693ba7164c",
+      "repo": "Shane32/QRCoder",
+      "defect_type": "inverted-condition",
+      "caught_a": 0,
+      "caught_b": 1,
+      "false_alarms_a": 1.5,
+      "false_alarms_b": 0
+    },
+    {
+      "case_id": "seeded-fe9defa9cd6df26a",
+      "repo": "Shane32/QRCoder",
+      "defect_type": "swapped-variables",
+      "caught_a": 0.5,
+      "caught_b": 1,
+      "false_alarms_a": 1.5,
+      "false_alarms_b": 0
+    },
+    {
+      "case_id": "seeded-90821f1360a78b2a",
+      "repo": "JSQLParser/JSqlParser",
+      "defect_type": "swapped-variables",
+      "caught_a": 1,
+      "caught_b": 1,
+      "false_alarms_a": 0.5,
+      "false_alarms_b": 0
+    },
+    {
+      "case_id": "seeded-b3631b29596d912f",
+      "repo": "JSQLParser/JSqlParser",
+      "defect_type": "removed-null-check",
+      "caught_a": 0.5,
+      "caught_b": 0.5,
+      "false_alarms_a": 2,
+      "false_alarms_b": 0.5
+    },
+    {
+      "case_id": "seeded-ac25c550ebe193f1",
+      "repo": "JSQLParser/JSqlParser",
+      "defect_type": "off-by-one",
+      "caught_a": 1,
+      "caught_b": 1,
+      "false_alarms_a": 0.5,
+      "false_alarms_b": 0
+    },
+    {
+      "case_id": "seeded-89e103ddfa67c8ad",
+      "repo": "JSQLParser/JSqlParser",
+      "defect_type": "removed-null-check",
+      "caught_a": 0,
+      "caught_b": 0,
+      "false_alarms_a": 1,
+      "false_alarms_b": 0
+    },
+    {
+      "case_id": "seeded-9e4361e8953072db",
+      "repo": "JSQLParser/JSqlParser",
+      "defect_type": "off-by-one",
+      "caught_a": 1,
+      "caught_b": 1,
+      "false_alarms_a": 0.5,
+      "false_alarms_b": 0
+    },
+    {
+      "case_id": "seeded-2fda08bb5cd52b50",
+      "repo": "JSQLParser/JSqlParser",
+      "defect_type": "off-by-one",
+      "caught_a": 1,
+      "caught_b": 1,
+      "false_alarms_a": 1,
+      "false_alarms_b": 0
+    }
+  ],
+  "more_false_alarms": [
+    {
+      "case_id": "seeded-6c292cf98b60b4bc",
+      "repo": "JSQLParser/JSqlParser",
+      "defect_type": "inverted-condition",
+      "caught_a": 1,
+      "caught_b": 1,
+      "false_alarms_a": 0.5,
+      "false_alarms_b": 1
+    }
+  ]
+}

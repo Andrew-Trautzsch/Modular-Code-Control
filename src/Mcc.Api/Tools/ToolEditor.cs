@@ -44,7 +44,7 @@ public sealed class ToolEditor(MccDbContext db, TimeProvider time, IToolDelivery
         }
     }
 
-    public async Task<ToolVersionChange> SaveCandidateAsync(string toolId, SaveCandidateRequest request, CancellationToken ct)
+    public async Task<ToolVersionChange> SaveCandidateAsync(string toolId, SaveCandidateRequest request, CancellationToken ct, ToolVersionSource source = ToolVersionSource.Human)
     {
         if (!Identifiers.IsToolId(toolId))
         {
@@ -76,7 +76,7 @@ public sealed class ToolEditor(MccDbContext db, TimeProvider time, IToolDelivery
         }
 
         version.Status = ToolVersionStatus.Candidate;
-        version.Source = ToolVersionSource.Human;
+        version.Source = source;
         version.PublishedAt = now;
         version.BaseVersionId = request.BaseVersionId;
         ToolPublisher.StoreContent(version, package);

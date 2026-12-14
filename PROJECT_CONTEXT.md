@@ -878,10 +878,14 @@ The plan, with the questions, the flow, what's built, and the data kept, is in [
    - `Reports` (intervals, breakdowns, the swing between repeats, paired comparisons) and `CaseDetails` in `Mcc.Evaluation`; `mcc eval report` and `mcc eval compare` write `benchmark/reports/<suite>/<model>/`.
    - API: reports, compare, and case endpoints, reading the results files directly. Dashboard: the Analytics page with a case drawer.
    - Tests: 6 more in `Mcc.Evaluation.Tests`, the API evaluation test extended, 3 dashboard. Checked in Edge against the Haiku check's results.
-6. Baseline. *(tool built 2026-12-14; scored runs waiting)*
+6. Baseline. *(done 2026-12-14; results in docs/PLAN.md)*
    - `tools/plain-review` 1.0.0: `correctness-review`'s settings and findings format with a one-line instruction. Published to the dev database.
    - Evaluations run in parallel (4 at once by default, 1–8); Claude service errors are retried and never recorded as failures (ADR-0010 revisions). 3 new evaluator tests.
-   - Waiting for the developer's go-ahead: the starting `correctness-review` on dev and final exam (189 runs) and `plain-review` on the final exam (83 runs). They are the study's first real data.
+   - Scored (the study's first real data, 272 runs, no failures): `correctness-review` 1.1.0 caught 76% on dev and 82% on the final exam with 0.15 and 0.10 false alarms per case; `plain-review` caught 75% on the final exam with 0.43 false alarms. Against the plain prompt, MCC's instructions show no clear difference in catch rate but clearly fewer false alarms, higher precision, and right categories.
+7. Improver, gate, and Experiments page. *(built 2026-12-14; rounds waiting)*
+   - `tools/tool-improver` 1.0.0; `Improvement` (examples, prompt, rule checks, gate) in `Mcc.Evaluation`; `ExperimentRunner` and `/api/experiments`; the Experiments page. Rounds are kept in `benchmark/data/experiments/`.
+   - The gate (set with the developer after step 6): nothing clearly worse, and +5 points caught or −0.10 false alarms per case on the dev cases.
+   - Tests: 9 more in `Mcc.Evaluation.Tests`, 2 API (a full round with a scripted improver and reviewer; a candidate that fails the gate), 3 dashboard. Checked in Edge.
 
 ### Current state and next steps (as of 2026-12-13)
 
@@ -891,7 +895,7 @@ The plan, with the questions, the flow, what's built, and the data kept, is in [
 - **Milestone 5, pipelines v2, is done** (all 9 steps; ADR-0008). Pipelines run as trains of cars everywhere (`mcc`, the API's validation, the Action, and the dashboard's Run button); the dashboard edits them, creates tools, and shows each run car by car with its answers and changes; `dev-feature` shows a whole development flow. Open: the developer's review of `mcc-default-track`'s wording.
 - **Milestone 6, automatic runs, is done** (ADR-0009): the dashboard watches repositories' pull requests and runs pipelines on them, posting only when the watch allows it, so MCC stays private. Tried live on BlochSphereAR (PR #5, closed): posting off, then on, with comments posted as the developer.
 - **Next:** commit, then merge `feature/pipeline-write` to MCC's `main` together with BlochSphereAR PR #6 (the pipeline conversion). Then milestone 7.
-- **Milestone 7, evaluation and improvement** (the project's core contribution) has started: steps 1–3 are done (the rules, ADR-0010, 125 cases, and the scorer with live usage on the Evaluations page). Step 4, the test batch, is done: after a Sonnet batch (7 of 9 caught) the rules were revised once to a minimal study on `claude-haiku-5-5` (80 cases, 2 repeats, about 780 runs; ADR-0010 revisions), and a Haiku check caught 8 of 11 (9 by hand) at about a tenth of the cost. Step 5 is done: reports (`mcc eval report`, `mcc eval compare`) and the Analytics page. Step 6's baseline tool (`plain-review`) is built; its scored runs wait for the developer's go-ahead.
+- **Milestone 7, evaluation and improvement** (the project's core contribution) has started: steps 1–3 are done (the rules, ADR-0010, 125 cases, and the scorer with live usage on the Evaluations page). Step 4, the test batch, is done: after a Sonnet batch (7 of 9 caught) the rules were revised once to a minimal study on `claude-haiku-5-5` (80 cases, 2 repeats, about 780 runs; ADR-0010 revisions), and a Haiku check caught 8 of 11 (9 by hand) at about a tenth of the cost. Step 5 is done: reports (`mcc eval report`, `mcc eval compare`) and the Analytics page. Step 6 is done: the starting version and the `plain-review` baseline are scored (272 runs). Step 7's improver, gate, and Experiments page are built; the 3 improvement rounds wait for the developer's go-ahead.
 
 **What's built, and what isn't yet**, measured against the design in §§6–11:
 
@@ -910,7 +914,7 @@ The plan, with the questions, the flow, what's built, and the data kept, is in [
 - MCC: `main` = `1ab414e`, pushed. Branch `feature/pipeline-write` = `ee4567e` (local): the handoff docs, milestone 4 steps 1–2, and milestone 5 steps 2–3 (the developer's commit "store accounts in the dashboard and add pipeline format v2").
 - Committed by the developer: milestone 5 steps 4–6 (`c7912f7`). Uncommitted in the working tree: milestone 5 steps 7 (storage), 8 (dashboard runs and the run page), and 9 (content), milestone 6 (watches), and these docs.
 - **Merging to `main` changes CI:** the Action runs `main`, and BlochSphereAR's `.mcc/instances/pr-review.yaml` on its `main` is still format v1. **BlochSphereAR PR #6** (branch `mcc/pipeline-v2`, open) converts it; merge it together with MCC's merge to `main`.
-- Tests on 2026-12-14, after milestone 7 step 6's build: `dotnet test --solution MCC.slnx` ran 720 tests, 717 passing and 3 skipped by design (the live Claude calls, which also pass when run explicitly). In `web/dashboard`, 141 vitest tests pass. In `benchmark/`, 172 pytest tests pass. The warning about the ~3.3 MB Monaco chunk is expected; that chunk is lazy-loaded.
+- Tests on 2026-12-14, after milestone 7 step 7's build: `dotnet test --solution MCC.slnx` ran 731 tests, 728 passing and 3 skipped by design (the live Claude calls, which also pass when run explicitly). In `web/dashboard`, 144 vitest tests pass. In `benchmark/`, 172 pytest tests pass. The warning about the ~3.3 MB Monaco chunk is expected; that chunk is lazy-loaded.
 
 **Pilot repository (BlochSphereAR-Webapp, private).**
 - `main` = `b251d6c` has `.github/workflows/mcc-review.yml` and `.mcc/instances/pr-review.yaml` (`model: default`, format v1), so every PR into `main` is reviewed by the Action, which runs MCC's `main` (also v1 until the merge above). `CLAUDE_CODE_OAUTH_TOKEN` was set as a repository secret in October; re-check it if a run fails to authenticate.
@@ -936,7 +940,7 @@ The plan, with the questions, the flow, what's built, and the data kept, is in [
    - a car's first-step tools can't each set their relation;
    - it's unclear what pipe and continue take from;
    - track tools can be dropped into steps.
-4. **Milestone 7 step 6, the scored runs** (docs/PLAN.md), with the developer's go-ahead: the starting `correctness-review` 1.1.0 on dev and final exam (189 runs), then `plain-review` 1.0.0 on the final exam (83 runs), from the Evaluations page. Then set the gate's tolerances from the starting version's swing between repeats (Analytics page) and record them in ADR-0010, hand-check the judge's sample (§11), and decide whether the planted bugs are too easy on Haiku. Next after that is step 7, the improver and the gate.
+4. **Milestone 7 step 7's rounds** (docs/PLAN.md), with the developer's go-ahead: 3 rounds of the improver on `correctness-review` from the Experiments page, each followed by the developer's Promote or Reject. Then step 8: the final exam of the final version, the weakened version through the gate, and the hand check (§11).
 
 Pilot leftovers (step 9):
 1. **A real PR review since PR numbers were added** is still untested: the next PR into BlochSphereAR's `main` is reviewed by the Action; import its `mcc-telemetry-*` artifact (`mcc telemetry import <zip>`) and check that the run page shows the PR link and links from Posted to each comment. (The prepared demo PR was dropped on 2026-12-06.)

@@ -4,7 +4,7 @@ The forward plan, written with the developer on 2026-12-06. [PROJECT_CONTEXT.md]
 
 Work is planned as numbered steps. Each step is built only after the developer approves it ("go ahead with N"); see [AGENTS.md](../AGENTS.md).
 
-**Status:** milestones 1–3 are built. Milestone 4 (Connect) has steps 1–2 done. Milestone 5 (pipelines v2, [ADR-0008](adr/0008-pipelines-v2.md)) is done. **Milestone 6, automatic runs ([ADR-0009](adr/0009-watches.md)), is done. Next: commit and merge to `main` together with BlochSphereAR PR #6. Milestone 7: steps 1–3 (the rules, [ADR-0010](adr/0010-evaluation-rules.md), the cases, and the scorer) are done; step 4, the test batch, is done: the rules were revised once (minimal size, Haiku, 80 cases; ADR-0010 revisions). Step 5 (reports and the Analytics page) is done. Step 6: the baseline tool `plain-review` is built; its scored runs (and the starting version's) wait for the developer's go-ahead.**
+**Status:** milestones 1–3 are built. Milestone 4 (Connect) has steps 1–2 done. Milestone 5 (pipelines v2, [ADR-0008](adr/0008-pipelines-v2.md)) is done. **Milestone 6, automatic runs ([ADR-0009](adr/0009-watches.md)), is done. Next: commit and merge to `main` together with BlochSphereAR PR #6. Milestone 7: steps 1–3 (the rules, [ADR-0010](adr/0010-evaluation-rules.md), the cases, and the scorer) are done; step 4, the test batch, is done: the rules were revised once (minimal size, Haiku, 80 cases; ADR-0010 revisions). Step 5 (reports and the Analytics page) is done. Step 6 is done: the starting `correctness-review` and the `plain-review` baseline are scored (272 runs). Step 7's improver, gate, and Experiments page are built; the 3 rounds wait for the developer's go-ahead.**
 
 ---
 
@@ -445,8 +445,23 @@ Three rounds, then the **final exam**: the starting version against the final on
 6. **G** (baseline): score it and the starting tools on the full set (RQ1, RQ4).
    - **Built 2026-12-14:** `tools/plain-review` 1.0.0, the same `tool.yaml` settings and findings format as `correctness-review` with the one-line instruction "Review this code change and report the bugs you find." (Claude Code enforces the findings format itself.) Published to the dev database.
    - **Parallel runs** (the developer's request): 4 at once by default, set per evaluation ("Runs at once", 1–8). Claude service errors (overloaded, rate limited, server errors) are retried and never recorded as the tool's failures (ADR-0010 revisions).
-   - **Scored runs wait for the developer's go-ahead:** `correctness-review` 1.1.0 on dev and final exam (189 runs) and `plain-review` 1.0.0 on the final exam (83 runs), about 272 Haiku runs, about 30 minutes at 4 at once. These are study data for the paper, not tests; commit first so the rules are on record before them.
+   - **Scored runs:** `correctness-review` 1.1.0 on dev and final exam (189 runs) and `plain-review` 1.0.0 on the final exam (83 runs), after the rules were committed.
+   - **Ran 2026-12-14** (4 at once, Settings page account, no failed runs; the 5-hour window went from 65% to 76% for all 272 runs; about $1.57 at API prices). Reports in `benchmark/reports/bug-finding/claude-haiku-5-5/`.
+
+     | | `correctness-review` 1.1.0, dev (39 cases) | `correctness-review` 1.1.0, final exam (30) | `plain-review` 1.0.0, final exam (30) |
+     |---|---|---|---|
+     | Catch rate | 76% (63–87%) | 82% (70–92%) | 75% (62–88%) |
+     | False alarms per case | 0.15 (0.06–0.26) | 0.10 (0.02–0.20) | 0.43 (0.25–0.63) |
+     | Precision | 83% | 89% | 64% |
+     | Right category | 69% | 73% | 13% |
+     | Cost per case | $0.014 | $0.017 | $0.017 |
+
+   - **MCC's instructions against the plain prompt** (final exam, paired): catch rate +6.7 points, no clear difference (−5 to +20); false alarms −0.33 per case, better; precision +25 points, better; right category +60 points, better (partly because the plain prompt isn't told the category names).
+   - **Swing between repeats:** the two runs of a case agreed on catching the bug in 87% (dev) and 83% (final exam) of cases. On dev all 5 disagreements favoured repeat 2 (+13 points, interval 3 to 23); on the final exam the difference was −3 and +3 points for the two tools, so it's read as chance.
+   - **Where `correctness-review` misses** (dev): off-by-one 50%, removed null checks 57%; inverted conditions 95%, swapped arguments 83%. *(step 6 done)*
 7. **E + F**, the improver, the gate, and the Experiments page; then the 3 rounds (RQ2).
+   - **Built 2026-12-14:** `tools/tool-improver` 1.0.0 (Sonnet, JSON answer), `Improvement` in `Mcc.Evaluation` (examples from the live version's dev runs, the prompt, the rule checks, version bumps, the gate), `ExperimentRunner` and `/api/experiments` in the API, and the **Experiments** page (start a round with a confirmation of what it spends; each round's proposal, what the improver was shown, the instructions side by side, the gate with the paired comparison, and Promote or Reject). The gate's rule was set with the developer from step 6's swing between repeats (ADR-0010 revisions): nothing clearly worse, and +5 points caught or −0.10 false alarms per case.
+   - **The 3 rounds wait for the developer's go-ahead.** Each round: one improver run on Sonnet, then the candidate on the dev cases (106 Haiku runs, about 15 minutes at 4 at once).
 8. **Final exam and the weakened-version test** (RQ2, RQ3); the paper's tables from the reports.
 
 ---

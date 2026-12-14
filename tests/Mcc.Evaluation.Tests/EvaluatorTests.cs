@@ -204,6 +204,25 @@ public sealed class EvaluatorTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_improver_is_shown_misses_with_their_diff_and_false_alarms_with_their_code()
+    {
+        var suite = LoadSuite();
+        _reviewer.MissBugged = true;
+        await NewEvaluator().RunAsync(new EvaluationPlan(suite, "correctness-review", "1.1.0", ["dev", "heldout"]), null, Ct);
+
+        var examples = await Improvement.ExamplesAsync(suite, suite.LoadCases(), "correctness-review", "1.1.0", 7, Path.Combine(_root, "examples"), Ct);
+
+        // Only the dev case: the held-out one is never shown.
+        var miss = Assert.Single(examples.Misses);
+        Assert.Equal("seeded-0000000000000001", miss.CaseId);
+        Assert.Contains("+  for (let i = 0; i <= items.length; i++) {", miss.Diff, StringComparison.Ordinal);
+        Assert.Contains("src/util.js:9: Odd export", miss.Reported);
+        Assert.Equal(2, examples.FalseAlarmsAvailable); // one per dev repeat; the eval() finding was already there
+        Assert.All(examples.FalseAlarms, a => Assert.Equal("(the file isn't in the change's code)", a.Code));
+        Assert.False(Directory.Exists(Path.Combine(_root, "examples")) && Directory.EnumerateDirectories(Path.Combine(_root, "examples")).Any());
+    }
+
+    [Fact]
     public async Task Runs_go_in_parallel_and_each_is_recorded_once()
     {
         var suite = LoadSuite();
@@ -301,6 +320,9 @@ public sealed class EvaluatorTests : IAsyncLifetime
 
         public bool TimeOutBugged { get; set; }
 
+        /// <summary>On the bugged variant, report a false alarm on line 1 instead of the bug.</summary>
+        public bool MissBugged { get; set; }
+
         /// <summary>The first this many calls fail the way Claude Code reports an overloaded service.</summary>
         public int ServiceErrors { get; set; }
 
@@ -371,7 +393,11 @@ public sealed class EvaluatorTests : IAsyncLifetime
             {
                 new { file = "src/cart.js", line_start = 10, severity = "high", category = "security.injection", confidence = 0.9, title = "eval of input", message = "eval runs arbitrary code." },
             };
-            if (bugged)
+            if (bugged && MissBugged)
+            {
+                findings.Add(new { file = "src/util.js", line_start = 9, severity = "medium", category = "correctness.logic", confidence = 0.6, title = "Odd export", message = "Looks wrong." });
+            }
+            else if (bugged)
             {
                 findings.Add(new { file = "src/cart.js", line_start = 3, severity = "high", category = "correctness.off-by-one", confidence = 0.9, title = "Loop runs past the end", message = "<= reads one past the last item." });
             }

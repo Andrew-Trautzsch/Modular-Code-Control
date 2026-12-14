@@ -57,3 +57,9 @@ evaluation:
     dev: 2
     heldout: 2
     calibration: 1
+
+# The gate a candidate version must pass on the dev cases (ADR-0010 §8, set after step 6): nothing clearly worse (a 95%
+# interval entirely on the wrong side of 0), and better by at least one of these.
+gate:
+  catch_rate_gain: 0.05             # 5 points
+  false_alarm_drop: 0.10            # per case

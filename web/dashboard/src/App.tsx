@@ -5,6 +5,8 @@ import { Navigate, type RouteObject } from "react-router";
 import { AppLayout } from "./layout/AppLayout";
 import { AnalyticsPage } from "./pages/AnalyticsPage";
 import { EvaluationsPage } from "./pages/EvaluationsPage";
+import { ExperimentDetailPage } from "./pages/ExperimentDetailPage";
+import { ExperimentsPage } from "./pages/ExperimentsPage";
 import { InstanceDetailPage } from "./pages/InstanceDetailPage";
 import { InstancesPage } from "./pages/InstancesPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
@@ -51,6 +53,8 @@ export const routes: RouteObject[] = [
       { path: "watches", element: <WatchesPage /> },
       { path: "evaluations", element: <EvaluationsPage /> },
       { path: "analytics", element: <AnalyticsPage /> },
+      { path: "experiments", element: <ExperimentsPage /> },
+      { path: "experiments/:id", element: <ExperimentDetailPage /> },
       { path: "watches/:id", element: <WatchDetailPage /> },
       { path: "tools", element: <ToolsPage /> },
       { path: "tools/new", element: <Lazy><NewToolPage /></Lazy> },

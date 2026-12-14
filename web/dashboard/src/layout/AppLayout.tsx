@@ -12,7 +12,7 @@ import {
   useMantineColorScheme,
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import { IconChartBar, IconEye, IconMoon, IconReportAnalytics, IconSettings, IconStack2, IconSun, IconTool } from "@tabler/icons-react";
+import { IconChartBar, IconEye, IconFlask, IconMoon, IconReportAnalytics, IconSettings, IconStack2, IconSun, IconTool } from "@tabler/icons-react";
 import { Link, Outlet, useLocation } from "react-router";
 import { useHealth } from "../api/queries";
 
@@ -23,6 +23,7 @@ const navigation = [
   { to: "/tools", label: "Tools", icon: IconTool, sections: ["/tools"] },
   { to: "/evaluations", label: "Evaluations", icon: IconChartBar, sections: ["/evaluations"] },
   { to: "/analytics", label: "Analytics", icon: IconReportAnalytics, sections: ["/analytics"] },
+  { to: "/experiments", label: "Experiments", icon: IconFlask, sections: ["/experiments"] },
   { to: "/settings", label: "Settings", icon: IconSettings, sections: ["/settings"] },
 ];
 

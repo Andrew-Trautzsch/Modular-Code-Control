@@ -71,6 +71,8 @@ builder.Services.AddScoped<Mcc.Api.Watches.WatchService>();
 builder.Services.AddSingleton<Mcc.Api.Evaluations.BenchmarkLocation>();
 builder.Services.AddSingleton<Mcc.Api.Evaluations.EvaluationLauncher>();
 builder.Services.AddHostedService(services => services.GetRequiredService<Mcc.Api.Evaluations.EvaluationLauncher>());
+builder.Services.AddSingleton<Mcc.Api.Evaluations.ExperimentRunner>();
+builder.Services.AddHostedService(services => services.GetRequiredService<Mcc.Api.Evaluations.ExperimentRunner>());
 builder.Services.AddOpenApi();
 
 // Responses use the same snake_case JSON as telemetry.
@@ -123,6 +125,7 @@ api.MapInstanceConfigEndpoints();
 api.MapSettingsEndpoints();
 api.MapWatchesEndpoints();
 api.MapEvaluationsEndpoints();
+api.MapExperimentsEndpoints();
 
 app.Run();
 

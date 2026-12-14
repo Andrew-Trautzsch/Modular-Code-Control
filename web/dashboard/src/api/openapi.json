@@ -2031,6 +2031,268 @@
           }
         }
       }
+    },
+    "/api/experiments": {
+      "get": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "Every round of the improvement loop, newest first, accepted or not",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Experiment"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "Start a round: the improver proposes a candidate (or give \u0060candidate_version\u0060), it\u0027s evaluated on the dev cases, and the gate decides",
+        "description": "Spends the Claude plan of the Settings page\u0027s account: one improver run, then the candidate on the dev cases. The live version must already have dev results. One round per tool at a time.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartExperimentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Experiment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/experiments/{id}": {
+      "get": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Experiment"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/experiments/{id}/prompt": {
+      "get": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "What the improver was shown: the instructions, and the misses and false alarms with their code",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentPrompt"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/experiments/{id}/promote": {
+      "post": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "Make a candidate that passed the gate live",
+        "description": "Like promoting in the tool editor: with GitHub delivery set up, first opens a pull request updating the tool\u0027s folder. Refused (409) unless the round passed the gate.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Experiment"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/experiments/{id}/reject": {
+      "post": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "Reject a finished round: its candidate is retired",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Experiment"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2722,6 +2984,184 @@
           }
         }
       },
+      "Experiment": {
+        "required": [
+          "id",
+          "suite",
+          "model",
+          "tool_id",
+          "base_version",
+          "kind",
+          "round",
+          "state",
+          "candidate_version",
+          "candidate_version_id",
+          "old_skill",
+          "new_skill",
+          "improver",
+          "evaluation_id",
+          "gate",
+          "comparison",
+          "pull_request_url",
+          "error",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "suite": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "tool_id": {
+            "type": "string"
+          },
+          "base_version": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ExperimentKind"
+          },
+          "round": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ExperimentState"
+          },
+          "candidate_version": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "candidate_version_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "old_skill": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "new_skill": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "improver": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ImproverRun"
+              }
+            ]
+          },
+          "evaluation_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "gate": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GateResult"
+              }
+            ]
+          },
+          "comparison": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/VersionComparison"
+              }
+            ]
+          },
+          "pull_request_url": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "error": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ExperimentChange": {
+        "required": [
+          "what",
+          "why"
+        ],
+        "type": "object",
+        "properties": {
+          "what": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          }
+        }
+      },
+      "ExperimentKind": {
+        "enum": [
+          "improver",
+          "candidate"
+        ]
+      },
+      "ExperimentPrompt": {
+        "required": [
+          "text"
+        ],
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "ExperimentState": {
+        "enum": [
+          "queued",
+          "improving",
+          "evaluating",
+          "gated",
+          "promoted",
+          "rejected",
+          "failed"
+        ]
+      },
       "FileChange": {
         "required": [
           "path",
@@ -2843,6 +3283,40 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "GateResult": {
+        "required": [
+          "passed",
+          "reasons",
+          "catch_rate_change",
+          "false_alarms_change"
+        ],
+        "type": "object",
+        "properties": {
+          "passed": {
+            "type": "boolean"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "catch_rate_change": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "false_alarms_change": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
           }
         }
       },
@@ -3111,6 +3585,85 @@
           },
           "database": {
             "type": "string"
+          }
+        }
+      },
+      "ImproverRun": {
+        "required": [
+          "tool_id",
+          "version",
+          "run_id",
+          "misses_shown",
+          "misses_available",
+          "false_alarms_shown",
+          "false_alarms_available",
+          "case_ids",
+          "summary",
+          "changes",
+          "rule_problems",
+          "cost_usd"
+        ],
+        "type": "object",
+        "properties": {
+          "tool_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "run_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "misses_shown": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "misses_available": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "false_alarms_shown": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "false_alarms_available": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "case_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "summary": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExperimentChange"
+            }
+          },
+          "rule_problems": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cost_usd": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
           }
         }
       },
@@ -4556,6 +5109,27 @@
             "type": "integer",
             "format": "int32",
             "default": 4
+          }
+        }
+      },
+      "StartExperimentRequest": {
+        "required": [
+          "suite",
+          "tool_id"
+        ],
+        "type": "object",
+        "properties": {
+          "suite": {
+            "type": "string"
+          },
+          "tool_id": {
+            "type": "string"
+          },
+          "candidate_version": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

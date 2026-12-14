@@ -126,7 +126,7 @@ function BreakdownTable({ title, rows }: { title: string; rows: Schemas["Breakdo
   );
 }
 
-function ComparisonCard({ comparison }: { comparison: Comparison }) {
+export function ComparisonCard({ comparison }: { comparison: Comparison }) {
   return (
     <Stack gap="md">
       <Text size="sm" c="dimmed">

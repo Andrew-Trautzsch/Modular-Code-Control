@@ -71,6 +71,12 @@ public sealed record Suite
     /// </summary>
     public int? CleanRepeats { get; init; }
 
+    /// <summary>The gate's minimum improvement in catch rate (a share; <c>gate.catch_rate_gain</c>).</summary>
+    public double GateCatchRateGain { get; init; } = 0.05;
+
+    /// <summary>The gate's minimum drop in false alarms per case (<c>gate.false_alarm_drop</c>).</summary>
+    public double GateFalseAlarmDrop { get; init; } = 0.10;
+
     /// <summary>The pinned repositories (<c>owner/name</c> → commit).</summary>
     public required IReadOnlyDictionary<string, string> Repositories { get; init; }
 
@@ -142,6 +148,10 @@ public sealed record Suite
                 ? int.Parse(clean, System.Globalization.CultureInfo.InvariantCulture)
                 : null,
             Repositories = repositories,
+            GateCatchRateGain = Map(root, "gate") is { } gate && Scalar(gate, "catch_rate_gain") is { } gain
+                ? double.Parse(gain, System.Globalization.CultureInfo.InvariantCulture) : 0.05,
+            GateFalseAlarmDrop = Map(root, "gate") is { } gate2 && Scalar(gate2, "false_alarm_drop") is { } drop
+                ? double.Parse(drop, System.Globalization.CultureInfo.InvariantCulture) : 0.10,
         };
     }
 

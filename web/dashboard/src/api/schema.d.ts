@@ -2379,6 +2379,309 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/experiments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every round of the improvement loop, newest first, accepted or not */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Experiment"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Start a round: the improver proposes a candidate (or give `candidate_version`), it's evaluated on the dev cases, and the gate decides
+         * @description Spends the Claude plan of the Settings page's account: one improver run, then the candidate on the dev cases. The live version must already have dev results. One round per tool at a time.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["StartExperimentRequest"];
+                };
+            };
+            responses: {
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Experiment"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/experiments/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Experiment"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/experiments/{id}/prompt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the improver was shown: the instructions, and the misses and false alarms with their code */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ExperimentPrompt"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/experiments/{id}/promote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a candidate that passed the gate live
+         * @description Like promoting in the tool editor: with GitHub delivery set up, first opens a pull request updating the tool's folder. Refused (409) unless the round passed the gate.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Experiment"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+                /** @description Bad Gateway */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/experiments/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reject a finished round: its candidate is retired */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Experiment"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2577,6 +2880,45 @@ export interface components {
              */
             concurrency: number;
         };
+        Experiment: {
+            /** Format: uuid */
+            id: string;
+            suite: string;
+            model: string;
+            tool_id: string;
+            base_version: string;
+            kind: components["schemas"]["ExperimentKind"];
+            /** Format: int32 */
+            round: number;
+            state: components["schemas"]["ExperimentState"];
+            candidate_version: null | string;
+            /** Format: uuid */
+            candidate_version_id: null | string;
+            old_skill: null | string;
+            new_skill: null | string;
+            improver: null | components["schemas"]["ImproverRun"];
+            /** Format: uuid */
+            evaluation_id: null | string;
+            gate: null | components["schemas"]["GateResult"];
+            comparison: null | components["schemas"]["VersionComparison"];
+            pull_request_url: null | string;
+            error: null | string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        ExperimentChange: {
+            what: string;
+            why: string;
+        };
+        /** @enum {unknown} */
+        ExperimentKind: "improver" | "candidate";
+        ExperimentPrompt: {
+            text: string;
+        };
+        /** @enum {unknown} */
+        ExperimentState: "queued" | "improving" | "evaluating" | "gated" | "promoted" | "rejected" | "failed";
         FileChange: {
             path: string;
             status: components["schemas"]["FileChangeStatus"];
@@ -2610,6 +2952,14 @@ export interface components {
             in_diff: boolean;
             is_shadow: boolean;
             commit_sha: null | string;
+        };
+        GateResult: {
+            passed: boolean;
+            reasons: string[];
+            /** Format: double */
+            catch_rate_change: null | number;
+            /** Format: double */
+            false_alarms_change: null | number;
         };
         GitHubRepositorySummary: {
             full_name: string;
@@ -2683,6 +3033,26 @@ export interface components {
         HealthStatus: {
             status: string;
             database: string;
+        };
+        ImproverRun: {
+            tool_id: string;
+            version: string;
+            /** Format: uuid */
+            run_id: null | string;
+            /** Format: int32 */
+            misses_shown: number;
+            /** Format: int32 */
+            misses_available: number;
+            /** Format: int32 */
+            false_alarms_shown: number;
+            /** Format: int32 */
+            false_alarms_available: number;
+            case_ids: string[];
+            summary: null | string;
+            changes: components["schemas"]["ExperimentChange"][];
+            rule_problems: string[];
+            /** Format: double */
+            cost_usd: null | number;
         };
         IngestResult: {
             /** Format: int32 */
@@ -3055,6 +3425,11 @@ export interface components {
              * @default 4
              */
             concurrency: number;
+        };
+        StartExperimentRequest: {
+            suite: string;
+            tool_id: string;
+            candidate_version?: null | string;
         };
         StartRunRequest: {
             /** Format: uuid */

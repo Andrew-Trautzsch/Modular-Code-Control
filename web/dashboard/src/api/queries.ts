@@ -482,3 +482,59 @@ export function useEvaluationCase(suite: string | null, caseId: string | null, v
     enabled: !!suite && !!caseId && !!version,
   });
 }
+
+const experimentActive = (e: Schemas["Experiment"]) => e.state === "queued" || e.state === "improving" || e.state === "evaluating";
+
+/** The improvement loop's rounds, newest first; refreshed every few seconds while one is going. */
+export function useExperiments() {
+  return useQuery({
+    queryKey: ["experiments"],
+    queryFn: () => unwrap(api.GET("/api/experiments")),
+    refetchInterval: (query) => (query.state.data?.some(experimentActive) ? 3_000 : 30_000),
+  });
+}
+
+export function useExperiment(id: string) {
+  return useQuery({
+    queryKey: ["experiments", id],
+    queryFn: () => unwrap(api.GET("/api/experiments/{id}", { params: { path: { id } } })),
+    refetchInterval: (query) => (query.state.data && experimentActive(query.state.data) ? 3_000 : false),
+  });
+}
+
+/** What the improver was shown (only fetched when asked for: it's long). */
+export function useExperimentPrompt(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["experiments", id, "prompt"],
+    queryFn: () => unwrap(api.GET("/api/experiments/{id}/prompt", { params: { path: { id } } })),
+    enabled,
+  });
+}
+
+export function useStartExperiment() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (request: Schemas["StartExperimentRequest"]) => unwrap(api.POST("/api/experiments", { body: request })),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ["experiments"] });
+      client.invalidateQueries({ queryKey: keys.evaluations });
+    },
+  });
+}
+
+/** Promote (makes the candidate live; may open a PR) or reject (retires it). */
+export function useDecideExperiment(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (decision: "promote" | "reject") =>
+      unwrap(
+        decision === "promote"
+          ? api.POST("/api/experiments/{id}/promote", { params: { path: { id } } })
+          : api.POST("/api/experiments/{id}/reject", { params: { path: { id } } }),
+      ),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ["experiments"] });
+      client.invalidateQueries({ queryKey: keys.tools });
+    },
+  });
+}
