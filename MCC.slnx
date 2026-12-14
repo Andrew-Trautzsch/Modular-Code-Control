@@ -4,6 +4,7 @@
     <Project Path="src/Mcc.Api/Mcc.Api.csproj" />
     <Project Path="src/Mcc.Cli/Mcc.Cli.csproj" />
     <Project Path="src/Mcc.Core/Mcc.Core.csproj" />
+    <Project Path="src/Mcc.Evaluation/Mcc.Evaluation.csproj" />
     <Project Path="src/Mcc.GitHub/Mcc.GitHub.csproj" />
     <Project Path="src/Mcc.Runner/Mcc.Runner.csproj" />
   </Folder>
@@ -12,6 +13,7 @@
     <Project Path="tests/Mcc.Api.Tests/Mcc.Api.Tests.csproj" />
     <Project Path="tests/Mcc.Cli.Tests/Mcc.Cli.Tests.csproj" />
     <Project Path="tests/Mcc.Core.Tests/Mcc.Core.Tests.csproj" />
+    <Project Path="tests/Mcc.Evaluation.Tests/Mcc.Evaluation.Tests.csproj" />
     <Project Path="tests/Mcc.GitHub.Tests/Mcc.GitHub.Tests.csproj" />
     <Project Path="tests/Mcc.Runner.Tests/Mcc.Runner.Tests.csproj" />
   </Folder>

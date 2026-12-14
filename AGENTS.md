@@ -6,9 +6,9 @@ Start here if you are an AI coding agent (Claude Code loads this through `CLAUDE
 
 1. **This file.**
 2. **[PROJECT_CONTEXT.md](PROJECT_CONTEXT.md), the whole file.** It is the source of truth for the idea (§1), the design (§§2–12), and the plan (§13: each milestone's steps with what was done). §13 ends with **"Current state and next steps"**: a map of what's built and what isn't, the state of the repositories, the next steps, and draft plans for the milestones not started yet. §14 has the coding rules, §15 the open decisions.
-3. **[docs/PLAN.md](docs/PLAN.md)**: the forward plan. It has the developer's direction (untyped tools, pipelines as trains of cars, writing without permanent actions, a model per tool, tracks: universal tools for a pipeline or a car) and milestones 4–8 with each step's status. **Milestone 5, pipelines v2, was built one step at a time from [docs/adr/0008-pipelines-v2.md](docs/adr/0008-pipelines-v2.md) (accepted). Milestone 5 is done. Milestone 6, automatic runs, follows [docs/adr/0009-watches.md](docs/adr/0009-watches.md): the dashboard watches repositories' pull requests (MCC stays private). Milestone 6 is done (tried live on BlochSphereAR). Next: commit and merge to `main` together with BlochSphereAR PR #6, then milestone 7.**
+3. **[docs/PLAN.md](docs/PLAN.md)**: the forward plan. It has the developer's direction (untyped tools, pipelines as trains of cars, writing without permanent actions, a model per tool, tracks: universal tools for a pipeline or a car) and milestones 4–8 with each step's status. **Milestone 5, pipelines v2, was built one step at a time from [docs/adr/0008-pipelines-v2.md](docs/adr/0008-pipelines-v2.md) (accepted). Milestone 5 is done. Milestone 6, automatic runs, follows [docs/adr/0009-watches.md](docs/adr/0009-watches.md): the dashboard watches repositories' pull requests (MCC stays private). Milestone 6 is done (tried live on BlochSphereAR). Milestone 7 (evaluation) follows [docs/adr/0010-evaluation-rules.md](docs/adr/0010-evaluation-rules.md); steps 1–5 are done (rules, cases, scorer, test batch, reports and Analytics; the rules were revised once after the test batch: Haiku, 80 cases), step 6's baseline tool (`plain-review`) is built and its scored runs wait for the developer's go-ahead. Don't change those rules without recording a revision in that ADR.**
 4. **[README.md](README.md)**: how to build, run, and use everything (CLI, dev environment, dashboard and its Settings page, API, GitHub Action).
-5. **[docs/adr/](docs/adr/)**: recorded decisions (stack, tool storage, Python benchmark, PostgreSQL, CI telemetry via artifacts, the pipeline editor board, accounts in the dashboard, the pipelines v2 design, and watches).
+5. **[docs/adr/](docs/adr/)**: recorded decisions (stack, tool storage, Python benchmark, PostgreSQL, CI telemetry via artifacts, the pipeline editor board, accounts in the dashboard, the pipelines v2 design, watches, and the evaluation's rules).
 
 ## Working with the developer
 
@@ -59,6 +59,7 @@ From the MCC repository root:
 | A run's file changes | `mcc diff <run>` · `mcc undo <run>` · `mcc apply <run>` (in the repository the run worked on) |
 | Real review (uses the Claude plan) | in a repo with `.mcc/instances/pr-review.yaml`: `mcc run pr-review` |
 | Telemetry | `mcc telemetry status` · `flush` · `import <zip>` |
+| Evaluation reports (runs nothing) | `mcc eval report` · `mcc eval compare <tool>@<A> <tool>@<B> [--group heldout]` |
 | Publish to the dashboard | `mcc tools publish` (MCC repo) · `mcc instances publish` (any repo with `.mcc/instances`) |
 
 `.\dev-start.ps1` starts PostgreSQL in Docker, the API on http://localhost:5191, and the dashboard on http://localhost:5173.
@@ -106,6 +107,7 @@ cd web/dashboard; npm run api:generate; npm run build
 - **Git Bash** rewrites `branch:path` arguments. Use `MSYS_NO_PATHCONV=1 git show origin/main:path`.
 - **Tests can't run Monaco or drag-and-drop** (jsdom). `src/test/setup.ts` replaces `src/editor` with a textarea. Real-browser checks were done with `playwright-core` driving the installed Edge from a scratch folder, not a project dependency.
 - **Dashboard actions with real effects.** Promote (tools) and Save (instance configs) open real PRs on GitHub before changing the database. If GitHub refuses, nothing changes. **Run…** on a pipeline spends the Settings page Claude account's usage (and clones private repositories with the GitHub sign-in); ask before using it on Claude pipelines.
+- **Evaluations spend the Claude plan.** Starting one (Evaluations page, `POST /api/evaluations`) runs many reviews with the Settings page's account. Ask first, and keep its pause thresholds. Tests use a scripted adapter (`Evaluations:Adapter`).
 - **Watches run on their own** while the dev API runs: every event they trigger on starts a run with the Settings page's Claude account, and a watch with posting on comments on real pull requests as the developer. Ask before creating one on a real repository, and delete test watches afterwards. Tests turn the timer off (`Watches:Poll=false`) and never post (`IRunPublishers` is replaced).
 
 ## Finishing a piece of work

@@ -481,6 +481,8 @@ public sealed class PipelineRunner(IToolSource tools, AdapterRegistry adapters, 
                 DeniedTools = agentResult.DeniedTools,
                 Usage = agentResult.Usage,
                 Model = agentResult.Model,
+                PlanUsage = agentResult.PlanUsage,
+                RuntimeVersion = agentResult.RuntimeVersion,
                 DurationMs = agentResult.DurationMs,
             };
 

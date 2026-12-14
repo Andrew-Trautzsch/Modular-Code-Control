@@ -1,0 +1,59 @@
+# Test suite: find the bug planted in a real change (milestone 7).
+# The rules behind every value here are in docs/adr/0010-evaluation-rules.md, revised once after the test batch
+# (recorded in that ADR's revisions).
+name: bug-finding
+description: >
+  A real commit from a repository's history with one bug planted in lines it changed. The tool reviews the change
+  and should report the bug without raising false alarms.
+
+# Which tools can be measured on it: they take the code change and answer with findings.
+needs:
+  inputs: [change]
+  output: findings
+
+# How an answer is scored (a judge built into MCC).
+judge:
+  kind: planted-bug
+  line_tolerance: 3                 # a finding counts if it's within the bug's lines ± 3
+  clean_run: true                   # findings also made on the commit without the bug aren't false alarms
+  failed_run: miss                  # a timeout, error, or invalid answer counts as not caught, no false alarms
+
+# The repositories, pinned, and how cases are made from them.
+repositories:
+  - repo: lingui/js-lingui
+    language: typescript
+    commit: 868f3a7cf029853a1201b3d2377e39b71faacf69
+  - repo: Shane32/QRCoder
+    language: csharp
+    commit: 042cb457e3c5fc372bc1893bfcec3b9ba81b970f
+  - repo: JSQLParser/JSqlParser
+    language: java
+    commit: e1c39d1dc50eb26a2ee3b3fc9096d1ca4609620d
+
+cases:
+  hosts:                            # real commits a bug is planted into
+    since: 2023-12-13
+    source_files: [1, 6]            # non-test source files of the repository's language it touches
+    added_lines: [10, 150]          # lines it adds to them
+    max_files: 15                   # files it touches in all
+    max_changed_lines: 500          # lines added and removed in all files together
+  defect_types: [off-by-one, inverted-condition, removed-null-check, swallowed-error, dropped-await, swapped-variables]
+  per_host: 2                       # at most, each of a different bug type
+  max_share_per_type: 0.25          # of a repository's cases
+  per_repository: 25
+  seed: 20261213
+
+split:
+  calibration_per_repository: 3     # the test batch only
+  heldout: 0.4                      # of the rest; the rest is dev (practice)
+  group_by: host_commit             # a commit's cases always share a group
+
+# The evaluation pipeline every tool version runs in.
+evaluation:
+  model: claude-haiku-5-5           # the cheap model teams run on every pull request; results are kept per model
+  track: mcc-default-track@1.0.0
+  clean_repeats: 1                  # a commit without the bug runs once; it only marks findings as "already there"
+  repeats:
+    dev: 2
+    heldout: 2
+    calibration: 1

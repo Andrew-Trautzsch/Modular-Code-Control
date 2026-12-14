@@ -1962,6 +1962,423 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/evaluations/suites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The test suites, with their cases per group
+         * @description From benchmark/suites and the cases built by `mcc_bench build`; `problem` says why a suite can't run yet.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SuiteInfo"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/evaluations/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every evaluated tool version's results so far, per suite and group
+         * @description Computed from the results files for each suite's pinned model: catch rate, false alarms per case, precision, failed runs, tokens, and cost. The reports add confidence intervals.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EvaluationResult"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/evaluations/reports/{suite}/{toolId}/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A tool version's report cards, one per group, with 95% intervals
+         * @description Catch rate, false alarms per case, precision, and right category, each with a bootstrap interval over cases; failed runs, cost, time, how much results vary between repeats, breakdowns by repository and bug type, and every case's score.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    suite: string;
+                    toolId: string;
+                    version: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["VersionReport"][];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/evaluations/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Two tool versions compared on the same cases (B minus A, with 95% intervals)
+         * @description `a` and `b` are tool@version; `group` is dev (the default), heldout, or calibration. An interval that includes 0 is "no clear difference". Also lists the cases caught more or less often, and those with fewer or more false alarms.
+         */
+        get: {
+            parameters: {
+                query: {
+                    suite: string;
+                    a: string;
+                    b: string;
+                    group?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["VersionComparison"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/evaluations/cases/{suite}/{caseId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One case: the planted bug, and each run of it by a tool version with every finding judged
+         * @description Also the clean runs of the case's host commit, whose findings decide what was "already there".
+         */
+        get: {
+            parameters: {
+                query: {
+                    tool: string;
+                    version: string;
+                };
+                header?: never;
+                path: {
+                    suite: string;
+                    caseId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CaseDetail"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/evaluations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Evaluations started since the API started, newest first, with progress and the Claude plan's usage */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EvaluationStatus"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Evaluate a tool version on a suite's groups
+         * @description Runs with the Claude account on the Settings page, one evaluation at a time. Results already in the results files are skipped, so starting again continues. It pauses when the plan's 5-hour or weekly window passes the thresholds, or the plan refuses a run, and continues when the window resets.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["StartEvaluationRequest"];
+                };
+            };
+            responses: {
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EvaluationStatus"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/evaluations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EvaluationStatus"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/evaluations/{id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop an evaluation after the run in progress (its results are kept) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1980,6 +2397,72 @@ export interface components {
         };
         /** @enum {unknown} */
         ApprovedOutput: "pr_review_comment" | "pr_summary_comment" | "commit_status";
+        Breakdown: {
+            key: string;
+            /** Format: int32 */
+            cases: number;
+            /** Format: double */
+            catch_rate: number;
+            /** Format: double */
+            false_alarms_per_case: number;
+        };
+        CaseChange: {
+            case_id: string;
+            repo: string;
+            defect_type: string;
+            /** Format: double */
+            caught_a: number;
+            /** Format: double */
+            caught_b: number;
+            /** Format: double */
+            false_alarms_a: number;
+            /** Format: double */
+            false_alarms_b: number;
+        };
+        CaseDetail: {
+            case: components["schemas"]["EvaluationCase"];
+            tool_id: string;
+            version: string;
+            runs: components["schemas"]["JudgedRun"][];
+            clean_runs: components["schemas"]["JudgedRun"][];
+        };
+        CaseLocation: {
+            file: string;
+            /** Format: int32 */
+            line_start: number;
+            /** Format: int32 */
+            line_end: number;
+        };
+        CaseScore: {
+            case_id: string;
+            split: string;
+            repo: string;
+            defect_type: string;
+            /** Format: int32 */
+            runs: number;
+            /** Format: int32 */
+            failed_runs: number;
+            /** Format: double */
+            caught_share: number;
+            /** Format: double */
+            false_alarms: number;
+            /** Format: double */
+            already_there: number;
+            category_matched: boolean;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            caught_findings: number;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            false_alarm_findings: number;
+            repeats?: null | components["schemas"]["RepeatScore"][];
+        };
+        /** @enum {unknown} */
+        CaseVariant: "bugged" | "clean";
         CheckInstanceRequest: {
             yaml: string;
         };
@@ -2002,6 +2485,8 @@ export interface components {
             /** Format: date-time */
             updated_at: null | string;
         };
+        /** @enum {unknown} */
+        ComparisonVerdict: "better" | "worse" | "no_clear_difference";
         CreateWatchRequest: {
             /** Format: uuid */
             instance_id: string;
@@ -2017,6 +2502,75 @@ export interface components {
             configured: boolean;
             target: null | string;
             reason: null | string;
+        };
+        Estimate: {
+            /** Format: double */
+            value: number;
+            /** Format: double */
+            low: number;
+            /** Format: double */
+            high: number;
+        };
+        EvaluationCase: {
+            case_id: string;
+            repo: string;
+            language: string;
+            defect_type: string;
+            base_commit: string;
+            host_commit: string;
+            host_date?: null | string;
+            locations: components["schemas"]["CaseLocation"][];
+            split_group: string;
+            split: string;
+            expected_category?: null | string;
+            patch: string;
+            description?: null | string;
+        };
+        EvaluationResult: {
+            suite: string;
+            model: string;
+            tool_id: string;
+            version: string;
+            groups: components["schemas"]["GroupResult"][];
+        };
+        /** @enum {unknown} */
+        EvaluationState: "queued" | "running" | "paused" | "finished" | "stopped" | "failed";
+        EvaluationStatus: {
+            /** Format: uuid */
+            id: string;
+            suite: string;
+            tool_id: string;
+            version: string;
+            groups: string[];
+            state: components["schemas"]["EvaluationState"];
+            /** Format: int32 */
+            total: number;
+            /** Format: int32 */
+            done: number;
+            /** Format: int32 */
+            skipped: number;
+            /** Format: int32 */
+            failed: number;
+            /** Format: int64 */
+            input_tokens: number;
+            /** Format: int64 */
+            output_tokens: number;
+            /** Format: double */
+            cost_usd: number;
+            plan_usage: null | components["schemas"]["PlanUsage"];
+            plan_usage_at_start: null | components["schemas"]["PlanUsage"];
+            /** Format: date-time */
+            paused_until: null | string;
+            reason: null | string;
+            current: null | string;
+            /** Format: double */
+            pause_at_five_hour: number;
+            /** Format: double */
+            pause_at_seven_day: number;
+            /** Format: date-time */
+            queued_at: string;
+            /** Format: date-time */
+            updated_at: string;
         };
         FileChange: {
             path: string;
@@ -2094,6 +2648,33 @@ export interface components {
         GitHubSignInStatus: "pending" | "signed_in" | "expired" | "denied" | "failed";
         /** @enum {unknown} */
         GitHubTokenOrigin: "sign_in" | "configuration" | "none";
+        GroupResult: {
+            group: string;
+            /** Format: int32 */
+            cases: number;
+            /** Format: int32 */
+            runs: number;
+            /** Format: int32 */
+            failed_runs: number;
+            /** Format: int32 */
+            clean_runs: number;
+            /** Format: double */
+            catch_rate: number;
+            /** Format: double */
+            false_alarms_per_case: number;
+            /** Format: double */
+            precision: null | number;
+            /** Format: double */
+            category_match_rate: number;
+            /** Format: int64 */
+            input_tokens: number;
+            /** Format: int64 */
+            output_tokens: number;
+            /** Format: double */
+            cost_usd: number;
+            /** Format: double */
+            average_seconds: number;
+        };
         HealthStatus: {
             status: string;
             database: string;
@@ -2186,6 +2767,30 @@ export interface components {
             runs: number;
         };
         JsonElement: unknown;
+        JudgedFinding: {
+            finding: components["schemas"]["RecordedFinding"];
+            judgment: components["schemas"]["Judgment"];
+        };
+        JudgedRun: {
+            /** Format: int32 */
+            repeat: number;
+            /** Format: uuid */
+            run_id: string;
+            variant: components["schemas"]["CaseVariant"];
+            exit_status: components["schemas"]["ToolExitStatus"];
+            valid_output: boolean;
+            errors: string[];
+            caught: boolean;
+            failed: boolean;
+            /** Format: int64 */
+            duration_ms: number;
+            /** Format: double */
+            cost_usd: null | number;
+            findings: components["schemas"]["JudgedFinding"][];
+            clean_findings: components["schemas"]["RecordedFinding"][];
+        };
+        /** @enum {unknown} */
+        Judgment: "caught" | "already_there" | "false_alarm";
         LastRun: {
             /** Format: uuid */
             id: string;
@@ -2209,6 +2814,16 @@ export interface components {
             /** Format: date-time */
             queued_at: string;
         };
+        MetricDifference: {
+            metric: string;
+            higher_is_better: boolean;
+            /** Format: double */
+            a: null | number;
+            /** Format: double */
+            b: null | number;
+            difference: null | components["schemas"]["Estimate"];
+            verdict: components["schemas"]["ComparisonVerdict"];
+        };
         OutputDetail: {
             /** Format: uuid */
             id: string;
@@ -2220,6 +2835,20 @@ export interface components {
         };
         /** @enum {unknown} */
         OutputFormat: "text" | "json" | "findings" | "verdict" | null;
+        PlanUsage: {
+            status?: null | string;
+            /** Format: double */
+            five_hour?: null | number;
+            /** Format: date-time */
+            five_hour_resets_at?: null | string;
+            /** Format: double */
+            seven_day?: null | number;
+            /** Format: date-time */
+            seven_day_resets_at?: null | string;
+            limit_reached?: boolean;
+            /** Format: date-time */
+            resets_at?: null | string;
+        };
         PromoteResponse: {
             version: components["schemas"]["ToolVersionChange"];
             previously_live: null | string;
@@ -2247,6 +2876,20 @@ export interface components {
             url: string;
             reused: boolean;
         };
+        RecordedFinding: {
+            id: string;
+            file: string;
+            /** Format: int32 */
+            line_start: number;
+            /** Format: int32 */
+            line_end: number;
+            severity: string;
+            category: string;
+            /** Format: double */
+            confidence: number;
+            title: string;
+            message: string;
+        };
         RejectedEvent: {
             /** Format: int32 */
             index: number;
@@ -2256,6 +2899,22 @@ export interface components {
         };
         /** @enum {unknown} */
         Relation: "independent" | "continue" | "pipe" | null;
+        RepeatScore: {
+            /** Format: int32 */
+            repeat: number;
+            failed: boolean;
+            caught: boolean;
+            /** Format: int32 */
+            false_alarms: number;
+        };
+        RepeatVariation: {
+            /** Format: int32 */
+            cases: number;
+            /** Format: double */
+            agreement: number;
+            catch_rate_difference: components["schemas"]["Estimate"];
+            false_alarms_difference: components["schemas"]["Estimate"];
+        };
         RunChangesDetail: {
             workspace: components["schemas"]["WorkspaceMode"];
             files: components["schemas"]["FileChange"][];
@@ -2371,6 +3030,22 @@ export interface components {
         };
         /** @enum {unknown} */
         SkipReason: "condition" | "adaptive" | "budget" | "missing_input" | "earlier_step_failed" | "no_earlier_result";
+        StartEvaluationRequest: {
+            suite: string;
+            tool_id: string;
+            version: string;
+            groups: string[];
+            /**
+             * Format: double
+             * @default 0.9
+             */
+            pause_at_five_hour: number;
+            /**
+             * Format: double
+             * @default 0.9
+             */
+            pause_at_seven_day: number;
+        };
         StartRunRequest: {
             /** Format: uuid */
             instance_id: string;
@@ -2383,6 +3058,19 @@ export interface components {
         StartRunResponse: {
             /** Format: uuid */
             run_id: string;
+        };
+        SuiteInfo: {
+            name: string;
+            model: string;
+            track: string;
+            cases: {
+                [key: string]: number;
+            };
+            repeats: {
+                [key: string]: number;
+            };
+            repositories: string[];
+            problem: null | string;
         };
         /** @enum {unknown} */
         ToolAbility: "read" | "edit" | "run" | "web";
@@ -2531,6 +3219,60 @@ export interface components {
         };
         /** @enum {unknown} */
         Verdict: "pass" | "fail" | null;
+        VersionComparison: {
+            suite: string;
+            model: string;
+            group: string;
+            a: string;
+            b: string;
+            /** Format: int32 */
+            paired_cases: number;
+            metrics: components["schemas"]["MetricDifference"][];
+            gains: components["schemas"]["CaseChange"][];
+            losses: components["schemas"]["CaseChange"][];
+            fewer_false_alarms: components["schemas"]["CaseChange"][];
+            more_false_alarms: components["schemas"]["CaseChange"][];
+        };
+        VersionReport: {
+            suite: string;
+            model: string;
+            tool_id: string;
+            version: string;
+            content_hash: null | string;
+            /** Format: int32 */
+            ignored_runs: number;
+            group: string;
+            /** Format: int32 */
+            cases: number;
+            /** Format: int32 */
+            runs: number;
+            /** Format: int32 */
+            failed_runs: number;
+            /** Format: int32 */
+            clean_runs: number;
+            catch_rate: components["schemas"]["Estimate"];
+            false_alarms_per_case: components["schemas"]["Estimate"];
+            precision: null | components["schemas"]["Estimate"];
+            category_match_rate: components["schemas"]["Estimate"];
+            /** Format: double */
+            failed_run_rate: number;
+            /** Format: int64 */
+            input_tokens: number;
+            /** Format: int64 */
+            output_tokens: number;
+            /** Format: double */
+            cost_usd: number;
+            /** Format: double */
+            cost_per_case: number;
+            /** Format: double */
+            cost_per_bug_caught: null | number;
+            /** Format: double */
+            average_seconds: number;
+            repeat_variation: null | components["schemas"]["RepeatVariation"];
+            by_repository: components["schemas"]["Breakdown"][];
+            by_defect_type: components["schemas"]["Breakdown"][];
+            case_scores: components["schemas"]["CaseScore"][];
+        };
         VersionRun: {
             /** Format: uuid */
             run_id: string;

@@ -640,6 +640,8 @@ Goal: run fewer tools per change while matching or beating the catch rate of run
 
 ## 11. Evaluation plan
 
+> **Superseded for the capstone (2026-12-13):** the evaluation actually carried out is milestone 7 in [docs/PLAN.md](docs/PLAN.md). It covers the starting tools against a plain-prompt baseline, the improvement loop judged on held-out cases, the gate rejecting a weakened version, and three stacks. Public repositories are used read-only. CodeRabbit, live deployment, adaptive selection, and the label-reliability check became future work. The original plan below is kept for reference.
+
 **Data sources:** seeded benchmark, SZZ historical set, live deployment on a subset of company repos plus local-mode usage.
 
 **Baselines:**
@@ -684,8 +686,8 @@ Build the evaluation harness so each criterion can be re-run with one command an
 | 4 | **Connect** (setup and ease of use) | In progress: steps 1–2 done | The Claude account and GitHub sign-in set up in the dashboard, with no user-secrets or hand-copied tokens. On-demand runs, new tools, and automatic triggers moved to milestones 5–6 |
 | 5 | **Pipelines v2** | Done (the default track's wording awaits the developer's review) | Untyped tools; pipelines as trains of cars with continue / pipe / independent relations; writing (in place, or an optional isolated copy) without permanent actions; a model per tool; tracks (universal tools per pipeline and per car); runs on demand from the dashboard; new tools from the dashboard |
 | 6 | **Automatic runs** | Done | "Run pipeline X when Y happens in repository Z", pull requests first: the dashboard watches repositories (ADR-0009) |
-| 7 | **Evaluation and improvement** | Not started | Benchmark runner and per-version metrics first; then evaluating any tool, regression testing, outcome tracking, shadow runs, AI-proposed revisions, adaptive selection, drift alerts |
-| 8 | **Final evaluation and delivery** | Not started | All baselines run; held-out results; label reliability check; report per success criterion; final report, presentation, demo |
+| 7 | **Evaluation and improvement** | In progress (step 1 of 8) | The bug-finding suite on 3 public repositories; `correctness-review` against a plain-prompt baseline; 3 improvement rounds behind a regression gate; the final exam on held-out cases (docs/PLAN.md, ADR-0010) |
+| 8 | **Delivery** | Not started | The paper from milestone 7's reports; the presentation and demo |
 
 The plan for milestones 4–8 is in [docs/PLAN.md](docs/PLAN.md). The sections below record each milestone's steps and what was done.
 
@@ -842,6 +844,44 @@ The plan, with each step's details, is in [docs/PLAN.md](docs/PLAN.md); the desi
    - **BlochSphereAR PR #6** converts `.mcc/instances/pr-review.yaml` to format v2. It's left open, to be merged together with MCC's merge to `main`.
    - **Found and fixed:** the Settings page's repository list was cut off at 420px without scrolling (`Table.ScrollContainer` only scrolls sideways). It now scrolls in a `ScrollArea`.
 
+### Milestone 7: Evaluation and improvement
+
+The plan, with the questions, the flow, what's built, and the data kept, is in [docs/PLAN.md](docs/PLAN.md). The rules are [ADR-0010](docs/adr/0010-evaluation-rules.md).
+
+1. Rules and design. *(done 2026-12-13)*
+   - ADR-0010 sets: the subject (`correctness-review`, instructions only), the pinned model and track, how cases are built (a bug planted in a real recent commit), the groups (calibration / dev / held-out), the judge, repeats, statistics, the gate's pass rule, the improver's inputs and limits, the baseline and the weakened version, the hand check, the test batch, and what's kept.
+   - Suite definition `benchmark/suites/bug-finding.yaml`.
+   - Repositories, from read-only clones in `benchmark/data/repos/`: lingui/js-lingui (TypeScript), Shane32/QRCoder (C#), JSQLParser/JSqlParser (Java), each pinned. dagre, jetcache, and Mapster were checked and not picked.
+2. Case maker. *(done 2026-12-13; details in docs/PLAN.md and benchmark/README.md)*
+   - `mcc_bench survey` and `mcc_bench build` work from the suite file. Bugs are planted only in lines a real host commit changed; every patch is checked to apply; the manifest has a content hash, and the same suite gives the same cases.
+   - Case format schema version 2: `host_commit`, `host_date`, and the `calibration` group.
+   - 125 cases (9 calibration, 70 practice, 46 final exam) from 91 commits, in `benchmark/data/cases/` (git-ignored).
+   - Changes made before any run, recorded in ADR-0010: natural negations for inverted conditions, a 500-line limit on a host commit's whole change, and groups filled to exact proportions.
+   - 172 benchmark tests pass (`pytest` in `benchmark/`).
+3. Scorer. *(done 2026-12-13; details in docs/PLAN.md)*
+   - New project `Mcc.Evaluation`:
+     - `Suite` and `EvaluationCase` read the suite and cases;
+     - `CaseWorkspace` builds a case: a shared local clone, the host commit, the bug, and a soft reset to the parent;
+     - `EvaluationPipeline` is the fixed pipeline;
+     - `PlantedBugJudge` decides caught, already there, or false alarm, with line shifts;
+     - `Evaluator` orders clean then bugged runs per host commit, is resumable, and pauses on usage;
+     - `ResultStore` (JSONL) and `Scoring` keep and sum up the results.
+   - API: `EvaluationLauncher` (a hosted service, one at a time, using the Settings page's Claude account, `DatabaseToolSource`, and `DatabaseTelemetrySink`), `BenchmarkLocation` (`Benchmark:Directory`), and `/api/evaluations` endpoints. Dashboard: the Evaluations page.
+   - Adapter: Claude Code now runs with `--output-format stream-json --verbose`. `PlanUsage` (5-hour and weekly windows) and the runtime version flow through `AgentResult` and `ToolRunResult`.
+   - Tests: 17 in `Mcc.Evaluation.Tests`, 2 API, 4 adapter, 3 dashboard. The dev environment was briefly stopped and restarted to build, with the developer's OK.
+4. Test batch. *(done 2026-12-14; details in ADR-0010's revisions)*
+   - Sonnet on the 9 calibration cases: 7 of 9 caught, every judgment confirmed by hand, about 0.27% of the 5-hour window per run.
+   - The rules were then revised once: 25 cases per repository (80 in all: 11 / 39 / 30), 2 repeats, clean runs once per commit (`clean_repeats`), the reviewer on `claude-haiku-5-5` and the improver on `claude-sonnet-5-5`, `removed-validation` dropped, the baseline on the final exam only, tools only. About 780 runs in all.
+   - Results are kept per model (`benchmark/data/results/<suite>/<model>/`); the Sonnet batch is kept with the cases it used.
+   - Haiku check on the new calibration cases: 8 of 11 caught (9 by hand: one finding named the bug on the wrong lines), precision 0.62, about $0.005 and 0.12% of the 5-hour window per run.
+5. Reports and the Analytics page. *(done 2026-12-14; details in docs/PLAN.md)*
+   - `Reports` (intervals, breakdowns, the swing between repeats, paired comparisons) and `CaseDetails` in `Mcc.Evaluation`; `mcc eval report` and `mcc eval compare` write `benchmark/reports/<suite>/<model>/`.
+   - API: reports, compare, and case endpoints, reading the results files directly. Dashboard: the Analytics page with a case drawer.
+   - Tests: 6 more in `Mcc.Evaluation.Tests`, the API evaluation test extended, 3 dashboard. Checked in Edge against the Haiku check's results.
+6. Baseline. *(tool built 2026-12-14; scored runs waiting)*
+   - `tools/plain-review` 1.0.0: `correctness-review`'s settings and findings format with a one-line instruction. Published to the dev database.
+   - Waiting for the developer's go-ahead: the starting `correctness-review` on dev and final exam (189 runs) and `plain-review` on the final exam (83 runs). They are the study's first real data.
+
 ### Current state and next steps (as of 2026-12-13)
 
 **Where things stand.**
@@ -850,7 +890,7 @@ The plan, with each step's details, is in [docs/PLAN.md](docs/PLAN.md); the desi
 - **Milestone 5, pipelines v2, is done** (all 9 steps; ADR-0008). Pipelines run as trains of cars everywhere (`mcc`, the API's validation, the Action, and the dashboard's Run button); the dashboard edits them, creates tools, and shows each run car by car with its answers and changes; `dev-feature` shows a whole development flow. Open: the developer's review of `mcc-default-track`'s wording.
 - **Milestone 6, automatic runs, is done** (ADR-0009): the dashboard watches repositories' pull requests and runs pipelines on them, posting only when the watch allows it, so MCC stays private. Tried live on BlochSphereAR (PR #5, closed): posting off, then on, with comments posted as the developer.
 - **Next:** commit, then merge `feature/pipeline-write` to MCC's `main` together with BlochSphereAR PR #6 (the pipeline conversion). Then milestone 7.
-- The evaluation and improvement loop (milestone 7), the project's core contribution, hasn't started.
+- **Milestone 7, evaluation and improvement** (the project's core contribution) has started: steps 1–3 are done (the rules, ADR-0010, 125 cases, and the scorer with live usage on the Evaluations page). Step 4, the test batch, is done: after a Sonnet batch (7 of 9 caught) the rules were revised once to a minimal study on `claude-haiku-5-5` (80 cases, 2 repeats, about 780 runs; ADR-0010 revisions), and a Haiku check caught 8 of 11 (9 by hand) at about a tenth of the cost. Step 5 is done: reports (`mcc eval report`, `mcc eval compare`) and the Analytics page. Step 6's baseline tool (`plain-review`) is built; its scored runs wait for the developer's go-ahead.
 
 **What's built, and what isn't yet**, measured against the design in §§6–11:
 
@@ -869,7 +909,7 @@ The plan, with each step's details, is in [docs/PLAN.md](docs/PLAN.md); the desi
 - MCC: `main` = `1ab414e`, pushed. Branch `feature/pipeline-write` = `ee4567e` (local): the handoff docs, milestone 4 steps 1–2, and milestone 5 steps 2–3 (the developer's commit "store accounts in the dashboard and add pipeline format v2").
 - Committed by the developer: milestone 5 steps 4–6 (`c7912f7`). Uncommitted in the working tree: milestone 5 steps 7 (storage), 8 (dashboard runs and the run page), and 9 (content), milestone 6 (watches), and these docs.
 - **Merging to `main` changes CI:** the Action runs `main`, and BlochSphereAR's `.mcc/instances/pr-review.yaml` on its `main` is still format v1. **BlochSphereAR PR #6** (branch `mcc/pipeline-v2`, open) converts it; merge it together with MCC's merge to `main`.
-- Tests on 2026-12-13, after milestone 6: `dotnet test --solution MCC.slnx` ran 687 tests, 684 passing and 3 skipped by design (the live Claude calls, which also pass when run explicitly). In `web/dashboard`, 135 vitest tests pass. The warning about the ~3.3 MB Monaco chunk is expected; that chunk is lazy-loaded.
+- Tests on 2026-12-14, after milestone 7 step 5: `dotnet test --solution MCC.slnx` ran 717 tests, 714 passing and 3 skipped by design (the live Claude calls, which also pass when run explicitly). In `web/dashboard`, 141 vitest tests pass. In `benchmark/`, 172 pytest tests pass. The warning about the ~3.3 MB Monaco chunk is expected; that chunk is lazy-loaded.
 
 **Pilot repository (BlochSphereAR-Webapp, private).**
 - `main` = `b251d6c` has `.github/workflows/mcc-review.yml` and `.mcc/instances/pr-review.yaml` (`model: default`, format v1), so every PR into `main` is reviewed by the Action, which runs MCC's `main` (also v1 until the merge above). `CLAUDE_CODE_OAUTH_TOKEN` was set as a repository secret in October; re-check it if a run fails to authenticate.
@@ -878,7 +918,7 @@ The plan, with each step's details, is in [docs/PLAN.md](docs/PLAN.md); the desi
 
 **Local dev database** (reset on 2026-12-13 for format v2)
 - Pipelines: `demo-mock`, `hello-opposite`, and `pr-review` for the MCC repo, version 1 each.
-- Tools, all live: `security-review` and `correctness-review` 1.1.0, `mcc-default-track`, `say-hello`, and `say-the-opposite` 1.0.0.
+- Tools, all live: `security-review` and `correctness-review` 1.1.0, `mcc-default-track`, `say-hello`, `say-the-opposite`, and `plain-review` (the evaluation baseline) 1.0.0.
 - Runs:
   - one `demo-mock` and one `hello-opposite` run from the step 4 checks;
   - the three `edit` / `edit-isolated` runs from step 6's live check (imported in step 7; local-only pipelines from a scratch repository);
@@ -895,7 +935,7 @@ The plan, with each step's details, is in [docs/PLAN.md](docs/PLAN.md); the desi
    - a car's first-step tools can't each set their relation;
    - it's unclear what pipe and continue take from;
    - track tools can be dropped into steps.
-4. **Milestone 7, evaluation** (docs/PLAN.md), after the developer's usage and cost questions.
+4. **Milestone 7 step 6, the scored runs** (docs/PLAN.md), with the developer's go-ahead: the starting `correctness-review` 1.1.0 on dev and final exam (189 runs), then `plain-review` 1.0.0 on the final exam (83 runs), from the Evaluations page. Then set the gate's tolerances from the starting version's swing between repeats (Analytics page) and record them in ADR-0010, hand-check the judge's sample (§11), and decide whether the planted bugs are too easy on Haiku. Next after that is step 7, the improver and the gate.
 
 Pilot leftovers (step 9):
 1. **A real PR review since PR numbers were added** is still untested: the next PR into BlochSphereAR's `main` is reviewed by the Action; import its `mcc-telemetry-*` artifact (`mcc telemetry import <zip>`) and check that the run page shows the PR link and links from Posted to each comment. (The prepared demo PR was dropped on 2026-12-06.)
@@ -944,7 +984,7 @@ Promote and Save open real PRs; close them afterwards.
 - [x] GitHub Action only, or GitHub App for webhooks: the Action for the developer's own repositories, and the dashboard polling GitHub for everything else (watches, ADR-0009, 2026-12-13). A GitHub App only if the dashboard is ever hosted. Outcome tracking (milestone 7) can poll the same way.
 - [x] Dashboard hosting: local for now, with no sign-in; GitHub login before any hosting (2026-11-04). Edits reach git through PRs opened with a fine-grained token.
 - [ ] Which repos are used for the pilot, benchmark, and the 3-stack portability check. (Decided so far: BlochSphereAR-Webapp, the developer's own React repo, is the GitHub Action test repo and the first mutation/SZZ repo. C# and Java repos still needed.)
-- [ ] How CodeRabbit is run on benchmark cases (forked repos with it enabled vs. historical comments).
+- [x] How CodeRabbit is run on benchmark cases: not for now (2026-12-13). The baseline is a plain-prompt reviewer on the same model; CodeRabbit is future work.
 - [ ] Outcome window W (default 30 days) and promotion tolerances.
 - [x] Benchmark tooling language: Python. ADR-0003.
 - [x] Database: PostgreSQL from the start. ADR-0004.

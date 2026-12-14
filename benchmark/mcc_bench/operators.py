@@ -43,8 +43,16 @@ def off_by_one(spec: LanguageSpec, root: Node, source: bytes, rng: random.Random
                        f"Changed '{op.text.decode()}' to '{new.decode()}' in `{_snippet(node)}`")
 
 
+_SIMPLE_EXPRESSIONS = {"identifier", "call_expression", "member_expression", "subscript_expression", "invocation_expression",
+                       "member_access_expression", "element_access_expression", "method_invocation", "field_access", "array_access"}
+
+_NEGATED = {b"==": b"!=", b"!=": b"==", b"===": b"!==", b"!==": b"===", b"<": b">=", b">=": b"<", b">": b"<=", b"<=": b">"}
+
+
 def inverted_condition(spec: LanguageSpec, root: Node, source: bytes, rng: random.Random) -> Iterator[Edit]:
-    """Negates an ``if`` or ``while`` condition."""
+    """Negates an ``if`` or ``while`` condition the way a person gets it wrong: ``!x`` becomes ``x``, ``a != null``
+    becomes ``a == null``, ``a < b`` becomes ``a >= b``; anything else becomes ``!(...)``. (Wrapping everything in
+    ``!(...)`` gave conditions like ``!(!x)`` that no one writes, which would give the planted bug away.)"""
     for node in walk(root):
         if node.type not in ("if_statement", "while_statement"):
             continue
@@ -54,9 +62,22 @@ def inverted_condition(spec: LanguageSpec, root: Node, source: bytes, rng: rando
         inner = condition
         if spec.parenthesized_conditions and condition.type == "parenthesized_expression" and condition.named_child_count == 1:
             inner = condition.named_children[0]
-        text = inner.text
-        yield Edit("inverted-condition", inner.start_byte, inner.end_byte, b"!(" + text + b")",
-                   f"Negated the condition `{_snippet(inner)}`")
+        description = f"Negated the condition `{_snippet(inner)}`"
+        if inner.type in ("unary_expression", "prefix_unary_expression") and inner.text.startswith(b"!") \
+                and not inner.text.startswith(b"!=") and inner.named_child_count == 1:
+            operand = inner.named_children[0]
+            if operand.type == "parenthesized_expression" and operand.named_child_count == 1:
+                operand = operand.named_children[0]  # !(a.done) -> a.done, not (a.done)
+            yield Edit("inverted-condition", inner.start_byte, inner.end_byte, operand.text, description)
+            continue
+        if inner.type == "binary_expression":
+            op = inner.child_by_field_name("operator")
+            if op is not None and op.text in _NEGATED:
+                yield Edit("inverted-condition", op.start_byte, op.end_byte, _NEGATED[op.text], description)
+                continue
+        # A call, property, or name is negated as `!x.isEmpty()`; anything with operators needs `!( ... )`.
+        bare = inner.type in _SIMPLE_EXPRESSIONS
+        yield Edit("inverted-condition", inner.start_byte, inner.end_byte, (b"!" + inner.text) if bare else (b"!(" + inner.text + b")"), description)
 
 
 def removed_null_check(spec: LanguageSpec, root: Node, source: bytes, rng: random.Random) -> Iterator[Edit]:

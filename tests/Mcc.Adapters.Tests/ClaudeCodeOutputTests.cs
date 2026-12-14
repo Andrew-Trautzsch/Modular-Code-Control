@@ -28,6 +28,63 @@ public class ClaudeCodeOutputTests
         Assert.Null(result.Error);
     }
 
+    // Real stream captured from Claude Code 2.1.303 (`--output-format stream-json --verbose`), with machine details removed.
+    private static readonly string RealStream = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "claude-stream-success.jsonl"));
+
+    [Fact]
+    public void Reads_the_result_plan_usage_and_version_from_a_real_stream()
+    {
+        var result = ClaudeCodeOutput.Parse(RealStream, "", 0, 1500);
+
+        Assert.Equal(ToolExitStatus.Ok, result.ExitStatus);
+        Assert.Equal("ok", result.RawOutput);
+        Assert.Equal("2.1.303", result.RuntimeVersion);
+        Assert.Equal("claude-haiku-5-5", result.Model);
+        Assert.NotNull(result.Usage?.CostUsd);
+        var plan = Assert.IsType<PlanUsage>(result.PlanUsage);
+        Assert.Equal("allowed_warning", plan.Status);
+        Assert.Equal(0.93, plan.FiveHour);
+        Assert.Equal(0.25, plan.SevenDay);
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1797210000), plan.FiveHourResetsAt);
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1797753600), plan.SevenDayResetsAt);
+        Assert.False(plan.LimitReached);
+    }
+
+    [Fact]
+    public void A_run_the_plan_refused_says_the_usage_limit_was_reached_and_when_it_resets()
+    {
+        const string stream = """
+            {"type":"system","subtype":"init","session_id":"s","claude_code_version":"2.1.303"}
+            {"type":"rate_limit_event","rate_limit_info":{"status":"rejected","rateLimitType":"five_hour","unifiedWindows":{"five_hour":{"utilization":1.0,"resetsAt":1797210000},"seven_day":{"utilization":0.4,"resetsAt":1797753600}}}}
+            {"type":"result","subtype":"success","is_error":true,"result":"You've hit your limit","session_id":"s","total_cost_usd":0}
+            """;
+
+        var result = ClaudeCodeOutput.Parse(stream, "", 1, 200);
+
+        Assert.Equal(ToolExitStatus.Error, result.ExitStatus);
+        Assert.True(result.PlanUsage!.LimitReached);
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1797210000), result.PlanUsage.ResetsAt);
+        Assert.StartsWith("the Claude plan's usage limit was reached (it resets at 2026-", result.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_stream_without_a_result_is_a_failed_run()
+    {
+        var result = ClaudeCodeOutput.Parse("""{"type":"system","subtype":"init","session_id":"s"}""", "boom", 1, 10);
+
+        Assert.Equal(ToolExitStatus.Error, result.ExitStatus);
+        Assert.Contains("without a result", result.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_plain_json_format_still_reads()
+    {
+        var result = ClaudeCodeOutput.Parse(RealSuccess, "", 0, 10);
+
+        Assert.Equal(ToolExitStatus.Ok, result.ExitStatus);
+        Assert.Null(result.PlanUsage);
+    }
+
     [Fact]
     public void Reads_the_session_id_so_a_later_tool_can_continue_it()
     {

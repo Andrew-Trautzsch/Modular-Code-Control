@@ -5,7 +5,10 @@ using Mcc.Core;
 namespace Mcc.Adapters.ClaudeCode;
 
 /// <summary>
-/// Reads the JSON that <c>claude -p --output-format json</c> prints. Relevant fields: <c>subtype</c>
+/// Reads what <c>claude -p --output-format stream-json --verbose</c> prints: one JSON event per line. The last
+/// <c>result</c> event is the same object <c>--output-format json</c> prints (a single object is read too). The
+/// <c>rate_limit_event</c> gives the plan's usage, and <c>system</c>/<c>init</c> the Claude Code version.
+/// Relevant result fields: <c>subtype</c>
 /// (<c>success</c> or an error such as <c>error_max_turns</c>), <c>is_error</c>, <c>result</c> (text answer),
 /// <c>structured_output</c> (when <c>--json-schema</c> was used), <c>total_cost_usd</c>, <c>modelUsage</c>
 /// (per-model tokens), <c>session_id</c>, and <c>permission_denials</c>. Unknown fields are ignored.
@@ -16,6 +19,107 @@ public static partial class ClaudeCodeOutput
 
     public static AgentResult Parse(string stdout, string stderr, int exitCode, long durationMs)
     {
+        var (result, planUsage, version, events) = ReadStream(stdout);
+        // Events but no result: claude stopped early. No events at all: the plain json format (one object), or no output.
+        var parsed = result is null && events > 0
+            ? Failed(durationMs, $"claude exited with code {exitCode} without a result. {Describe("", stderr)}")
+            : ParseResult(result ?? stdout, stderr, exitCode, durationMs);
+        if (parsed.ExitStatus != ToolExitStatus.Ok && planUsage is { LimitReached: true })
+        {
+            var resets = planUsage.ResetsAt is { } at ? $" (it resets at {at:u})" : "";
+            parsed = parsed with { Error = $"the Claude plan's usage limit was reached{resets}. {parsed.Error}" };
+        }
+
+        return parsed with { PlanUsage = planUsage, RuntimeVersion = version };
+    }
+
+    /// <summary>
+    /// From a stream of events: the last <c>result</c> event's JSON, the last usage report, and the Claude Code version.
+    /// A single JSON object (the plain json format) comes back as is.
+    /// </summary>
+    private static (string? Result, PlanUsage? Usage, string? Version, int Events) ReadStream(string stdout)
+    {
+        string? result = null;
+        PlanUsage? usage = null;
+        string? version = null;
+        var events = 0;
+        foreach (var line in stdout.Split('\n'))
+        {
+            var text = line.Trim();
+            if (!text.StartsWith('{'))
+            {
+                continue;
+            }
+
+            try
+            {
+                using var doc = JsonDocument.Parse(text);
+                var root = doc.RootElement;
+                if (GetString(root, "type") is not null)
+                {
+                    events++;
+                }
+
+                switch (GetString(root, "type"))
+                {
+                    case "result":
+                        result = text;
+                        break;
+                    case "rate_limit_event" when root.TryGetProperty("rate_limit_info", out var info) && info.ValueKind == JsonValueKind.Object:
+                        usage = ReadPlanUsage(info);
+                        break;
+                    case "system" when GetString(root, "claude_code_version") is { } v:
+                        version = v;
+                        break;
+                }
+            }
+            catch (JsonException)
+            {
+                // Not an event (or the whole output is one multi-line object); ignore the line.
+            }
+        }
+
+        return (result, usage, version, events);
+    }
+
+    private static PlanUsage ReadPlanUsage(JsonElement info)
+    {
+        double? fiveHour = null, sevenDay = null;
+        DateTimeOffset? fiveResets = null, sevenResets = null;
+        if (info.TryGetProperty("unifiedWindows", out var windows) && windows.ValueKind == JsonValueKind.Object)
+        {
+            (fiveHour, fiveResets) = Window(windows, "five_hour");
+            (sevenDay, sevenResets) = Window(windows, "seven_day");
+        }
+
+        // Older shape: one window, named by rateLimitType.
+        if (fiveHour is null && sevenDay is null && GetDouble(info, "utilization") is { } only)
+        {
+            var resets = GetEpoch(info, "resetsAt");
+            if (GetString(info, "rateLimitType") == "seven_day")
+            {
+                (sevenDay, sevenResets) = (only, resets);
+            }
+            else
+            {
+                (fiveHour, fiveResets) = (only, resets);
+            }
+        }
+
+        return new PlanUsage(GetString(info, "status"), fiveHour, fiveResets, sevenDay, sevenResets);
+
+        static (double?, DateTimeOffset?) Window(JsonElement windows, string name) =>
+            windows.TryGetProperty(name, out var w) && w.ValueKind == JsonValueKind.Object ? (GetDouble(w, "utilization"), GetEpoch(w, "resetsAt")) : (null, null);
+    }
+
+    private static double? GetDouble(JsonElement obj, string name) =>
+        obj.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;
+
+    private static DateTimeOffset? GetEpoch(JsonElement obj, string name) =>
+        obj.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out var s) ? DateTimeOffset.FromUnixTimeSeconds(s) : null;
+
+    private static AgentResult ParseResult(string stdout, string stderr, int exitCode, long durationMs)
+    {
         JsonDocument doc;
         try
         {
@@ -23,7 +127,7 @@ public static partial class ClaudeCodeOutput
         }
         catch (JsonException)
         {
-            return Failed(durationMs, $"claude exited with code {exitCode} without JSON output. {Describe(stdout, stderr)}");
+            return Failed(durationMs, $"claude exited with code {exitCode} without a result. {Describe(stdout, stderr)}");
         }
 
         using (doc)

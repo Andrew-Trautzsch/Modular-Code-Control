@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Milestone 7's scorer: runs a tool version on a test suite's cases, keeps every run raw, and judges the findings
+       (docs/adr/0010-evaluation-rules.md). -->
+  <ItemGroup>
+    <ProjectReference Include="..\Mcc.Core\Mcc.Core.csproj" />
+    <ProjectReference Include="..\Mcc.Adapters\Mcc.Adapters.csproj" />
+    <ProjectReference Include="..\Mcc.Runner\Mcc.Runner.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="YamlDotNet" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Mcc.Evaluation.Tests" />
+  </ItemGroup>
+</Project>

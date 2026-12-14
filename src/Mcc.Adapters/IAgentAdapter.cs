@@ -98,4 +98,10 @@ public sealed record AgentResult
 
     /// <summary>Tools the agent tried to use but wasn't allowed to: usually a sign the tool needs another ability.</summary>
     public IReadOnlyList<string> DeniedTools { get; init; } = [];
+
+    /// <summary>How much of the subscription's usage limits were used after this run, if the runtime reports it.</summary>
+    public PlanUsage? PlanUsage { get; init; }
+
+    /// <summary>The agent runtime's version (e.g. Claude Code 2.1.303), if it reports it.</summary>
+    public string? RuntimeVersion { get; init; }
 }

@@ -38,7 +38,10 @@ public static class ClaudeCodeArguments
         var args = new List<string>
         {
             "-p",
-            "--output-format", "json",
+            // The stream (one JSON event per line) also carries rate_limit_event, the plan's usage after the run,
+            // and the Claude Code version; its last event is the same result the plain json format prints.
+            "--output-format", "stream-json",
+            "--verbose",
 
             // The agent gets exactly the tools its abilities name ("" turns every tool off). --restricted also keeps
             // file access inside the working directory and ignores user/project/local settings files, so hooks in a

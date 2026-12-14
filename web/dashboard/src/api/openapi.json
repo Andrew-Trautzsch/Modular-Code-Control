@@ -1663,6 +1663,374 @@
           }
         }
       }
+    },
+    "/api/evaluations/suites": {
+      "get": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "The test suites, with their cases per group",
+        "description": "From benchmark/suites and the cases built by \u0060mcc_bench build\u0060; \u0060problem\u0060 says why a suite can\u0027t run yet.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SuiteInfo"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/evaluations/results": {
+      "get": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "Every evaluated tool version\u0027s results so far, per suite and group",
+        "description": "Computed from the results files for each suite\u0027s pinned model: catch rate, false alarms per case, precision, failed runs, tokens, and cost. The reports add confidence intervals.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EvaluationResult"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/evaluations/reports/{suite}/{toolId}/{version}": {
+      "get": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "A tool version\u0027s report cards, one per group, with 95% intervals",
+        "description": "Catch rate, false alarms per case, precision, and right category, each with a bootstrap interval over cases; failed runs, cost, time, how much results vary between repeats, breakdowns by repository and bug type, and every case\u0027s score.",
+        "parameters": [
+          {
+            "name": "suite",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "toolId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/VersionReport"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/evaluations/compare": {
+      "get": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "Two tool versions compared on the same cases (B minus A, with 95% intervals)",
+        "description": "\u0060a\u0060 and \u0060b\u0060 are tool@version; \u0060group\u0060 is dev (the default), heldout, or calibration. An interval that includes 0 is \u0022no clear difference\u0022. Also lists the cases caught more or less often, and those with fewer or more false alarms.",
+        "parameters": [
+          {
+            "name": "suite",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "a",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "b",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionComparison"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/evaluations/cases/{suite}/{caseId}": {
+      "get": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "One case: the planted bug, and each run of it by a tool version with every finding judged",
+        "description": "Also the clean runs of the case\u0027s host commit, whose findings decide what was \u0022already there\u0022.",
+        "parameters": [
+          {
+            "name": "suite",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "caseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tool",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/evaluations": {
+      "get": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "Evaluations started since the API started, newest first, with progress and the Claude plan\u0027s usage",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EvaluationStatus"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "Evaluate a tool version on a suite\u0027s groups",
+        "description": "Runs with the Claude account on the Settings page, one evaluation at a time. Results already in the results files are skipped, so starting again continues. It pauses when the plan\u0027s 5-hour or weekly window passes the thresholds, or the plan refuses a run, and continues when the window resets.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartEvaluationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/evaluations/{id}": {
+      "get": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationStatus"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/evaluations/{id}/stop": {
+      "post": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "Stop an evaluation after the run in progress (its results are kept)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1720,6 +2088,202 @@
           "pr_review_comment",
           "pr_summary_comment",
           "commit_status"
+        ]
+      },
+      "Breakdown": {
+        "required": [
+          "key",
+          "cases",
+          "catch_rate",
+          "false_alarms_per_case"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "cases": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "catch_rate": {
+            "type": "number",
+            "format": "double"
+          },
+          "false_alarms_per_case": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "CaseChange": {
+        "required": [
+          "case_id",
+          "repo",
+          "defect_type",
+          "caught_a",
+          "caught_b",
+          "false_alarms_a",
+          "false_alarms_b"
+        ],
+        "type": "object",
+        "properties": {
+          "case_id": {
+            "type": "string"
+          },
+          "repo": {
+            "type": "string"
+          },
+          "defect_type": {
+            "type": "string"
+          },
+          "caught_a": {
+            "type": "number",
+            "format": "double"
+          },
+          "caught_b": {
+            "type": "number",
+            "format": "double"
+          },
+          "false_alarms_a": {
+            "type": "number",
+            "format": "double"
+          },
+          "false_alarms_b": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "CaseDetail": {
+        "required": [
+          "case",
+          "tool_id",
+          "version",
+          "runs",
+          "clean_runs"
+        ],
+        "type": "object",
+        "properties": {
+          "case": {
+            "$ref": "#/components/schemas/EvaluationCase"
+          },
+          "tool_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "runs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JudgedRun"
+            }
+          },
+          "clean_runs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JudgedRun"
+            }
+          }
+        }
+      },
+      "CaseLocation": {
+        "required": [
+          "file",
+          "line_start",
+          "line_end"
+        ],
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string"
+          },
+          "line_start": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "line_end": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "CaseScore": {
+        "required": [
+          "case_id",
+          "split",
+          "repo",
+          "defect_type",
+          "runs",
+          "failed_runs",
+          "caught_share",
+          "false_alarms",
+          "already_there",
+          "category_matched"
+        ],
+        "type": "object",
+        "properties": {
+          "case_id": {
+            "type": "string"
+          },
+          "split": {
+            "type": "string"
+          },
+          "repo": {
+            "type": "string"
+          },
+          "defect_type": {
+            "type": "string"
+          },
+          "runs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failed_runs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "caught_share": {
+            "type": "number",
+            "format": "double"
+          },
+          "false_alarms": {
+            "type": "number",
+            "format": "double"
+          },
+          "already_there": {
+            "type": "number",
+            "format": "double"
+          },
+          "category_matched": {
+            "type": "boolean"
+          },
+          "caught_findings": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "false_alarm_findings": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "repeats": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RepeatScore"
+            }
+          }
+        }
+      },
+      "CaseVariant": {
+        "enum": [
+          "bugged",
+          "clean"
         ]
       },
       "CheckInstanceRequest": {
@@ -1822,6 +2386,13 @@
           }
         }
       },
+      "ComparisonVerdict": {
+        "enum": [
+          "better",
+          "worse",
+          "no_clear_difference"
+        ]
+      },
       "CreateWatchRequest": {
         "required": [
           "instance_id",
@@ -1879,6 +2450,270 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "Estimate": {
+        "required": [
+          "value",
+          "low",
+          "high"
+        ],
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "number",
+            "format": "double"
+          },
+          "low": {
+            "type": "number",
+            "format": "double"
+          },
+          "high": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "EvaluationCase": {
+        "required": [
+          "case_id",
+          "repo",
+          "language",
+          "defect_type",
+          "base_commit",
+          "host_commit",
+          "locations",
+          "split_group",
+          "split",
+          "patch"
+        ],
+        "type": "object",
+        "properties": {
+          "case_id": {
+            "type": "string"
+          },
+          "repo": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          },
+          "defect_type": {
+            "type": "string"
+          },
+          "base_commit": {
+            "type": "string"
+          },
+          "host_commit": {
+            "type": "string"
+          },
+          "host_date": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "locations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CaseLocation"
+            }
+          },
+          "split_group": {
+            "type": "string"
+          },
+          "split": {
+            "type": "string"
+          },
+          "expected_category": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "patch": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "EvaluationResult": {
+        "required": [
+          "suite",
+          "model",
+          "tool_id",
+          "version",
+          "groups"
+        ],
+        "type": "object",
+        "properties": {
+          "suite": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "tool_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GroupResult"
+            }
+          }
+        }
+      },
+      "EvaluationState": {
+        "enum": [
+          "queued",
+          "running",
+          "paused",
+          "finished",
+          "stopped",
+          "failed"
+        ]
+      },
+      "EvaluationStatus": {
+        "required": [
+          "id",
+          "suite",
+          "tool_id",
+          "version",
+          "groups",
+          "state",
+          "total",
+          "done",
+          "skipped",
+          "failed",
+          "input_tokens",
+          "output_tokens",
+          "cost_usd",
+          "plan_usage",
+          "plan_usage_at_start",
+          "paused_until",
+          "reason",
+          "current",
+          "pause_at_five_hour",
+          "pause_at_seven_day",
+          "queued_at",
+          "updated_at"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "suite": {
+            "type": "string"
+          },
+          "tool_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "state": {
+            "$ref": "#/components/schemas/EvaluationState"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "done": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "skipped": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "input_tokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "output_tokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "cost_usd": {
+            "type": "number",
+            "format": "double"
+          },
+          "plan_usage": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PlanUsage"
+              }
+            ]
+          },
+          "plan_usage_at_start": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PlanUsage"
+              }
+            ]
+          },
+          "paused_until": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "current": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pause_at_five_hour": {
+            "type": "number",
+            "format": "double"
+          },
+          "pause_at_seven_day": {
+            "type": "number",
+            "format": "double"
+          },
+          "queued_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -2184,6 +3019,80 @@
           "configuration",
           "none"
         ]
+      },
+      "GroupResult": {
+        "required": [
+          "group",
+          "cases",
+          "runs",
+          "failed_runs",
+          "clean_runs",
+          "catch_rate",
+          "false_alarms_per_case",
+          "precision",
+          "category_match_rate",
+          "input_tokens",
+          "output_tokens",
+          "cost_usd",
+          "average_seconds"
+        ],
+        "type": "object",
+        "properties": {
+          "group": {
+            "type": "string"
+          },
+          "cases": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "runs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failed_runs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "clean_runs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "catch_rate": {
+            "type": "number",
+            "format": "double"
+          },
+          "false_alarms_per_case": {
+            "type": "number",
+            "format": "double"
+          },
+          "precision": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "category_match_rate": {
+            "type": "number",
+            "format": "double"
+          },
+          "input_tokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "output_tokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "cost_usd": {
+            "type": "number",
+            "format": "double"
+          },
+          "average_seconds": {
+            "type": "number",
+            "format": "double"
+          }
+        }
       },
       "HealthStatus": {
         "required": [
@@ -2537,6 +3446,99 @@
         }
       },
       "JsonElement": {},
+      "JudgedFinding": {
+        "required": [
+          "finding",
+          "judgment"
+        ],
+        "type": "object",
+        "properties": {
+          "finding": {
+            "$ref": "#/components/schemas/RecordedFinding"
+          },
+          "judgment": {
+            "$ref": "#/components/schemas/Judgment"
+          }
+        }
+      },
+      "JudgedRun": {
+        "required": [
+          "repeat",
+          "run_id",
+          "variant",
+          "exit_status",
+          "valid_output",
+          "errors",
+          "caught",
+          "failed",
+          "duration_ms",
+          "cost_usd",
+          "findings",
+          "clean_findings"
+        ],
+        "type": "object",
+        "properties": {
+          "repeat": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "run_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "variant": {
+            "$ref": "#/components/schemas/CaseVariant"
+          },
+          "exit_status": {
+            "$ref": "#/components/schemas/ToolExitStatus"
+          },
+          "valid_output": {
+            "type": "boolean"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "caught": {
+            "type": "boolean"
+          },
+          "failed": {
+            "type": "boolean"
+          },
+          "duration_ms": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "cost_usd": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JudgedFinding"
+            }
+          },
+          "clean_findings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordedFinding"
+            }
+          }
+        }
+      },
+      "Judgment": {
+        "enum": [
+          "caught",
+          "already_there",
+          "false_alarm"
+        ]
+      },
       "LastRun": {
         "required": [
           "id",
@@ -2627,6 +3629,52 @@
           }
         }
       },
+      "MetricDifference": {
+        "required": [
+          "metric",
+          "higher_is_better",
+          "a",
+          "b",
+          "difference",
+          "verdict"
+        ],
+        "type": "object",
+        "properties": {
+          "metric": {
+            "type": "string"
+          },
+          "higher_is_better": {
+            "type": "boolean"
+          },
+          "a": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "b": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "difference": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Estimate"
+              }
+            ]
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/ComparisonVerdict"
+          }
+        }
+      },
       "OutputDetail": {
         "required": [
           "id",
@@ -2668,6 +3716,55 @@
           "verdict",
           null
         ]
+      },
+      "PlanUsage": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "five_hour": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "five_hour_resets_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "seven_day": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "seven_day_resets_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "limit_reached": {
+            "type": "boolean"
+          },
+          "resets_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
       },
       "PromoteResponse": {
         "required": [
@@ -2791,6 +3888,52 @@
           }
         }
       },
+      "RecordedFinding": {
+        "required": [
+          "id",
+          "file",
+          "line_start",
+          "line_end",
+          "severity",
+          "category",
+          "confidence",
+          "title",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "line_start": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "line_end": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "confidence": {
+            "type": "number",
+            "format": "double"
+          },
+          "title": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
       "RejectedEvent": {
         "required": [
           "index",
@@ -2822,6 +3965,56 @@
           "pipe",
           null
         ]
+      },
+      "RepeatScore": {
+        "required": [
+          "repeat",
+          "failed",
+          "caught",
+          "false_alarms"
+        ],
+        "type": "object",
+        "properties": {
+          "repeat": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failed": {
+            "type": "boolean"
+          },
+          "caught": {
+            "type": "boolean"
+          },
+          "false_alarms": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "RepeatVariation": {
+        "required": [
+          "cases",
+          "agreement",
+          "catch_rate_difference",
+          "false_alarms_difference"
+        ],
+        "type": "object",
+        "properties": {
+          "cases": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "agreement": {
+            "type": "number",
+            "format": "double"
+          },
+          "catch_rate_difference": {
+            "$ref": "#/components/schemas/Estimate"
+          },
+          "false_alarms_difference": {
+            "$ref": "#/components/schemas/Estimate"
+          }
+        }
       },
       "RunChangesDetail": {
         "required": [
@@ -3320,6 +4513,42 @@
           "no_earlier_result"
         ]
       },
+      "StartEvaluationRequest": {
+        "required": [
+          "suite",
+          "tool_id",
+          "version",
+          "groups"
+        ],
+        "type": "object",
+        "properties": {
+          "suite": {
+            "type": "string"
+          },
+          "tool_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "pause_at_five_hour": {
+            "type": "number",
+            "format": "double",
+            "default": 0.9
+          },
+          "pause_at_seven_day": {
+            "type": "number",
+            "format": "double",
+            "default": 0.9
+          }
+        }
+      },
       "StartRunRequest": {
         "required": [
           "instance_id"
@@ -3366,6 +4595,55 @@
           "run_id": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "SuiteInfo": {
+        "required": [
+          "name",
+          "model",
+          "track",
+          "cases",
+          "repeats",
+          "repositories",
+          "problem"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "track": {
+            "type": "string"
+          },
+          "cases": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "repeats": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "repositories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "problem": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -4000,6 +5278,225 @@
           "fail",
           null
         ]
+      },
+      "VersionComparison": {
+        "required": [
+          "suite",
+          "model",
+          "group",
+          "a",
+          "b",
+          "paired_cases",
+          "metrics",
+          "gains",
+          "losses",
+          "fewer_false_alarms",
+          "more_false_alarms"
+        ],
+        "type": "object",
+        "properties": {
+          "suite": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "a": {
+            "type": "string"
+          },
+          "b": {
+            "type": "string"
+          },
+          "paired_cases": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "metrics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MetricDifference"
+            }
+          },
+          "gains": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CaseChange"
+            }
+          },
+          "losses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CaseChange"
+            }
+          },
+          "fewer_false_alarms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CaseChange"
+            }
+          },
+          "more_false_alarms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CaseChange"
+            }
+          }
+        }
+      },
+      "VersionReport": {
+        "required": [
+          "suite",
+          "model",
+          "tool_id",
+          "version",
+          "content_hash",
+          "ignored_runs",
+          "group",
+          "cases",
+          "runs",
+          "failed_runs",
+          "clean_runs",
+          "catch_rate",
+          "false_alarms_per_case",
+          "precision",
+          "category_match_rate",
+          "failed_run_rate",
+          "input_tokens",
+          "output_tokens",
+          "cost_usd",
+          "cost_per_case",
+          "cost_per_bug_caught",
+          "average_seconds",
+          "repeat_variation",
+          "by_repository",
+          "by_defect_type",
+          "case_scores"
+        ],
+        "type": "object",
+        "properties": {
+          "suite": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "tool_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "content_hash": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "ignored_runs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "group": {
+            "type": "string"
+          },
+          "cases": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "runs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failed_runs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "clean_runs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "catch_rate": {
+            "$ref": "#/components/schemas/Estimate"
+          },
+          "false_alarms_per_case": {
+            "$ref": "#/components/schemas/Estimate"
+          },
+          "precision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Estimate"
+              }
+            ]
+          },
+          "category_match_rate": {
+            "$ref": "#/components/schemas/Estimate"
+          },
+          "failed_run_rate": {
+            "type": "number",
+            "format": "double"
+          },
+          "input_tokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "output_tokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "cost_usd": {
+            "type": "number",
+            "format": "double"
+          },
+          "cost_per_case": {
+            "type": "number",
+            "format": "double"
+          },
+          "cost_per_bug_caught": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "average_seconds": {
+            "type": "number",
+            "format": "double"
+          },
+          "repeat_variation": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RepeatVariation"
+              }
+            ]
+          },
+          "by_repository": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Breakdown"
+            }
+          },
+          "by_defect_type": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Breakdown"
+            }
+          },
+          "case_scores": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CaseScore"
+            }
+          }
+        }
       },
       "VersionRun": {
         "required": [

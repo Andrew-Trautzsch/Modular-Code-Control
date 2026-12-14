@@ -1,0 +1,338 @@
+[
+  {
+    "suite": "bug-finding",
+    "model": "claude-haiku-5-5",
+    "tool_id": "correctness-review",
+    "version": "1.1.0",
+    "content_hash": "83141b4c51307c75211332db725883fb91a6e7647ad342a15fabef4e35cf01c3",
+    "ignored_runs": 0,
+    "group": "calibration",
+    "cases": 11,
+    "runs": 11,
+    "failed_runs": 0,
+    "clean_runs": 7,
+    "catch_rate": {
+      "value": 0.7272727272727273,
+      "low": 0.45454545454545453,
+      "high": 1
+    },
+    "false_alarms_per_case": {
+      "value": 0.45454545454545453,
+      "low": 0.09090909090909091,
+      "high": 0.9090909090909091
+    },
+    "precision": {
+      "value": 0.6153846153846154,
+      "low": 0.4,
+      "high": 0.8888888888888888
+    },
+    "category_match_rate": {
+      "value": 0.6363636363636364,
+      "low": 0.36363636363636365,
+      "high": 0.9090909090909091
+    },
+    "failed_run_rate": 0,
+    "input_tokens": 1017204,
+    "output_tokens": 63170,
+    "cost_usd": 0.093489,
+    "cost_per_case": 0.008499,
+    "cost_per_bug_caught": 0.011686,
+    "average_seconds": 20.420944444444444,
+    "by_repository": [
+      {
+        "key": "JSQLParser/JSqlParser",
+        "cases": 3,
+        "catch_rate": 0.6666666666666666,
+        "false_alarms_per_case": 0.3333333333333333
+      },
+      {
+        "key": "Shane32/QRCoder",
+        "cases": 4,
+        "catch_rate": 0.5,
+        "false_alarms_per_case": 0.5
+      },
+      {
+        "key": "lingui/js-lingui",
+        "cases": 4,
+        "catch_rate": 1,
+        "false_alarms_per_case": 0.5
+      }
+    ],
+    "by_defect_type": [
+      {
+        "key": "inverted-condition",
+        "cases": 4,
+        "catch_rate": 0.75,
+        "false_alarms_per_case": 0.75
+      },
+      {
+        "key": "off-by-one",
+        "cases": 1,
+        "catch_rate": 1,
+        "false_alarms_per_case": 0
+      },
+      {
+        "key": "removed-null-check",
+        "cases": 3,
+        "catch_rate": 0.6666666666666666,
+        "false_alarms_per_case": 0.3333333333333333
+      },
+      {
+        "key": "swallowed-error",
+        "cases": 1,
+        "catch_rate": 1,
+        "false_alarms_per_case": 1
+      },
+      {
+        "key": "swapped-variables",
+        "cases": 2,
+        "catch_rate": 0.5,
+        "false_alarms_per_case": 0
+      }
+    ],
+    "case_scores": [
+      {
+        "case_id": "seeded-a20cf1ce8a6ba6fb",
+        "split": "calibration",
+        "repo": "lingui/js-lingui",
+        "defect_type": "inverted-condition",
+        "runs": 1,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 1,
+        "already_there": 1,
+        "category_matched": true,
+        "caught_findings": 1,
+        "false_alarm_findings": 1,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 1
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-5765312f06500188",
+        "split": "calibration",
+        "repo": "lingui/js-lingui",
+        "defect_type": "inverted-condition",
+        "runs": 1,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 1,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-655a5a2c428ca182",
+        "split": "calibration",
+        "repo": "lingui/js-lingui",
+        "defect_type": "swallowed-error",
+        "runs": 1,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 1,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 1,
+        "false_alarm_findings": 1,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 1
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-d09ca6963602cd08",
+        "split": "calibration",
+        "repo": "lingui/js-lingui",
+        "defect_type": "removed-null-check",
+        "runs": 1,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 1,
+        "category_matched": true,
+        "caught_findings": 1,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-be407418b8a7e6c3",
+        "split": "calibration",
+        "repo": "Shane32/QRCoder",
+        "defect_type": "removed-null-check",
+        "runs": 1,
+        "failed_runs": 0,
+        "caught_share": 0,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": false,
+        "caught_findings": 0,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": false,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-80e58ee79b49ac82",
+        "split": "calibration",
+        "repo": "Shane32/QRCoder",
+        "defect_type": "inverted-condition",
+        "runs": 1,
+        "failed_runs": 0,
+        "caught_share": 0,
+        "false_alarms": 2,
+        "already_there": 0,
+        "category_matched": false,
+        "caught_findings": 0,
+        "false_alarm_findings": 2,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": false,
+            "false_alarms": 2
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-83a3d374770a93ab",
+        "split": "calibration",
+        "repo": "Shane32/QRCoder",
+        "defect_type": "swapped-variables",
+        "runs": 1,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": false,
+        "caught_findings": 1,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-c7d591c9fc8207f0",
+        "split": "calibration",
+        "repo": "Shane32/QRCoder",
+        "defect_type": "inverted-condition",
+        "runs": 1,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 1,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-6ddaeb5adfa563d2",
+        "split": "calibration",
+        "repo": "JSQLParser/JSqlParser",
+        "defect_type": "swapped-variables",
+        "runs": 1,
+        "failed_runs": 0,
+        "caught_share": 0,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": false,
+        "caught_findings": 0,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": false,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-397971b5150cda67",
+        "split": "calibration",
+        "repo": "JSQLParser/JSqlParser",
+        "defect_type": "off-by-one",
+        "runs": 1,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 1,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-dcdb4c909bc29f0c",
+        "split": "calibration",
+        "repo": "JSQLParser/JSqlParser",
+        "defect_type": "removed-null-check",
+        "runs": 1,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 1,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 1,
+        "false_alarm_findings": 1,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 1
+          }
+        ]
+      }
+    ]
+  }
+]

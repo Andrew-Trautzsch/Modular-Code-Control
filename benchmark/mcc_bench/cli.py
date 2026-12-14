@@ -10,6 +10,8 @@ from pathlib import Path
 
 from .cases import read_cases, write_cases
 
+_DATA = Path(__file__).resolve().parent.parent / "data"
+
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="mcc_bench", description="MCC benchmark case tools.")
@@ -40,7 +42,23 @@ def main(argv: list[str] | None = None) -> int:
     szz.add_argument("--max-fix-lines", type=int, default=200, help="Skip fixes changing more lines (default 200).")
     szz.add_argument("--max-bug-commit-files", type=int, default=30, help="Skip bug commits touching more files (default 30).")
 
+    survey = commands.add_parser("survey", help="Check a suite's repositories: code, history, host commits, places to plant bugs.")
+    survey.add_argument("suite", help="A suite file, e.g. suites/bug-finding.yaml.")
+    survey.add_argument("--repos", help="Where the repositories are cloned (default benchmark/data/repos).")
+    survey.add_argument("--no-clone", action="store_true", help="Fail instead of cloning a missing repository.")
+    survey.add_argument("--no-sites", action="store_true", help="Skip counting places to plant bugs (faster).")
+
+    build = commands.add_parser("build", help="Make a suite's cases: one bug planted inside a real commit per case.")
+    build.add_argument("suite", help="A suite file, e.g. suites/bug-finding.yaml.")
+    build.add_argument("--repos", help="Where the repositories are cloned (default benchmark/data/repos).")
+    build.add_argument("--out", help="Folder for <suite>.jsonl and <suite>.manifest.json (default benchmark/data/cases).")
+    build.add_argument("--no-clone", action="store_true", help="Fail instead of cloning a missing repository.")
+
     args = parser.parse_args(argv)
+    if args.command == "survey":
+        return _survey(args)
+    if args.command == "build":
+        return _build(args)
     if args.command == "validate":
         return _validate(args.file)
     if args.command == "stats":
@@ -83,6 +101,38 @@ def _mutate(args) -> int:
         print(f"  {operator:<22} {total}")
     if not cases:
         print("No cases: no supported source files (C#, JavaScript/TypeScript, Java) or nothing to mutate.")
+    return 0
+
+
+def _survey(args) -> int:
+    from .suites import load_suite
+    from .survey import survey_suite
+
+    suite = load_suite(args.suite)
+    print(f"{'repository':<24} {'pinned':<10} {'files':>6} {'lines':>7} {'commits':>8} {'fixes':>6} {'hosts':>6} {'last year':>9}")
+    for s in survey_suite(suite, Path(args.repos) if args.repos else _DATA / "repos", not args.no_clone, not args.no_sites):
+        print(f"{s.repo:<24} {s.commit[:8]:<10} {s.source_files:>6} {s.source_lines:>7} {s.commits:>8} {s.fix_commits:>6} {s.hosts:>6} {s.hosts_last_year:>9}")
+        if s.plantable:
+            print("    places to plant: " + ", ".join(f"{k} {v}" for k, v in sorted(s.plantable.items(), key=lambda kv: -kv[1])))
+    print(f"\ncommits and fixes count non-merge commits since {suite.hosts.since}; hosts are the commits a bug can be planted into.")
+    return 0
+
+
+def _build(args) -> int:
+    from .embed import build_suite
+    from .suites import load_suite
+
+    suite = load_suite(args.suite)
+    out = Path(args.out) if args.out else _DATA / "cases"
+    manifest = build_suite(suite, Path(args.suite), Path(args.repos) if args.repos else _DATA / "repos", out, not args.no_clone)
+    print(f"Wrote {manifest['total']} case(s) to {out / manifest['cases_file']} ({manifest['by_split']})")
+    print(f"Content hash {manifest['content_sha256'][:16]}... (equal hashes mean the same cases)")
+    for r in manifest["repositories"]:
+        print(f"\n{r['repo']} @ {r['commit'][:8]}: {r['cases']} cases from {r['host_commits_used']} commits "
+              f"({r['hosts_tried']} of {r['hosts_found']} host commits tried) {r['by_split']}")
+        print("    by type: " + ", ".join(f"{k} {v}" for k, v in r["by_type"].items()))
+        if r["cases"] < suite.per_repository + suite.calibration_per_repository:
+            print("    fewer than asked: the host commits ran out of places to plant the bug types allowed")
     return 0
 
 

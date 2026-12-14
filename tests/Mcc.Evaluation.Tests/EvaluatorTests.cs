@@ -1,0 +1,298 @@
+using System.Text.Json;
+using Mcc.Adapters;
+using Mcc.Core;
+using Mcc.Runner.Git;
+using Mcc.Runner.Telemetry;
+using Mcc.Runner.Tools;
+
+namespace Mcc.Evaluation.Tests;
+
+/// <summary>
+/// The scorer end to end on a synthetic repository, with the real correctness-review and default-track packages and a
+/// scripted "reviewer" in place of Claude: it flags the bug's line when the bug is in its folder, and always flags one
+/// older problem elsewhere.
+/// </summary>
+public sealed class EvaluatorTests : IAsyncLifetime
+{
+    private const string Clean = "export function total(items) {\n  let sum = 0;\n  for (let i = 0; i < items.length; i++) {\n    sum += items[i];\n  }\n  return sum;\n}\n\nexport function legacy(x) {\n  return eval(x);\n}\n";
+    private const string Bugged = "export function total(items) {\n  let sum = 0;\n  for (let i = 0; i <= items.length; i++) {\n    sum += items[i];\n  }\n  return sum;\n}\n\nexport function legacy(x) {\n  return eval(x);\n}\n";
+
+    private static readonly string ToolsDir = Path.Combine(FindRepoRoot(), "tools");
+
+    private readonly string _root = Directory.CreateTempSubdirectory("mcc-eval-").FullName;
+    private readonly ScriptedReviewer _reviewer = new();
+    private string _host = "";
+    private string _base = "";
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private string Benchmark => Path.Combine(_root, "benchmark");
+
+    private string Repo => Path.Combine(Benchmark, "data", "repos", "widgets");
+
+    public async ValueTask InitializeAsync()
+    {
+        Directory.CreateDirectory(Repo);
+        var git = new GitClient(Repo);
+        await git.RunAsync(["init", "--quiet", "--initial-branch=main"], Ct);
+        foreach (var (key, value) in new[] { ("user.email", "t@example.com"), ("user.name", "t"), ("core.autocrlf", "false"), ("commit.gpgsign", "false") })
+        {
+            await git.RunAsync(["config", key, value], Ct);
+        }
+
+        Directory.CreateDirectory(Path.Combine(Repo, "src"));
+        await File.WriteAllTextAsync(Path.Combine(Repo, "src", "cart.js"), "export function total(items) {\n  return 0;\n}\n", Ct);
+        await git.RunAsync(["add", "-A"], Ct);
+        await git.RunAsync(["commit", "--quiet", "-m", "base"], Ct);
+        _base = (await git.RunAsync(["rev-parse", "HEAD"], Ct)).Trim();
+        await File.WriteAllTextAsync(Path.Combine(Repo, "src", "cart.js"), Clean, Ct);
+        await git.RunAsync(["commit", "--quiet", "-am", "host"], Ct);
+        _host = (await git.RunAsync(["rev-parse", "HEAD"], Ct)).Trim();
+
+        // The bug's patch, made the way the case maker makes it: a diff from the host commit's file to the bugged one.
+        await File.WriteAllTextAsync(Path.Combine(Repo, "src", "cart.js"), Bugged, Ct);
+        var patch = await git.RunAsync(["diff", "--src-prefix=a/", "--dst-prefix=b/", "--", "src/cart.js"], Ct);
+        await git.RunAsync(["checkout", "--quiet", "--", "src/cart.js"], Ct);
+
+        Directory.CreateDirectory(Path.Combine(Benchmark, "suites"));
+        await File.WriteAllTextAsync(Path.Combine(Benchmark, "suites", "tiny.yaml"), $"""
+            name: tiny
+            judge:
+              kind: planted-bug
+              line_tolerance: 3
+            repositories:
+              - repo: acme/widgets
+                language: javascript
+                commit: {_host}
+            evaluation:
+              model: claude-sonnet-5-5
+              track: mcc-default-track@1.0.0
+              repeats:
+                dev: 2
+                heldout: 3
+                calibration: 1
+            """, Ct);
+
+        var cases = new[] { Case("seeded-0000000000000001", "dev", patch), Case("seeded-0000000000000002", "heldout", patch) };
+        Directory.CreateDirectory(Path.Combine(Benchmark, "data", "cases"));
+        await File.WriteAllLinesAsync(Path.Combine(Benchmark, "data", "cases", "tiny.jsonl"), cases.Select(c => JsonSerializer.Serialize(c)), Ct);
+    }
+
+    private object Case(string id, string split, string patch) => new Dictionary<string, object>
+    {
+        ["schema_version"] = 2, ["case_id"] = id, ["source"] = "seeded", ["repo"] = "acme/widgets", ["language"] = "javascript",
+        ["defect_type"] = "off-by-one", ["expected_category"] = "correctness.off-by-one", ["base_commit"] = _base, ["host_commit"] = _host,
+        ["locations"] = new[] { new Dictionary<string, object> { ["file"] = "src/cart.js", ["line_start"] = 3, ["line_end"] = 3 } },
+        ["split_group"] = $"acme/widgets:{_host}", ["split"] = split, ["patch"] = patch, ["generator"] = new Dictionary<string, string>(),
+    };
+
+    public ValueTask DisposeAsync()
+    {
+        try
+        {
+            CaseWorkspace.Delete(_root);
+        }
+        catch (IOException)
+        {
+            // A temp folder.
+        }
+
+        return ValueTask.CompletedTask;
+    }
+
+    private Suite LoadSuite() => Suite.Load(Path.Combine(Benchmark, "suites", "tiny.yaml"));
+
+    private Evaluator NewEvaluator() =>
+        new(new FileToolSource(ToolsDir), _ => new AdapterRegistry(_reviewer), new JsonlTelemetrySink(Path.Combine(_root, "telemetry")),
+            Path.Combine(_root, "work"), ScriptedReviewer.AdapterName);
+
+    [Fact]
+    public async Task A_case_is_built_as_one_change_against_the_host_commits_parent()
+    {
+        var suite = LoadSuite();
+        var c = suite.LoadCases()[0];
+        var git = (string folder) => new GitClient(folder);
+
+        var bugged = await CaseWorkspace.CreateAsync(suite.ReposDirectory, c, CaseVariant.Bugged, Path.Combine(_root, "w1"), Ct);
+        var clean = await CaseWorkspace.CreateAsync(suite.ReposDirectory, c, CaseVariant.Clean, Path.Combine(_root, "w2"), Ct);
+
+        Assert.Equal(_base, (await git(bugged).RunAsync(["rev-parse", "HEAD"], Ct)).Trim());
+        Assert.Contains("i <= items.length", await File.ReadAllTextAsync(Path.Combine(bugged, "src", "cart.js"), Ct), StringComparison.Ordinal);
+        Assert.Contains("i < items.length", await File.ReadAllTextAsync(Path.Combine(clean, "src", "cart.js"), Ct), StringComparison.Ordinal);
+        var diff = await git(bugged).RunAsync(["diff", _base], Ct);
+        Assert.Contains("+export function legacy", diff, StringComparison.Ordinal); // the host commit's own change is there too
+        Assert.Equal("https://github.com/acme/widgets.git", (await git(bugged).RunAsync(["remote", "get-url", "origin"], Ct)).Trim());
+        Assert.Equal(_host, (await new GitClient(Repo).RunAsync(["rev-parse", "HEAD"], Ct)).Trim()); // the clone wasn't touched
+    }
+
+    [Fact]
+    public async Task Every_run_is_kept_raw_and_the_judge_tells_the_bug_from_older_problems()
+    {
+        var suite = LoadSuite();
+        var plan = new EvaluationPlan(suite, "correctness-review", "1.1.0", ["dev", "heldout"]);
+
+        var outcome = await NewEvaluator().RunAsync(plan, null, Ct);
+
+        // One host commit: its clean run as often as its most-repeated case (held-out, 3), then each case's own repeats.
+        Assert.True(outcome.Finished);
+        var store = new ResultStore(suite.ResultsDirectory, "correctness-review", "1.1.0");
+        var records = store.ReadAll();
+        Assert.Equal(3 + 2 + 3, records.Count);
+        Assert.Equal(3, records.Count(r => r.Variant == CaseVariant.Clean));
+        var first = records.First(r => r.Variant == CaseVariant.Bugged);
+        Assert.Equal(("acme/widgets", _host, "claude-sonnet-5-5"), (first.Repo, first.HostCommit, first.Model));
+        Assert.Equal("2.1.303", first.RuntimeVersion);
+        Assert.Equal(0.42, first.PlanUsage!.FiveHour);
+        Assert.Contains("\"findings\"", first.Output, StringComparison.Ordinal);
+        Assert.Equal(2, first.Findings.Count);
+
+        var summary = Scoring.Summarize(suite.LoadCases(), records, suite.LineTolerance);
+        Assert.Equal(2, summary.Cases);
+        Assert.Equal(1.0, summary.CatchRate);
+        Assert.Equal(0.0, summary.FalseAlarmsPerCase); // the eval() finding was there without the bug too
+        Assert.Equal(1.0, summary.Precision);
+        Assert.Equal(1.0, summary.CategoryMatchRate);
+        Assert.All(summary.CaseScores, s => Assert.Equal(1.0, s.AlreadyThere));
+
+        // The reviewer saw the change against the parent, in the evaluation pipeline's pinned model.
+        var request = _reviewer.Requests.First(r => r.Bugged);
+        Assert.Equal("claude-sonnet-5-5", request.Model);
+        Assert.Contains("+  for (let i = 0; i <= items.length; i++) {", request.Input, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Clean_runs_follow_the_suites_clean_repeats_when_it_sets_them()
+    {
+        var path = Path.Combine(Benchmark, "suites", "tiny.yaml");
+        var text = (await File.ReadAllTextAsync(path, Ct)).ReplaceLineEndings("\n");
+        await File.WriteAllTextAsync(path, text.Replace("  repeats:\n", "  clean_repeats: 1\n  repeats:\n", StringComparison.Ordinal), Ct);
+        var suite = LoadSuite();
+        Assert.Equal(1, suite.CleanRepeats);
+
+        var outcome = await NewEvaluator().RunAsync(new EvaluationPlan(suite, "correctness-review", "1.1.0", ["dev", "heldout"]), null, Ct);
+
+        // One clean run for the host commit, then each case's own repeats (dev 2, held-out 3).
+        Assert.True(outcome.Finished);
+        var records = new ResultStore(suite.ResultsDirectory, "correctness-review", "1.1.0").ReadAll();
+        Assert.Equal(1 + 2 + 3, records.Count);
+        Assert.Single(records, r => r.Variant == CaseVariant.Clean);
+    }
+
+    [Fact]
+    public async Task Running_again_skips_what_is_done_and_a_usage_limit_pauses_without_recording()
+    {
+        var suite = LoadSuite();
+        var plan = new EvaluationPlan(suite, "correctness-review", "1.1.0", ["dev"]);
+
+        _reviewer.RefuseAfter = 2; // the third call is refused by the plan
+        var paused = await NewEvaluator().RunAsync(plan, null, Ct);
+
+        Assert.False(paused.Finished);
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1797210000), paused.PausedUntil);
+        Assert.Contains("usage limit", paused.Reason, StringComparison.Ordinal);
+        var store = new ResultStore(suite.ResultsDirectory, "correctness-review", "1.1.0");
+        Assert.Equal(2, store.ReadAll().Count); // the refused run wasn't kept
+
+        _reviewer.RefuseAfter = int.MaxValue;
+        var calls = _reviewer.Requests.Count;
+        var finished = await NewEvaluator().RunAsync(plan, null, Ct);
+
+        Assert.True(finished.Finished);
+        Assert.Equal(2, finished.Progress.Skipped);
+        Assert.Equal(4, store.ReadAll().Count);
+        Assert.Equal(calls + 2, _reviewer.Requests.Count);
+    }
+
+    [Fact]
+    public async Task It_pauses_when_the_plan_is_fuller_than_the_threshold()
+    {
+        var suite = LoadSuite();
+        var plan = new EvaluationPlan(suite, "correctness-review", "1.1.0", ["dev"], PauseAtFiveHour: 0.4);
+
+        var outcome = await NewEvaluator().RunAsync(plan, null, Ct);
+
+        Assert.False(outcome.Finished);
+        Assert.Equal(1, outcome.Progress.Done);
+        Assert.Contains("5-hour window is 42", outcome.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_timed_out_run_counts_as_a_miss_with_no_false_alarms()
+    {
+        var suite = LoadSuite();
+        _reviewer.TimeOutBugged = true;
+
+        await NewEvaluator().RunAsync(new EvaluationPlan(suite, "correctness-review", "1.1.0", ["dev"]), null, Ct);
+
+        var summary = Scoring.Summarize(suite.LoadCases(), new ResultStore(suite.ResultsDirectory, "correctness-review", "1.1.0").ReadAll(), 3);
+        Assert.Equal(0.0, summary.CatchRate);
+        Assert.Equal(0.0, summary.FalseAlarmsPerCase);
+        Assert.Equal(2, summary.FailedRuns);
+    }
+
+    private static string FindRepoRoot()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "MCC.slnx")))
+            {
+                return dir.FullName;
+            }
+        }
+
+        throw new InvalidOperationException("repository root not found");
+    }
+
+    /// <summary>A stand-in for Claude Code that answers like a reviewer, from what's in its folder.</summary>
+    private sealed class ScriptedReviewer : IAgentAdapter
+    {
+        public const string AdapterName = "scripted";
+
+        public string Name => AdapterName;
+
+        public List<(bool Bugged, string Model, string Input)> Requests { get; } = [];
+
+        public int RefuseAfter { get; set; } = int.MaxValue;
+
+        public bool TimeOutBugged { get; set; }
+
+        public Task<AgentResult> RunAsync(AgentRequest request, CancellationToken cancellationToken = default)
+        {
+            var bugged = File.ReadAllText(Path.Combine(request.WorkingDirectory, "src", "cart.js")).Contains("<=", StringComparison.Ordinal);
+            lock (Requests)
+            {
+                Requests.Add((bugged, request.Model ?? "", request.Input));
+                if (Requests.Count > RefuseAfter)
+                {
+                    return Task.FromResult(new AgentResult
+                    {
+                        ExitStatus = ToolExitStatus.Error, DurationMs = 5, Error = "the Claude plan's usage limit was reached",
+                        PlanUsage = new PlanUsage("rejected", 1.0, DateTimeOffset.FromUnixTimeSeconds(1797210000), 0.3, DateTimeOffset.FromUnixTimeSeconds(1797753600)),
+                    });
+                }
+            }
+
+            if (bugged && TimeOutBugged)
+            {
+                return Task.FromResult(new AgentResult { ExitStatus = ToolExitStatus.Timeout, DurationMs = 900_000, Error = "timed out" });
+            }
+
+            var findings = new List<object>
+            {
+                new { file = "src/cart.js", line_start = 10, severity = "high", category = "security.injection", confidence = 0.9, title = "eval of input", message = "eval runs arbitrary code." },
+            };
+            if (bugged)
+            {
+                findings.Add(new { file = "src/cart.js", line_start = 3, severity = "high", category = "correctness.off-by-one", confidence = 0.9, title = "Loop runs past the end", message = "<= reads one past the last item." });
+            }
+
+            var json = JsonSerializer.Serialize(new { findings });
+            return Task.FromResult(new AgentResult
+            {
+                ExitStatus = ToolExitStatus.Ok, RawOutput = json, Output = JsonDocument.Parse(json).RootElement.Clone(), DurationMs = 1200,
+                Model = request.Model, RuntimeVersion = "2.1.303", Usage = new Usage(1000, 200, 0.01m),
+                PlanUsage = new PlanUsage("allowed", 0.42, DateTimeOffset.FromUnixTimeSeconds(1797210000), 0.1, DateTimeOffset.FromUnixTimeSeconds(1797753600)),
+            });
+        }
+    }
+}

@@ -67,6 +67,10 @@ builder.Services.AddSingleton<Mcc.Api.Watches.IPullRequestLister, Mcc.Api.Watche
 builder.Services.AddSingleton<Mcc.Api.Watches.PullRequestWatcher>();
 builder.Services.AddHostedService(services => services.GetRequiredService<Mcc.Api.Watches.PullRequestWatcher>());
 builder.Services.AddScoped<Mcc.Api.Watches.WatchService>();
+// Evaluations: tool versions run on test suites' cases, with the Settings page's Claude account (milestone 7).
+builder.Services.AddSingleton<Mcc.Api.Evaluations.BenchmarkLocation>();
+builder.Services.AddSingleton<Mcc.Api.Evaluations.EvaluationLauncher>();
+builder.Services.AddHostedService(services => services.GetRequiredService<Mcc.Api.Evaluations.EvaluationLauncher>());
 builder.Services.AddOpenApi();
 
 // Responses use the same snake_case JSON as telemetry.
@@ -118,6 +122,7 @@ api.MapToolEditingEndpoints();
 api.MapInstanceConfigEndpoints();
 api.MapSettingsEndpoints();
 api.MapWatchesEndpoints();
+api.MapEvaluationsEndpoints();
 
 app.Run();
 

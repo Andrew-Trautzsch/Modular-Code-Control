@@ -3,6 +3,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { lazy, type ReactNode, Suspense } from "react";
 import { Navigate, type RouteObject } from "react-router";
 import { AppLayout } from "./layout/AppLayout";
+import { AnalyticsPage } from "./pages/AnalyticsPage";
+import { EvaluationsPage } from "./pages/EvaluationsPage";
 import { InstanceDetailPage } from "./pages/InstanceDetailPage";
 import { InstancesPage } from "./pages/InstancesPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
@@ -47,6 +49,8 @@ export const routes: RouteObject[] = [
       { path: "instances/:id/edit", element: <Lazy><EditInstancePage /></Lazy> },
       { path: "runs/:id", element: <RunDetailPage /> },
       { path: "watches", element: <WatchesPage /> },
+      { path: "evaluations", element: <EvaluationsPage /> },
+      { path: "analytics", element: <AnalyticsPage /> },
       { path: "watches/:id", element: <WatchDetailPage /> },
       { path: "tools", element: <ToolsPage /> },
       { path: "tools/new", element: <Lazy><NewToolPage /></Lazy> },

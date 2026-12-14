@@ -137,6 +137,12 @@ public sealed record ToolRunResult
 
     public string? Model { get; init; }
 
+    /// <summary>The subscription plan's usage after this tool ran, if the runtime reports it.</summary>
+    public PlanUsage? PlanUsage { get; init; }
+
+    /// <summary>The agent runtime's version, if it reports it.</summary>
+    public string? RuntimeVersion { get; init; }
+
     public required long DurationMs { get; init; }
 
     public bool Succeeded => ExitStatus == ToolExitStatus.Ok && ValidOutput;

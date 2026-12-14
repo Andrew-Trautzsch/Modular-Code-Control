@@ -75,6 +75,7 @@ public sealed class MockAdapter : IAgentAdapter
             Output = TryParseJson(response.Output),
             Usage = response.Usage,
             Model = response.Model,
+            PlanUsage = response.PlanUsage,
             DurationMs = (long)response.Delay.TotalMilliseconds,
             Error = response.Error,
             // Like Claude Code: a continued session keeps its ID, a new or forked one uses the requested ID.
@@ -108,6 +109,9 @@ public sealed record MockResponse
     public Usage? Usage { get; init; }
 
     public string? Model { get; init; } = "mock-model";
+
+    /// <summary>The subscription usage the "runtime" reports after the run (tests of pausing at a usage limit).</summary>
+    public PlanUsage? PlanUsage { get; init; }
 
     /// <summary>Simulated run time, e.g. to test parallel steps.</summary>
     public TimeSpan Delay { get; init; }

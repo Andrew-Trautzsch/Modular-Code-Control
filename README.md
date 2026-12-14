@@ -88,6 +88,17 @@ What's there so far:
     - every event: what happened to which pull request, what the watch did and why, and the run it started with its result;
     - the pull requests it has seen.
   - A run started by a watch links back to it. See [ADR-0009](docs/adr/0009-watches.md).
+- **Evaluations** (milestone 7, [ADR-0010](docs/adr/0010-evaluation-rules.md)): run a tool version on a test suite's cases (`benchmark/`) and score it.
+  - **Starting one:** pick the suite, the tool and an exact version (candidates too), the groups (calibration, practice, final exam), and when to pause.
+  - **How it runs:** with the Settings page's Claude account, one at a time.
+  - **Usage:** the page shows how full the Claude plan's 5-hour and weekly windows are after every run, what the evaluation has used (tokens, cost at API prices, share of the window per run, a projection for the rest), and its progress.
+  - **Pausing:** it pauses at your thresholds or when the plan refuses a run, and continues when the window resets. Starting it again skips what's done.
+  - **Where runs go:** every run is also an ordinary run in the dashboard (trigger `evaluation`), and its raw record goes to `benchmark/data/results/<suite>/<model>/`. Results so far are summed up at the bottom; each links to Analytics.
+- **Analytics** (milestone 7): how a tool version did on a suite, computed from the results files (nothing runs).
+  - **Report card:** catch rate, false alarms per case, precision, and right category, each with a 95% interval; cost per case and per bug caught, time, failed runs; how much results swing between repeats; breakdowns by repository and bug type.
+  - **Compare with** another version: the same cases, B minus A with intervals and a verdict per number (better, worse, no clear difference), and the cases caught more or less often.
+  - **Cases:** click one to see the planted bug and its diff, every finding with how it was judged (caught, already there, false alarm), the run without the bug, and links to the runs.
+  - **Report files** for the paper: `mcc eval report` rebuilds `benchmark/reports/<suite>/<model>/` (Markdown and JSON, numbers and case IDs only); `mcc eval compare <tool>@<A> <tool>@<B> [--group heldout]` writes a comparison.
 
 ### Accounts (Settings page)
 
@@ -126,6 +137,14 @@ dotnet run --project src/Mcc.Api       # http://localhost:5191, applies migratio
 | `PATCH /api/watches/{id}` | `{ enabled?, post_results? }`: pause or resume (resuming starts over from what's open), or turn posting on or off. |
 | `POST /api/watches/{id}/check` | Check now instead of waiting for the next check (every `Watches:IntervalSeconds`, 60 by default). |
 | `DELETE /api/watches/{id}` | Stop watching. |
+| `GET /api/evaluations/suites` | The test suites in `benchmark/suites`, with their cases per group (and why a suite can't run yet, if so). |
+| `POST /api/evaluations` | Evaluate a tool version on a suite (`{ suite, tool_id, version, groups, pause_at_five_hour?, pause_at_seven_day? }`), with the Settings page's Claude account. 202 with its status; 400 if it can't run, 409 if that version is already being evaluated there. |
+| `GET /api/evaluations`, `GET /api/evaluations/{id}` | Evaluations since the API started: state, progress, tokens, cost, and the Claude plan's usage (now and at the start). |
+| `POST /api/evaluations/{id}/stop` | Stop after the run in progress; results so far are kept. |
+| `GET /api/evaluations/results` | Every evaluated tool version's results so far, per suite and group, from the results files of each suite's pinned model. |
+| `GET /api/evaluations/reports/{suite}/{tool}/{version}` | A tool version's report cards, one per group, with 95% intervals, breakdowns, the swing between repeats, and every case's score. |
+| `GET /api/evaluations/compare?suite=&a=&b=&group=` | Two versions (`tool@version`) on the same cases: B minus A with intervals, a verdict per number, and the cases gained and lost. |
+| `GET /api/evaluations/cases/{suite}/{case}?tool=&version=` | One case: the planted bug and its patch, each run with every finding judged, and the clean runs. |
 | `GET /api/runs/{id}` | One run with its tool runs, skipped tools, findings, and outputs, plus the pipeline version it used (matched by `instance_hash`) and the watch that started it, if one did (`watch`). For pipelines v2 runs also its `task`, its `changes` (workspace, files, diff), and for each tool run its car (`stage`), step, relation, session id, abilities, output format, answer (`output`), denied tools, and changed files; null for older runs. |
 | `GET /api/instances` | Every instance, most recently active first, with its run count and latest run |
 | `GET /api/instances/{id}` | One instance: runs by outcome (succeeded, partial, failed, running), total findings and cost, and its 50 most recent runs |

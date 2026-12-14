@@ -1,0 +1,16 @@
+id: plain-review
+version: 1.0.0
+description: Evaluation baseline. Reviews a change for bugs with a one-line instruction and nothing else, to show what the model does on its own (ADR-0010 §10).
+abilities: [read]
+inputs:
+  - change
+applies_to:
+  languages: []                 # any language
+  paths: ["**/*"]
+  risk_tags: []
+output:
+  format: findings
+  schema: output.schema.json    # the same findings format as correctness-review
+budget:                         # the same budget as correctness-review, so only the instructions differ
+  max_turns: 30
+  timeout_seconds: 900

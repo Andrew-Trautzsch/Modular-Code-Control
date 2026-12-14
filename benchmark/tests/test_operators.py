@@ -34,9 +34,19 @@ def test_off_by_one_never_touches_strings_or_comments():
 
 
 @pytest.mark.parametrize(("spec", "source", "expected"), [
-    (JS, "function f(a) { if (a > 1) { g(); } }", "if (!(a > 1))"),
-    (CS, "class C { void F(int a) { if (a > 1) { G(); } } }", "if (!(a > 1))"),
-    (JAVA, "class C { void f(int a) { if (a > 1) { g(); } } }", "if (!(a > 1))"),
+    (JS, "function f(a) { if (a > 1) { g(); } }", "if (a <= 1)"),
+    (CS, "class C { void F(int a) { if (a > 1) { G(); } } }", "if (a <= 1)"),
+    (JAVA, "class C { void f(int a) { if (a > 1) { g(); } } }", "if (a <= 1)"),
+    (JS, "function f(a) { if (a !== null) { g(); } }", "if (a === null)"),
+    (CS, "class C { void F(string a) { if (a != null) { G(); } } }", "if (a == null)"),
+    (JAVA, "class C { void f(String a) { while (a == null) { g(); } } }", "while (a != null)"),
+    (JS, "function f(a) { if (!ready(a)) { g(); } }", "if (ready(a))"),
+    (CS, "class C { void F(bool a) { if (!a) { G(); } } }", "if (a)"),
+    (JAVA, "class C { void f(boolean a) { if (!a) { g(); } } }", "if (a)"),
+    (JS, "function f(a, b) { if (a && b) { g(); } }", "if (!(a && b))"),
+    (JS, "function f(a) { if (a.isEmpty()) { g(); } }", "if (!a.isEmpty())"),
+    (CS, "class C { void F(string a) { if (a.Any()) { G(); } } }", "if (!a.Any())"),
+    (JAVA, "class C { void f(java.util.List a) { if (a.isEmpty()) { g(); } } }", "if (!a.isEmpty())"),
 ])
 def test_inverted_condition_negates_if_conditions(spec, source, expected):
     assert any(expected in m for m in mutate(spec, source, "inverted-condition"))
@@ -191,3 +201,12 @@ def test_supported_files(path, language):
 ])
 def test_excluded_files(path):
     assert language_for(path) is None
+
+
+def test_inverted_condition_never_writes_a_double_negation():
+    source = "function f(a) { if (!a.ok()) { g(); } while (!(a.done)) { h(); } }"
+
+    mutants = mutate(JS, source, "inverted-condition")
+
+    assert not any("!(!" in m or "!!" in m for m in mutants)
+    assert any("while (a.done)" in m for m in mutants)

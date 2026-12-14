@@ -5,6 +5,7 @@
     <ProjectReference Include="..\Mcc.Runner\Mcc.Runner.csproj" />
     <ProjectReference Include="..\Mcc.Adapters\Mcc.Adapters.csproj" />
     <ProjectReference Include="..\Mcc.GitHub\Mcc.GitHub.csproj" />
+    <ProjectReference Include="..\Mcc.Evaluation\Mcc.Evaluation.csproj" />
   </ItemGroup>
 
   <ItemGroup>

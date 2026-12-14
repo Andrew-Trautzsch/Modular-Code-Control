@@ -44,6 +44,16 @@ public static class MccApp
                     .WithExample("instances", "publish")
                     .WithExample("instances", "publish", "pr-review");
             });
+            config.AddBranch("eval", eval =>
+            {
+                eval.SetDescription("Evaluation reports (milestone 7): rebuilt from the results files, without running anything.");
+                eval.AddCommand<EvalReportCommand>("report")
+                    .WithExample("eval", "report")
+                    .WithExample("eval", "report", "--suite", "bug-finding");
+                eval.AddCommand<EvalCompareCommand>("compare")
+                    .WithExample("eval", "compare", "correctness-review@1.1.0", "correctness-review@1.2.0")
+                    .WithExample("eval", "compare", "plain-review@1.0.0", "correctness-review@1.1.0", "--group", "heldout");
+            });
             config.AddBranch("telemetry", telemetry =>
             {
                 telemetry.SetDescription("Upload telemetry to the dashboard API.");

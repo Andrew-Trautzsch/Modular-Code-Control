@@ -7,6 +7,7 @@
     <ProjectReference Include="..\Mcc.Core\Mcc.Core.csproj" />
     <ProjectReference Include="..\Mcc.Runner\Mcc.Runner.csproj" />
     <ProjectReference Include="..\Mcc.GitHub\Mcc.GitHub.csproj" />
+    <ProjectReference Include="..\Mcc.Evaluation\Mcc.Evaluation.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="EFCore.NamingConventions" />

@@ -4,7 +4,7 @@ The forward plan, written with the developer on 2026-12-06. [PROJECT_CONTEXT.md]
 
 Work is planned as numbered steps. Each step is built only after the developer approves it ("go ahead with N"); see [AGENTS.md](../AGENTS.md).
 
-**Status:** milestones 1–3 are built. Milestone 4 (Connect) has steps 1–2 done. Milestone 5 (pipelines v2, [ADR-0008](adr/0008-pipelines-v2.md)) is done. **Milestone 6, automatic runs ([ADR-0009](adr/0009-watches.md)), is done. Next: commit and merge to `main` together with BlochSphereAR PR #6. Milestone 7 is planned (below); its budget is settled after a test batch.**
+**Status:** milestones 1–3 are built. Milestone 4 (Connect) has steps 1–2 done. Milestone 5 (pipelines v2, [ADR-0008](adr/0008-pipelines-v2.md)) is done. **Milestone 6, automatic runs ([ADR-0009](adr/0009-watches.md)), is done. Next: commit and merge to `main` together with BlochSphereAR PR #6. Milestone 7: steps 1–3 (the rules, [ADR-0010](adr/0010-evaluation-rules.md), the cases, and the scorer) are done; step 4, the test batch, is done: the rules were revised once (minimal size, Haiku, 80 cases; ADR-0010 revisions). Step 5 (reports and the Analytics page) is done. Step 6: the baseline tool `plain-review` is built; its scored runs (and the starting version's) wait for the developer's go-ahead.**
 
 ---
 
@@ -289,49 +289,172 @@ Generalizes the core to the direction above. The design is [ADR-0008](adr/0008-p
 
 ## Milestone 7: Evaluation and improvement *(benchmark first)*
 
-The project's "+1": every tool is versioned and measured, so a change to a tool can be tested before it goes live, and tools get measurably better. Milestone 7 produces the evidence for the paper, the presentation, and the demo. Planned with the developer on 2026-12-13.
+The project's "+1": every tool is versioned and measured, so a change to a tool can be tested before it goes live, and tools get measurably better. Milestone 7 produces the evidence for the paper, the presentation, and the demo, whether the results come out for MCC or against it. Planned with the developer on 2026-12-13.
 
-**What the paper shows** (the evaluation questions):
+### What the paper shows
 
 | # | Question | How |
 |---|---|---|
-| RQ1 | How good are the starting tools? | Bugs caught and false alarms on benchmark cases, against a plain "review this diff" baseline on the same model |
-| RQ2 | **Does the improvement loop work?** (the core) | 3 rounds: an improver drafts a revised tool from its misses and false alarms on the dev cases; a regression test accepts or rejects it; a person approves. Then the starting and final versions are compared on held-out cases |
+| RQ1 | How good are the starting tools? | Bugs caught and false alarms on the test cases, against a plain "review this diff" baseline on the same model |
+| RQ2 | **Does the improvement loop work?** (the core) | 3 improvement rounds on the practice cases, then the starting and final versions compared on the final-exam cases |
 | RQ3 | Does the safety gate catch bad changes? | A deliberately weakened version is given to the gate, which must reject it |
-| RQ4 | Does it work across stacks, and what does it cost? | The same pipeline on JS/TS, C#, and Java repositories; cost and time per bug caught; spread across repeat runs |
+| RQ4 | Does it work across stacks, and what does it cost? | The same suite on JS/TS, C#, and Java repositories; cost and time per bug caught; spread across repeat runs |
 
-**Decisions (2026-12-13).**
-- **Scope:** live outcome tracking, shadow mode, adaptive selection, and drift alerts become future work in the paper. Just enough to show the loop working.
-- **Baseline:** a plain-prompt reviewer on the same model. No CodeRabbit for now.
+### Decisions (2026-12-13)
+
+- **Scope:** just enough to show the loop working. Live outcome tracking (watching real PRs for weeks), shadow runs, adaptive tool selection, drift alerts, CodeRabbit, and a dashboard editor for new test suites are future work.
+- **Baseline:** a plain-prompt reviewer on the same model.
 - **Public repositories, used read-only.**
-  - They're cloned locally and cases are built in local folders, with no forks, pushes, PRs, or issues anywhere.
-  - Generated cases stay in `benchmark/data/` (git-ignored); the paper cites the repositories and commits.
-- **Cases hide each bug inside a real commit.**
-  - A real change from the repository's history gets a planted bug in lines it touches, so a reviewer has to find it among normal work.
-  - False alarms are measured against the same commit without the bug.
-  - History-mined bugs are a second set; the model may have seen popular repositories' history, so they're reported separately as a threat to validity.
-- **Runs use the Claude subscription.** The budget is to be decided: a small test batch first measures how much of the plan one case uses, then the number of cases and repeats is set. The runner must pause when the plan's limit is reached and resume later.
+  - They're cloned locally, and cases are built in local folders: no forks, pushes, PRs, issues, or comments anywhere.
+  - Generated cases and raw results stay in `benchmark/data/` (git-ignored, since they contain other people's code). The paper cites the repositories and commits.
+  - Picked in step 1: **lingui/js-lingui** (TypeScript), **Shane32/QRCoder** (C#), **JSQLParser/JSqlParser** (Java), each pinned at a commit. BlochSphereAR stays a sandbox for development.
+- **Runs use the Claude subscription.** The budget is to be decided after the test batch (step 4) measures how much of the plan a case uses. The scorer pauses at the plan's limit and resumes later.
 
-**Steps.**
-1. **Design:** an ADR with the questions, the repositories, how a case is built, how a finding counts as a match (file and lines ± a tolerance), splits, repeats, and the test-batch plan.
-2. **Cases:** clone the repositories and generate cases, adding a mode to the existing tools (`benchmark/`) that plants a bug inside a real commit.
-3. **Evaluation runner:** runs a tool version on a set of cases N times; resumable, skipping results it already has; scores each run; stores results.
-4. **Test batch:** a handful of cases on one repository, to measure usage per case and check the scoring by hand. Then the budget is set.
-5. **Metrics and reports:** per-version catch rate, false alarms, cost, and time, with spread across repeats, in `benchmark/reports/`; an Analytics page comparing two versions.
-6. **Baseline:** the plain-prompt reviewer, run on the same cases.
-7. **Improvement loop:** the improver (itself an MCC tool), the regression gate, an Experiments page (candidate against live, gains and losses, Promote), then 3 rounds.
-8. **Final evaluation:** the weakened-version test and the held-out comparison, producing the paper's tables.
+### How it works
+
+**Test suites.** A suite is a set of cases plus a judge: the rule that turns a tool's answer into a score. A suite says what it needs from a tool (its inputs and output format), so any tool that fits can be measured on it. Tools have no types.
+- **Judges** are code in MCC, a small fixed set, because scoring must be exact and tested. Milestone 7 builds one: "a finding matches the planted bug". Others ("the tests pass", "an AI judge scores it against a rubric", "the answer equals the expected one") show how the method extends to other kinds of tools, but aren't built now.
+- **Suite definitions** are files (`benchmark/suites/<name>.yaml`): what the suite needs, which judge and its settings, and the split. The dashboard shows them.
+- **Milestone 7's suite** is "find the bug in this change", for tools that take a code change and answer in the `findings` format: the starter reviewers, the baseline, and the candidates the loop makes.
+
+**Cases.**
+- A case is a real commit from a repository's history with one bug planted in lines it changes, at a known file, lines, and bug type.
+- Cases are split into **practice** (dev: the loop learns from these and the gate tests on them) and **final exam** (held-out: used only at the very end). All bugs planted in one file share a pile.
+- History-mined real bugs are a second set, reported separately, since the model may have seen popular repositories' history.
+
+**Scoring one tool version on one case.**
+1. In the local clone, check out the commit's parent, and apply the real change plus the bug as uncommitted edits.
+2. Run the tool through `mcc run` in a fixed evaluation pipeline: one car, one step, the same model, track, and budget every time. Only the tool version changes.
+3. **Caught:** a finding is in the bug's file, within its lines ± a tolerance (around 3 lines).
+4. **False alarm:** any other finding, unless it also appears when the same commit is reviewed without the bug. That clean run is shared by every case built on the same commit.
+5. Each case runs N times (2–3), because model output varies.
+
+That gives each tool version a report card: catch rate, false alarms per case (and precision), cost per bug caught, and time.
+
+**One improvement round.**
+1. **Measure** the live version on the practice cases, giving its misses and false alarms.
+2. **Propose:** the improver, itself an MCC tool, gets:
+   - the tool's current instructions and configuration;
+   - a sample of the misses and false alarms;
+   - rules: general guidance only, no repository names, file names, or line numbers, and explain each change.
+
+   It writes a candidate version. It never sees the final-exam cases, the scoring code, or the gate's thresholds.
+3. **Gate:** score the candidate on the practice cases and compare it with the live version case by case. It passes only if all three hold:
+   - its catch rate didn't drop by more than a tolerance;
+   - its false alarms didn't rise by more than a tolerance;
+   - at least one of the two improved.
+
+   Requiring both stops the trick of reporting everything.
+4. **Decide:** the comparison is shown on the Experiments page, and the developer promotes or rejects it. Nothing is promoted automatically.
+
+Three rounds, then the **final exam**: the starting version against the final one on the final-exam cases.
+
+### What gets built
+
+| | Part | What it does | Where |
+|---|---|---|---|
+| A | Case maker | Clones repositories and makes the cases (bug planted in a real change), split into practice and final exam | Python, `benchmark/` (the bug planting exists) |
+| B | Scorer | Runs a tool version on a set of cases N times through `mcc run`, judges every finding, and stores everything. Resumable; never repeats a result it has | new |
+| C | Results and reports | Stores the results per tool version; writes the report files the paper's tables come from, with one command | API, database, `benchmark/reports/` |
+| D | Analytics page | A tool version's report card, and two versions side by side | dashboard |
+| E | Improver | Reads misses, false alarms, and the current instructions; writes a candidate | `tools/` |
+| F | Gate and Experiments page | Compares a candidate with the live version case by case, applies the pass rule, shows it with Promote and Reject | API and dashboard |
+| G | Baseline and weakened tools | Two small tools for the side results | `tools/` |
+
+### Data we keep (to show it works, or doesn't)
+
+- **The rules are fixed before any scored run.** Step 1's ADR is committed first. It sets the tolerance, the repeats, the gate's pass rule, the model, the split, and how many examples the improver sees. Any later change is written down with its reason, and earlier results stay as they were.
+- **Every run is kept, raw.** For each case and repeat:
+  - the tool version and content hash, the model reported, and the Claude Code and MCC versions;
+  - every finding with its full text and lines, and how the judge classified it (caught, false alarm, also in the clean run);
+  - the tool's whole answer;
+  - tokens, cost, time, exit status, invalid output, and errors.
+
+  Nothing is dropped: a timeout or invalid answer counts as a miss and is also reported on its own.
+- **Clean runs** (the same commit without the bug) are kept the same way.
+- **Case generation is recorded:** repositories and commit SHAs, the random seed, the settings, and a hash of each cases file, so the same cases can be rebuilt.
+- **Every candidate the improver makes is kept, accepted or rejected:**
+  - what it was shown;
+  - its rationale and instructions;
+  - the gate's case-by-case comparison;
+  - the developer's decision.
+- **Statistics:**
+  - versions are compared on the same cases (paired);
+  - with confidence intervals (bootstrap over cases) and sample sizes next to every number;
+  - a difference inside the noise is reported as "no clear difference".
+- **A hand check of the judge:** a random sample of its decisions (caught, false alarm) is checked by a person, to report how accurate the automatic scoring is.
+- **Usage:** how much of the subscription each batch used, from the test batch on, for the cost result.
+- **Negative results are reported as they are.** If the loop doesn't beat the starting version on the final exam, or the baseline matches the tools, that's the result.
+
+### Steps
+
+1. **Rules and design.** *(done 2026-12-13)*
+   - [ADR-0010](adr/0010-evaluation-rules.md) fixes the rules.
+   - [`benchmark/suites/bug-finding.yaml`](../benchmark/suites/bug-finding.yaml) is the first suite definition.
+   - The repositories were checked (clones in `benchmark/data/repos/`) and picked.
+   - Decided along the way:
+     - **The study's subject is `correctness-review`** with the 7 correctness bug types. `security-review` and the secret and SQL bug types are left out, which halves the cost.
+     - **The improver may only change `SKILL.md`**, so versions differ only in their instructions.
+     - **The model is pinned at `claude-sonnet-5-5`.**
+     - **A small calibration group** (3 cases per repository) is used only for the test batch, so the test batch never touches the study's cases.
+     - **Rules may be revised once,** after the test batch and before the study starts, and the revision is recorded in the ADR.
+2. **A**, the case maker. *(done 2026-12-13)*
+   - Commands in `benchmark/`:
+     - `mcc_bench survey <suite>` checks the repositories (the step 1 check, now repeatable);
+     - `mcc_bench build <suite>` makes the cases, with a manifest and content hash; the same suite gives the same cases.
+   - New modules: `suites.py` (reading suite files), `hosts.py` (host commits), `embed.py` (planting and groups), and `survey.py`. The case format is now schema version 2 (`host_commit`, `host_date`, the `calibration` group). PyYAML was added, with the developer's OK.
+   - **The cases:** 125 from 91 real commits, 2024-02 to 2026-12.
+
+     | Repository | Cases | Calibration / practice / final exam |
+     |---|---|---|
+     | lingui/js-lingui | 43 | 3 / 24 / 16 |
+     | Shane32/QRCoder | 39 | 3 / 22 / 14 |
+     | JSQLParser/JSqlParser | 43 | 3 / 24 / 16 |
+     | **Total** | **125** | **9 / 70 / 46** |
+
+     QRCoder's recent commits ran out of places for some bug types. Every case was checked to apply, and one per repository was rebuilt by hand to confirm the bug sits on the recorded line.
+   - **Found by reading cases:**
+     - inverted conditions came out as `!(!x)`, which gives the bug away; they now negate naturally;
+     - a few host commits were 600–3,700-line changes, so a 500-line limit on the whole change was added;
+     - the groups came out 54% held-out from a coin flip per commit, so they're now filled to exact proportions.
+
+     All three are recorded in ADR-0010's revisions (made before any run).
+3. **B**, the scorer. *(done 2026-12-13)*
+   - **Runs in the API with the Settings page's Claude account,** as the developer chose. A new library, `Mcc.Evaluation`, does the work:
+     - reading the suite and cases;
+     - building each case in a throwaway copy of the pinned clone;
+     - the fixed evaluation pipeline;
+     - the planted-bug judge;
+     - the results file and the summary.
+   - **The API's `EvaluationLauncher`** runs one evaluation at a time.
+     - Each run's telemetry goes into the database like any run (trigger `evaluation`), and the raw record goes to `benchmark/data/results/<suite>/<tool>@<version>/runs.jsonl`.
+     - Starting again skips results already there.
+   - **Usage.** Claude Code's streaming output reports the plan's 5-hour and weekly windows after every run. The adapter now reads it, so every run keeps it, along with the Claude Code version. An evaluation pauses at thresholds the developer sets (90% by default) or when the plan refuses a run, and continues by itself when the window resets.
+   - **The Evaluations page** shows the plan's windows, what the evaluation has used (tokens, cost at API prices, share of the 5-hour window per run, and a projection for the runs left), the progress, a form to start an evaluation (suite, tool, version, groups, pause thresholds), and results so far.
+   - **API:** `GET /api/evaluations/suites`, `GET /api/evaluations/results`, `GET` and `POST /api/evaluations`, `GET /api/evaluations/{id}`, `POST /api/evaluations/{id}/stop`.
+   - Recorded in ADR-0010's revisions. No real run yet: that's the test batch.
+4. **Test batch:** a handful of cases on one repository, to measure subscription usage per case and hand-check the scoring. Then the budget (cases, repeats) is set.
+   - **Ran 2026-12-14** on the 9 calibration cases (all 3 repositories, Sonnet): 16 runs, 7 of 9 caught, every judgment confirmed by hand.
+   - **Decided after it** (ADR-0010 revisions): 25 cases per repository, 2 repeats, clean runs once per commit, the baseline on the final exam only (about 780 runs in all); the reviewer on `claude-haiku-5-5` and the improver on `claude-sonnet-5-5`; `removed-validation` dropped; no separate repeat batch (the gate's tolerances come from the first dev evaluation); tools only, pipelines are future work (cost). Cases rebuilt: 80 (11 / 39 / 30). Results are kept per model.
+   - **Haiku check** on the 11 new calibration cases: 18 runs, 8 of 11 caught by the judge (9 by hand), precision 0.62, about $0.005 and 0.12% of the 5-hour window per run. *(step 4 done)*
+5. **C + D**, results, reports, and the Analytics page. *(done 2026-12-14)*
+   - `Reports` in `Mcc.Evaluation`: report cards with 95% bootstrap intervals (10,000 resamples, fixed seed), breakdowns by repository and bug type, cost per case and per bug caught, failed runs, the swing between repeats, and paired comparisons of two versions with a verdict per number (better, worse, no clear difference) and the cases gained and lost.
+   - `mcc eval report` rebuilds `benchmark/reports/<suite>/<model>/` from the results; `mcc eval compare <A> <B> [--group]` writes a comparison. Nothing runs.
+   - API: `GET /api/evaluations/reports/{suite}/{tool}/{version}`, `GET /api/evaluations/compare`, `GET /api/evaluations/cases/{suite}/{case}`. They read the results files directly (no import into the database; ADR-0010 revisions).
+   - Dashboard: the **Analytics** page. Pick a suite, a version, and a group; see its report card, or compare it with another version; click a case to see the planted bug, its diff, and every finding with how it was judged, linked to the runs. The Evaluations page's results link to it.
+6. **G** (baseline): score it and the starting tools on the full set (RQ1, RQ4).
+   - **Built 2026-12-14:** `tools/plain-review` 1.0.0, the same `tool.yaml` settings and findings format as `correctness-review` with the one-line instruction "Review this code change and report the bugs you find." (Claude Code enforces the findings format itself.) Published to the dev database.
+   - **Scored runs wait for the developer's go-ahead:** `correctness-review` 1.1.0 on dev and final exam (189 runs) and `plain-review` 1.0.0 on the final exam (83 runs), about 272 Haiku runs. These are study data for the paper, not tests.
+7. **E + F**, the improver, the gate, and the Experiments page; then the 3 rounds (RQ2).
+8. **Final exam and the weakened-version test** (RQ2, RQ3); the paper's tables from the reports.
 
 ---
 
-## Milestone 8: Final evaluation and delivery
+## Milestone 8: Delivery
 
-- The evaluation in PROJECT_CONTEXT §11:
-  - baselines, and results on the held-out cases;
-  - the label-reliability check;
-  - C# and Java repositories for the 3-stack portability check;
-  - one report per success criterion in `benchmark/reports/`.
-- The final report, presentation, and demo.
+- The paper, from milestone 7's reports: the questions, the method, the results (including anything that didn't work), and the threats to validity.
+- The presentation and the demo. The demo is the improvement loop: a tool's misses, the candidate the loop proposed, the evidence it's better, Promote; plus a pipeline and a watch.
+- Milestone 7 replaced the older evaluation list here (CodeRabbit, the label-reliability check on live outcomes): those became future work, and the hand check of the judge stands in for the label check.
 
 ---
 

@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Mcc.Evaluation\Mcc.Evaluation.csproj" />
+  </ItemGroup>
+</Project>

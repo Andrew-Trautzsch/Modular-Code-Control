@@ -24,6 +24,10 @@ export const keys = {
   allWatches: ["watches"] as const,
   watches: (instanceId?: string) => ["watches", "list", instanceId ?? "all"] as const,
   watch: (id: string) => ["watches", "one", id] as const,
+  evaluations: ["evaluations"] as const,
+  evaluationList: ["evaluations", "list"] as const,
+  evaluationSuites: ["evaluations", "suites"] as const,
+  evaluationResults: ["evaluations", "results"] as const,
 };
 
 /** How often pages refresh while a run they show is still in progress. */
@@ -398,5 +402,83 @@ export function useDeleteWatch(id: string) {
       client.removeQueries({ queryKey: keys.watch(id) });
       return client.invalidateQueries({ queryKey: keys.allWatches });
     },
+  });
+}
+
+const evaluationActive = (s: Schemas["EvaluationStatus"]) => s.state === "queued" || s.state === "running" || s.state === "paused";
+
+/** The test suites, with their cases per group. */
+export function useEvaluationSuites() {
+  return useQuery({ queryKey: keys.evaluationSuites, queryFn: () => unwrap(api.GET("/api/evaluations/suites")) });
+}
+
+/** Evaluations since the API started; refreshed every few seconds while one is going, for live progress and usage. */
+export function useEvaluations() {
+  return useQuery({
+    queryKey: keys.evaluationList,
+    queryFn: () => unwrap(api.GET("/api/evaluations")),
+    refetchInterval: (query) => (query.state.data?.some(evaluationActive) ? 3_000 : 15_000),
+  });
+}
+
+/** Every evaluated tool version's results so far. */
+export function useEvaluationResults(active: boolean) {
+  return useQuery({
+    queryKey: keys.evaluationResults,
+    queryFn: () => unwrap(api.GET("/api/evaluations/results")),
+    refetchInterval: active ? 10_000 : false,
+  });
+}
+
+export function useStartEvaluation() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (request: Schemas["StartEvaluationRequest"]) => unwrap(api.POST("/api/evaluations", { body: request })),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.evaluations }),
+  });
+}
+
+export function useStopEvaluation() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => unwrapEmpty(api.POST("/api/evaluations/{id}/stop", { params: { path: { id } } })),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.evaluations }),
+  });
+}
+
+/** A tool version's report cards (one per group, with 95% intervals), computed from the results files. */
+export function useEvaluationReport(suite: string | null, version: { tool: string; version: string } | null) {
+  return useQuery({
+    queryKey: ["evaluations", "report", suite, version?.tool, version?.version],
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/evaluations/reports/{suite}/{toolId}/{version}", {
+          params: { path: { suite: suite!, toolId: version!.tool, version: version!.version } },
+        }),
+      ),
+    enabled: !!suite && !!version,
+  });
+}
+
+/** B against A on the same cases of a group (paired, with 95% intervals). */
+export function useEvaluationComparison(suite: string | null, a: string | null, b: string | null, group: string) {
+  return useQuery({
+    queryKey: ["evaluations", "compare", suite, a, b, group],
+    queryFn: () => unwrap(api.GET("/api/evaluations/compare", { params: { query: { suite: suite!, a: a!, b: b!, group } } })),
+    enabled: !!suite && !!a && !!b,
+  });
+}
+
+/** One case: the planted bug and every run of it by a tool version, with each finding judged. */
+export function useEvaluationCase(suite: string | null, caseId: string | null, version: { tool: string; version: string } | null) {
+  return useQuery({
+    queryKey: ["evaluations", "case", suite, caseId, version?.tool, version?.version],
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/evaluations/cases/{suite}/{caseId}", {
+          params: { path: { suite: suite!, caseId: caseId! }, query: { tool: version!.tool, version: version!.version } },
+        }),
+      ),
+    enabled: !!suite && !!caseId && !!version,
   });
 }

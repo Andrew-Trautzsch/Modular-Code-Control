@@ -24,12 +24,13 @@ public class ClaudeCodeArgumentsTests
     }
 
     [Fact]
-    public void Runs_headless_with_json_output()
+    public void Runs_headless_with_a_stream_of_json_events()
     {
         var args = ClaudeCodeArguments.Build(Request(), "instructions.md");
 
         Assert.Equal("-p", args[0]);
-        Assert.Equal("json", ValueAfter(args, "--output-format"));
+        Assert.Equal("stream-json", ValueAfter(args, "--output-format"));
+        Assert.Contains("--verbose", args); // stream-json needs it
     }
 
     [Fact]
