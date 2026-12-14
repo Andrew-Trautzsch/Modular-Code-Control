@@ -106,6 +106,7 @@ function StartForm({ suites }: { suites: Schemas["SuiteInfo"][] }) {
   const [groups, setGroups] = useState<string[]>(["calibration"]);
   const [fiveHour, setFiveHour] = useState<number | string>(90);
   const [weekly, setWeekly] = useState<number | string>(90);
+  const [concurrency, setConcurrency] = useState<number | string>(4);
 
   const suite = suites.find((s) => s.name === suiteName);
   // Tools that answer with findings, and their versions that can run (not ones only seen in telemetry).
@@ -124,6 +125,7 @@ function StartForm({ suites }: { suites: Schemas["SuiteInfo"][] }) {
       groups,
       pause_at_five_hour: Number(fiveHour) / 100,
       pause_at_seven_day: Number(weekly) / 100,
+      concurrency: Number(concurrency),
     });
   };
 
@@ -179,6 +181,9 @@ function StartForm({ suites }: { suites: Schemas["SuiteInfo"][] }) {
         <Group align="flex-end">
           <NumberInput label="Pause at 5-hour window (%)" min={5} max={100} value={fiveHour} onChange={setFiveHour} w={200} />
           <NumberInput label="Pause at weekly window (%)" min={5} max={100} value={weekly} onChange={setWeekly} w={200} />
+          <Tooltip label="Runs going at the same time. The total usage is the same; it only finishes sooner.">
+            <NumberInput label="Runs at once" min={1} max={8} value={concurrency} onChange={setConcurrency} w={130} />
+          </Tooltip>
           <Button leftSection={<IconPlayerPlay size={16} />} onClick={submit} loading={start.isPending} disabled={!suiteName || !toolId || !chosen || groups.length === 0}>
             Start
           </Button>
@@ -245,7 +250,7 @@ function EvaluationCard({ evaluation }: { evaluation: Status }) {
         </Text>
       )}
       <Text size="xs" c="dimmed">
-        Pauses at {percent(evaluation.pause_at_five_hour)} of the 5-hour window or {percent(evaluation.pause_at_seven_day)} of the weekly one · updated{" "}
+        {evaluation.concurrency} at once · pauses at {percent(evaluation.pause_at_five_hour)} of the 5-hour window or {percent(evaluation.pause_at_seven_day)} of the weekly one · updated{" "}
         {timeAgo(evaluation.updated_at)}
       </Text>
     </Card>

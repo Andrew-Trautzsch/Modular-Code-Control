@@ -2571,6 +2571,11 @@ export interface components {
             queued_at: string;
             /** Format: date-time */
             updated_at: string;
+            /**
+             * Format: int32
+             * @default 1
+             */
+            concurrency: number;
         };
         FileChange: {
             path: string;
@@ -3045,6 +3050,11 @@ export interface components {
              * @default 0.9
              */
             pause_at_seven_day: number;
+            /**
+             * Format: int32
+             * @default 4
+             */
+            concurrency: number;
         };
         StartRunRequest: {
             /** Format: uuid */

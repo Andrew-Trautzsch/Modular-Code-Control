@@ -2714,6 +2714,11 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "concurrency": {
+            "type": "integer",
+            "format": "int32",
+            "default": 1
           }
         }
       },
@@ -4546,6 +4551,11 @@
             "type": "number",
             "format": "double",
             "default": 0.9
+          },
+          "concurrency": {
+            "type": "integer",
+            "format": "int32",
+            "default": 4
           }
         }
       },

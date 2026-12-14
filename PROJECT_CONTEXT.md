@@ -880,6 +880,7 @@ The plan, with the questions, the flow, what's built, and the data kept, is in [
    - Tests: 6 more in `Mcc.Evaluation.Tests`, the API evaluation test extended, 3 dashboard. Checked in Edge against the Haiku check's results.
 6. Baseline. *(tool built 2026-12-14; scored runs waiting)*
    - `tools/plain-review` 1.0.0: `correctness-review`'s settings and findings format with a one-line instruction. Published to the dev database.
+   - Evaluations run in parallel (4 at once by default, 1–8); Claude service errors are retried and never recorded as failures (ADR-0010 revisions). 3 new evaluator tests.
    - Waiting for the developer's go-ahead: the starting `correctness-review` on dev and final exam (189 runs) and `plain-review` on the final exam (83 runs). They are the study's first real data.
 
 ### Current state and next steps (as of 2026-12-13)
@@ -909,7 +910,7 @@ The plan, with the questions, the flow, what's built, and the data kept, is in [
 - MCC: `main` = `1ab414e`, pushed. Branch `feature/pipeline-write` = `ee4567e` (local): the handoff docs, milestone 4 steps 1–2, and milestone 5 steps 2–3 (the developer's commit "store accounts in the dashboard and add pipeline format v2").
 - Committed by the developer: milestone 5 steps 4–6 (`c7912f7`). Uncommitted in the working tree: milestone 5 steps 7 (storage), 8 (dashboard runs and the run page), and 9 (content), milestone 6 (watches), and these docs.
 - **Merging to `main` changes CI:** the Action runs `main`, and BlochSphereAR's `.mcc/instances/pr-review.yaml` on its `main` is still format v1. **BlochSphereAR PR #6** (branch `mcc/pipeline-v2`, open) converts it; merge it together with MCC's merge to `main`.
-- Tests on 2026-12-14, after milestone 7 step 5: `dotnet test --solution MCC.slnx` ran 717 tests, 714 passing and 3 skipped by design (the live Claude calls, which also pass when run explicitly). In `web/dashboard`, 141 vitest tests pass. In `benchmark/`, 172 pytest tests pass. The warning about the ~3.3 MB Monaco chunk is expected; that chunk is lazy-loaded.
+- Tests on 2026-12-14, after milestone 7 step 6's build: `dotnet test --solution MCC.slnx` ran 720 tests, 717 passing and 3 skipped by design (the live Claude calls, which also pass when run explicitly). In `web/dashboard`, 141 vitest tests pass. In `benchmark/`, 172 pytest tests pass. The warning about the ~3.3 MB Monaco chunk is expected; that chunk is lazy-loaded.
 
 **Pilot repository (BlochSphereAR-Webapp, private).**
 - `main` = `b251d6c` has `.github/workflows/mcc-review.yml` and `.mcc/instances/pr-review.yaml` (`model: default`, format v1), so every PR into `main` is reviewed by the Action, which runs MCC's `main` (also v1 until the merge above). `CLAUDE_CODE_OAUTH_TOKEN` was set as a repository secret in October; re-check it if a run fails to authenticate.

@@ -89,10 +89,10 @@ What's there so far:
     - the pull requests it has seen.
   - A run started by a watch links back to it. See [ADR-0009](docs/adr/0009-watches.md).
 - **Evaluations** (milestone 7, [ADR-0010](docs/adr/0010-evaluation-rules.md)): run a tool version on a test suite's cases (`benchmark/`) and score it.
-  - **Starting one:** pick the suite, the tool and an exact version (candidates too), the groups (calibration, practice, final exam), and when to pause.
+  - **Starting one:** pick the suite, the tool and an exact version (candidates too), the groups (calibration, practice, final exam), when to pause, and how many runs go at once (4 by default; the total usage is the same, it just finishes sooner).
   - **How it runs:** with the Settings page's Claude account, one at a time.
   - **Usage:** the page shows how full the Claude plan's 5-hour and weekly windows are after every run, what the evaluation has used (tokens, cost at API prices, share of the window per run, a projection for the rest), and its progress.
-  - **Pausing:** it pauses at your thresholds or when the plan refuses a run, and continues when the window resets. Starting it again skips what's done.
+  - **Pausing:** it pauses at your thresholds or when the plan refuses a run, and continues when the window resets. Starting it again skips what's done. Runs that fail because Claude's service is overloaded or rate limited are tried again and never counted against the tool.
   - **Where runs go:** every run is also an ordinary run in the dashboard (trigger `evaluation`), and its raw record goes to `benchmark/data/results/<suite>/<model>/`. Results so far are summed up at the bottom; each links to Analytics.
 - **Analytics** (milestone 7): how a tool version did on a suite, computed from the results files (nothing runs).
   - **Report card:** catch rate, false alarms per case, precision, and right category, each with a 95% interval; cost per case and per bug caught, time, failed runs; how much results swing between repeats; breakdowns by repository and bug type.

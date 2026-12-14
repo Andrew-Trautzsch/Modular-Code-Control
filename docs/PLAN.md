@@ -444,7 +444,8 @@ Three rounds, then the **final exam**: the starting version against the final on
    - Dashboard: the **Analytics** page. Pick a suite, a version, and a group; see its report card, or compare it with another version; click a case to see the planted bug, its diff, and every finding with how it was judged, linked to the runs. The Evaluations page's results link to it.
 6. **G** (baseline): score it and the starting tools on the full set (RQ1, RQ4).
    - **Built 2026-12-14:** `tools/plain-review` 1.0.0, the same `tool.yaml` settings and findings format as `correctness-review` with the one-line instruction "Review this code change and report the bugs you find." (Claude Code enforces the findings format itself.) Published to the dev database.
-   - **Scored runs wait for the developer's go-ahead:** `correctness-review` 1.1.0 on dev and final exam (189 runs) and `plain-review` 1.0.0 on the final exam (83 runs), about 272 Haiku runs. These are study data for the paper, not tests.
+   - **Parallel runs** (the developer's request): 4 at once by default, set per evaluation ("Runs at once", 1–8). Claude service errors (overloaded, rate limited, server errors) are retried and never recorded as the tool's failures (ADR-0010 revisions).
+   - **Scored runs wait for the developer's go-ahead:** `correctness-review` 1.1.0 on dev and final exam (189 runs) and `plain-review` 1.0.0 on the final exam (83 runs), about 272 Haiku runs, about 30 minutes at 4 at once. These are study data for the paper, not tests; commit first so the rules are on record before them.
 7. **E + F**, the improver, the gate, and the Experiments page; then the 3 rounds (RQ2).
 8. **Final exam and the weakened-version test** (RQ2, RQ3); the paper's tables from the reports.
 

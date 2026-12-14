@@ -15,8 +15,10 @@ namespace Mcc.Api.Evaluations;
 /// <param name="Groups">Which groups' cases: <c>calibration</c>, <c>dev</c>, <c>heldout</c>.</param>
 /// <param name="PauseAtFiveHour">Pause when the Claude plan's 5-hour window is at least this full (0.05–1), and continue when it resets.</param>
 /// <param name="PauseAtSevenDay">Likewise for the weekly window.</param>
+/// <param name="Concurrency">How many runs go at once, 1 to 8. The total usage is the same; it only finishes sooner.</param>
 public sealed record StartEvaluationRequest(
-    string Suite, string ToolId, string Version, IReadOnlyList<string> Groups, double PauseAtFiveHour = 0.9, double PauseAtSevenDay = 0.9);
+    string Suite, string ToolId, string Version, IReadOnlyList<string> Groups, double PauseAtFiveHour = 0.9, double PauseAtSevenDay = 0.9,
+    int Concurrency = 4);
 
 public enum EvaluationState
 {
@@ -42,7 +44,8 @@ public enum EvaluationState
 public sealed record EvaluationStatus(
     Guid Id, string Suite, string ToolId, string Version, IReadOnlyList<string> Groups, EvaluationState State, int Total, int Done, int Skipped,
     int Failed, long InputTokens, long OutputTokens, decimal CostUsd, PlanUsage? PlanUsage, PlanUsage? PlanUsageAtStart, DateTimeOffset? PausedUntil,
-    string? Reason, string? Current, double PauseAtFiveHour, double PauseAtSevenDay, DateTimeOffset QueuedAt, DateTimeOffset UpdatedAt);
+    string? Reason, string? Current, double PauseAtFiveHour, double PauseAtSevenDay, DateTimeOffset QueuedAt, DateTimeOffset UpdatedAt,
+    int Concurrency = 1);
 
 /// <summary>A suite the dashboard can evaluate tools on.</summary>
 public sealed record SuiteInfo(string Name, string Model, string Track, IReadOnlyDictionary<string, int> Cases, IReadOnlyDictionary<string, int> Repeats,
@@ -183,6 +186,11 @@ public sealed class EvaluationLauncher(
             throw Refused("the pause thresholds are shares from 0.05 to 1", "pause_at_five_hour");
         }
 
+        if (request.Concurrency is < 1 or > 8)
+        {
+            throw Refused("runs at once must be from 1 to 8", "concurrency");
+        }
+
         if (!Identifiers.IsSemVer(request.Version))
         {
             throw Refused("evaluate an exact version, e.g. 1.1.0", "version");
@@ -205,10 +213,10 @@ public sealed class EvaluationLauncher(
         }
 
         var id = Guid.CreateVersion7();
-        var plan = new EvaluationPlan(suite, request.ToolId, request.Version, groups, request.PauseAtFiveHour, request.PauseAtSevenDay);
+        var plan = new EvaluationPlan(suite, request.ToolId, request.Version, groups, request.PauseAtFiveHour, request.PauseAtSevenDay, request.Concurrency);
         var now = time.GetUtcNow();
         var status = new EvaluationStatus(id, suite.Name, request.ToolId, request.Version, groups, EvaluationState.Queued, 0, 0, 0, 0, 0, 0, 0,
-            null, null, null, null, null, request.PauseAtFiveHour, request.PauseAtSevenDay, now, now);
+            null, null, null, null, null, request.PauseAtFiveHour, request.PauseAtSevenDay, now, now, request.Concurrency);
         _statuses[id] = status;
         var job = new Job(id, plan, credential, new CancellationTokenSource());
         _jobs[id] = job;

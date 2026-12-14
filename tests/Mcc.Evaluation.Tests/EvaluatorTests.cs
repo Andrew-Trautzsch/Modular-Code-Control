@@ -104,7 +104,7 @@ public sealed class EvaluatorTests : IAsyncLifetime
 
     private Evaluator NewEvaluator() =>
         new(new FileToolSource(ToolsDir), _ => new AdapterRegistry(_reviewer), new JsonlTelemetrySink(Path.Combine(_root, "telemetry")),
-            Path.Combine(_root, "work"), ScriptedReviewer.AdapterName);
+            Path.Combine(_root, "work"), ScriptedReviewer.AdapterName, [TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero]);
 
     [Fact]
     public async Task A_case_is_built_as_one_change_against_the_host_commits_parent()
@@ -204,6 +204,51 @@ public sealed class EvaluatorTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Runs_go_in_parallel_and_each_is_recorded_once()
+    {
+        var suite = LoadSuite();
+        _reviewer.DelayMs = 150;
+
+        var outcome = await NewEvaluator().RunAsync(new EvaluationPlan(suite, "correctness-review", "1.1.0", ["dev", "heldout"], Concurrency: 4), null, Ct);
+
+        Assert.True(outcome.Finished);
+        Assert.True(_reviewer.MaxInFlight >= 2, $"at most {_reviewer.MaxInFlight} ran at once");
+        var records = new ResultStore(suite.ResultsDirectory, "correctness-review", "1.1.0").ReadAll();
+        Assert.Equal(3 + 2 + 3, records.Count);
+        Assert.Equal(records.Count, records.Select(r => r.Key).Distinct().Count());
+        Assert.Equal((8, 0), (outcome.Progress.Done, outcome.Progress.Failed));
+    }
+
+    [Fact]
+    public async Task Claude_service_errors_are_tried_again_and_never_recorded_as_the_tools_failure()
+    {
+        var suite = LoadSuite();
+        _reviewer.ServiceErrors = 2;
+
+        var outcome = await NewEvaluator().RunAsync(new EvaluationPlan(suite, "correctness-review", "1.1.0", ["dev"]), null, Ct);
+
+        Assert.True(outcome.Finished);
+        var records = new ResultStore(suite.ResultsDirectory, "correctness-review", "1.1.0").ReadAll();
+        Assert.Equal(4, records.Count);
+        Assert.All(records, r => Assert.True(r.Succeeded));
+        Assert.Equal(6, _reviewer.Requests.Count); // two attempts failed and were tried again
+    }
+
+    [Fact]
+    public async Task Runs_that_keep_hitting_service_errors_are_left_for_later()
+    {
+        var suite = LoadSuite();
+        _reviewer.ServiceErrors = 1000;
+
+        var outcome = await NewEvaluator().RunAsync(new EvaluationPlan(suite, "correctness-review", "1.1.0", ["dev"], Concurrency: 2), null, Ct);
+
+        Assert.False(outcome.Finished);
+        Assert.NotNull(outcome.PausedUntil);
+        Assert.Contains("4 run(s) kept failing with Claude service errors", outcome.Reason, StringComparison.Ordinal);
+        Assert.Empty(new ResultStore(suite.ResultsDirectory, "correctness-review", "1.1.0").ReadAll());
+    }
+
+    [Fact]
     public async Task It_pauses_when_the_plan_is_fuller_than_the_threshold()
     {
         var suite = LoadSuite();
@@ -256,12 +301,57 @@ public sealed class EvaluatorTests : IAsyncLifetime
 
         public bool TimeOutBugged { get; set; }
 
-        public Task<AgentResult> RunAsync(AgentRequest request, CancellationToken cancellationToken = default)
+        /// <summary>The first this many calls fail the way Claude Code reports an overloaded service.</summary>
+        public int ServiceErrors { get; set; }
+
+        /// <summary>How long each call takes, so parallel runs overlap.</summary>
+        public int DelayMs { get; set; }
+
+        public int MaxInFlight { get; private set; }
+
+        private int _inFlight;
+
+        public async Task<AgentResult> RunAsync(AgentRequest request, CancellationToken cancellationToken = default)
+        {
+            lock (Requests)
+            {
+                MaxInFlight = Math.Max(MaxInFlight, ++_inFlight);
+            }
+
+            try
+            {
+                if (DelayMs > 0)
+                {
+                    await Task.Delay(DelayMs, cancellationToken);
+                }
+
+                return await RunCoreAsync(request);
+            }
+            finally
+            {
+                lock (Requests)
+                {
+                    _inFlight--;
+                }
+            }
+        }
+
+        private Task<AgentResult> RunCoreAsync(AgentRequest request)
         {
             var bugged = File.ReadAllText(Path.Combine(request.WorkingDirectory, "src", "cart.js")).Contains("<=", StringComparison.Ordinal);
             lock (Requests)
             {
                 Requests.Add((bugged, request.Model ?? "", request.Input));
+                if (ServiceErrors > 0)
+                {
+                    ServiceErrors--;
+                    return Task.FromResult(new AgentResult
+                    {
+                        ExitStatus = ToolExitStatus.Error, DurationMs = 5,
+                        Error = "API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}",
+                    });
+                }
+
                 if (Requests.Count > RefuseAfter)
                 {
                     return Task.FromResult(new AgentResult

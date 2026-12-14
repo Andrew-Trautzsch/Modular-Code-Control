@@ -11,8 +11,9 @@ namespace Mcc.Evaluation;
 /// <param name="Groups">Which groups' cases to run, e.g. <c>calibration</c>, or <c>dev</c> and <c>heldout</c>.</param>
 /// <param name="PauseAtFiveHour">Stop when the plan's 5-hour window is at least this full (0–1), and resume when it resets.</param>
 /// <param name="PauseAtSevenDay">Likewise for the weekly window.</param>
+/// <param name="Concurrency">How many runs go at once (1–8). Each has its own copy of the repository and its own agent.</param>
 public sealed record EvaluationPlan(
-    Suite Suite, string ToolId, string ToolVersion, IReadOnlyList<string> Groups, double PauseAtFiveHour = 0.9, double PauseAtSevenDay = 0.9);
+    Suite Suite, string ToolId, string ToolVersion, IReadOnlyList<string> Groups, double PauseAtFiveHour = 0.9, double PauseAtSevenDay = 0.9, int Concurrency = 1);
 
 /// <summary>Where an evaluation is, after each run.</summary>
 public sealed record EvaluationProgress(
@@ -29,7 +30,9 @@ public sealed record EvaluationOutcome(EvaluationProgress Progress, bool Finishe
 /// A run the plan refused for its usage limit isn't recorded (it never reached the tool); the evaluation stops and
 /// says when to continue. So does a run after which the plan is fuller than the plan's pause thresholds.
 /// </summary>
-public sealed class Evaluator(IToolSource tools, Func<string, AdapterRegistry> adapters, ITelemetrySink telemetry, string workDirectory, string adapter = "claude-code")
+public sealed partial class Evaluator(
+    IToolSource tools, Func<string, AdapterRegistry> adapters, ITelemetrySink telemetry, string workDirectory, string adapter = "claude-code",
+    IReadOnlyList<TimeSpan>? retryDelays = null)
 {
     public async Task<EvaluationOutcome> RunAsync(EvaluationPlan plan, Action<EvaluationProgress>? report, CancellationToken ct)
     {
@@ -68,54 +71,142 @@ public sealed class Evaluator(IToolSource tools, Func<string, AdapterRegistry> a
         }
 
         var progress = new EvaluationProgress(work.Count, 0, 0, 0, 0, 0, 0, null, null);
-        foreach (var (c, variant, repeat) in work)
+        var pending = new List<(EvaluationCase Case, CaseVariant Variant, int Repeat)>();
+        foreach (var item in work)
         {
-            ct.ThrowIfCancellationRequested();
-            var key = EvaluationRecord.RunKey(variant, variant == CaseVariant.Bugged ? c.CaseId : c.HostCommit, repeat);
-            if (done.Contains(key))
+            if (done.Contains(EvaluationRecord.RunKey(item.Variant, item.Variant == CaseVariant.Bugged ? item.Case.CaseId : item.Case.HostCommit, item.Repeat)))
             {
                 progress = progress with { Done = progress.Done + 1, Skipped = progress.Skipped + 1 };
-                report?.Invoke(progress);
-                continue;
             }
-
-            var current = variant == CaseVariant.Bugged ? $"{c.CaseId} (repeat {repeat})" : $"{c.Repo} {c.HostCommit[..8]} without the bug (repeat {repeat})";
-            report?.Invoke(progress with { Current = current });
-            var record = await RunOneAsync(suite, pipeline, tool, c, variant, repeat, ct);
-            if (record.PlanUsage is { LimitReached: true } refused)
+            else
             {
-                return new EvaluationOutcome(progress with { PlanUsage = refused, Current = null }, false, refused.ResetsAt,
-                    "the Claude plan's usage limit was reached; the refused run wasn't recorded and runs again on continuing");
-            }
-
-            store.Append(record);
-            progress = progress with
-            {
-                Done = progress.Done + 1,
-                Failed = progress.Failed + (record.Succeeded ? 0 : 1),
-                InputTokens = progress.InputTokens + (record.InputTokens ?? 0),
-                OutputTokens = progress.OutputTokens + (record.OutputTokens ?? 0),
-                CostUsd = progress.CostUsd + (record.CostUsd ?? 0),
-                PlanUsage = record.PlanUsage ?? progress.PlanUsage,
-                Current = null,
-            };
-            report?.Invoke(progress);
-
-            if (record.PlanUsage is { } usage && progress.Done < progress.Total)
-            {
-                if (usage.FiveHour >= plan.PauseAtFiveHour)
-                {
-                    return new EvaluationOutcome(progress, false, usage.FiveHourResetsAt, $"the plan's 5-hour window is {usage.FiveHour:P0} used (pausing at {plan.PauseAtFiveHour:P0})");
-                }
-
-                if (usage.SevenDay >= plan.PauseAtSevenDay)
-                {
-                    return new EvaluationOutcome(progress, false, usage.SevenDayResetsAt, $"the plan's weekly window is {usage.SevenDay:P0} used (pausing at {plan.PauseAtSevenDay:P0})");
-                }
+                pending.Add(item);
             }
         }
 
+        report?.Invoke(progress);
+
+        // Runs go in parallel (plan.Concurrency at once). Everything shared is updated under the lock. Once a run says
+        // the plan is full or past a threshold, no new run starts; the ones already going finish and are kept.
+        var gate = new Lock();
+        var inFlight = new List<string>();
+        EvaluationOutcome? stop = null;
+        var deferred = 0;
+        await Parallel.ForEachAsync(pending, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, plan.Concurrency), CancellationToken = ct }, async (item, token) =>
+        {
+            var (c, variant, repeat) = item;
+            var current = variant == CaseVariant.Bugged ? $"{c.CaseId} (repeat {repeat})" : $"{c.Repo} {c.HostCommit[..8]} without the bug (repeat {repeat})";
+            lock (gate)
+            {
+                if (stop is not null)
+                {
+                    return;
+                }
+
+                inFlight.Add(current);
+                report?.Invoke(progress with { Current = string.Join(", ", inFlight) });
+            }
+
+            var record = await RunWithRetriesAsync(suite, pipeline, tool, c, variant, repeat, token);
+            lock (gate)
+            {
+                inFlight.Remove(current);
+                if (record is null)
+                {
+                    // Claude's service kept failing (overloaded, rate limited): not the tool's fault, so not recorded.
+                    deferred++;
+                    return;
+                }
+
+                if (record.PlanUsage is { LimitReached: true } refused)
+                {
+                    stop ??= new EvaluationOutcome(progress with { PlanUsage = refused, Current = null }, false, refused.ResetsAt,
+                        "the Claude plan's usage limit was reached; the refused run wasn't recorded and runs again on continuing");
+                    return;
+                }
+
+                store.Append(record);
+                progress = progress with
+                {
+                    Done = progress.Done + 1,
+                    Failed = progress.Failed + (record.Succeeded ? 0 : 1),
+                    InputTokens = progress.InputTokens + (record.InputTokens ?? 0),
+                    OutputTokens = progress.OutputTokens + (record.OutputTokens ?? 0),
+                    CostUsd = progress.CostUsd + (record.CostUsd ?? 0),
+                    PlanUsage = record.PlanUsage ?? progress.PlanUsage,
+                    Current = inFlight.Count == 0 ? null : string.Join(", ", inFlight),
+                };
+                report?.Invoke(progress);
+
+                if (stop is null && record.PlanUsage is { } usage && progress.Done < progress.Total)
+                {
+                    if (usage.FiveHour >= plan.PauseAtFiveHour)
+                    {
+                        stop = new EvaluationOutcome(progress, false, usage.FiveHourResetsAt,
+                            $"the plan's 5-hour window is {usage.FiveHour:P0} used (pausing at {plan.PauseAtFiveHour:P0})");
+                    }
+                    else if (usage.SevenDay >= plan.PauseAtSevenDay)
+                    {
+                        stop = new EvaluationOutcome(progress, false, usage.SevenDayResetsAt,
+                            $"the plan's weekly window is {usage.SevenDay:P0} used (pausing at {plan.PauseAtSevenDay:P0})");
+                    }
+                }
+            }
+        });
+
+        progress = progress with { Current = null };
+        if (stop is not null)
+        {
+            // Runs that finished after the pause was decided are counted too.
+            return stop with { Progress = progress with { PlanUsage = stop.Progress.PlanUsage ?? progress.PlanUsage } };
+        }
+
+        if (deferred > 0)
+        {
+            return new EvaluationOutcome(progress, false, DateTimeOffset.UtcNow.Add(DeferredWait),
+                $"{deferred} run(s) kept failing with Claude service errors (overloaded or rate limited); they weren't recorded and run again on continuing");
+        }
+
         return new EvaluationOutcome(progress, true, null, null);
+    }
+
+    /// <summary>How long to wait before trying runs again that kept hitting Claude service errors.</summary>
+    public static readonly TimeSpan DeferredWait = TimeSpan.FromMinutes(10);
+
+    /// <summary>The waits between attempts when Claude's service is overloaded or rate limited (ADR-0010 revisions, step 6).</summary>
+    public static readonly IReadOnlyList<TimeSpan> DefaultRetryDelays = [TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(180)];
+
+    /// <summary>
+    /// Claude Code's messages when the service, not the tool, failed: overloaded (529), rate limited (429), a server
+    /// error, a timeout, or a lost connection. Such a run says nothing about the tool, so it's tried again, not recorded.
+    /// </summary>
+    public static bool IsServiceError(EvaluationRecord record) =>
+        !record.Succeeded && record.PlanUsage is not { LimitReached: true } && record.Errors.Any(e => ServiceError().IsMatch(e));
+
+    [System.Text.RegularExpressions.GeneratedRegex(
+        @"API Error: (?:408|429|5\d\d)\b|API Error: (?:Connection error|Request timed out)|overloaded_error|rate_limit_error|\bOverloaded\b",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex ServiceError();
+
+    private async Task<EvaluationRecord?> RunWithRetriesAsync(
+        Suite suite, Pipeline pipeline, ToolPackage tool, EvaluationCase c, CaseVariant variant, int repeat, CancellationToken ct)
+    {
+        var delays = retryDelays ?? DefaultRetryDelays;
+        for (var attempt = 0; ; attempt++)
+        {
+            var record = await RunOneAsync(suite, pipeline, tool, c, variant, repeat, ct);
+            if (!IsServiceError(record))
+            {
+                return record;
+            }
+
+            if (attempt >= delays.Count)
+            {
+                return null;
+            }
+
+            await Task.Delay(delays[attempt], ct);
+        }
     }
 
     private async Task<EvaluationRecord> RunOneAsync(Suite suite, Pipeline pipeline, ToolPackage tool, EvaluationCase c, CaseVariant variant, int repeat, CancellationToken ct)

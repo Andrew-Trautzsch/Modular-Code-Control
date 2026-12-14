@@ -37,7 +37,7 @@ function status(overrides: Partial<Schemas["EvaluationStatus"]> = {}): Schemas["
     state: "running", total: 21, done: 11, skipped: 0, failed: 1, input_tokens: 1_200_000, output_tokens: 40_000, cost_usd: 3.3,
     plan_usage: { status: "allowed", five_hour: 0.62, five_hour_resets_at: "2026-12-14T03:00:00Z", seven_day: 0.3, seven_day_resets_at: "2026-12-20T00:00:00Z" },
     plan_usage_at_start: { status: "allowed", five_hour: 0.12, seven_day: 0.26 },
-    paused_until: null, reason: null, current: "seeded-abc (repeat 1)", pause_at_five_hour: 0.9, pause_at_seven_day: 0.9,
+    paused_until: null, reason: null, current: "seeded-abc (repeat 1)", pause_at_five_hour: 0.9, pause_at_seven_day: 0.9, concurrency: 4,
     queued_at: "2026-12-13T22:00:00Z", updated_at: new Date().toISOString(),
     ...overrides,
   };
@@ -90,7 +90,7 @@ describe("evaluations", () => {
     await userEvent.click(await screen.findByRole("option", { name: "1.2.0 (candidate)" }));
     await userEvent.click(screen.getByRole("button", { name: "Start" }));
 
-    expect(body).toEqual({ suite: "bug-finding", tool_id: "correctness-review", version: "1.2.0", groups: ["calibration", "dev"], pause_at_five_hour: 0.9, pause_at_seven_day: 0.9 });
+    expect(body).toEqual({ suite: "bug-finding", tool_id: "correctness-review", version: "1.2.0", groups: ["calibration", "dev"], pause_at_five_hour: 0.9, pause_at_seven_day: 0.9, concurrency: 4 });
   });
 
   test("a paused evaluation says why and when it continues", async () => {
