@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Mcc.Core.Findings;
 using Mcc.Core.Pipelines;
+using Mcc.Core.Tools;
 using Mcc.Runner.Tools;
 
 namespace Mcc.Runner.Tests;
@@ -126,6 +127,67 @@ public class RepositoryToolsTests
 
         Assert.True(parsed.IsValid, string.Join("; ", parsed.Errors));
         Assert.Equal(Pipeline.DefaultTrack, parsed.Value.Track);
+    }
+
+    [Theory]
+    [InlineData("test-writer")]
+    [InlineData("guided-improver")]
+    [InlineData("test-judge")]
+    public async Task Guided_improvement_agents_only_see_their_task_and_answer_in_json(string tool)
+    {
+        // ADR-0011 section 8: no file access, so nothing beyond the task can reach them.
+        var resolved = await new FileToolSource(ToolsDir).ResolveAsync(tool, "*", Ct);
+
+        Assert.True(resolved.IsValid, string.Join("; ", resolved.Errors));
+        var manifest = resolved.Package!.Manifest;
+        Assert.Empty(manifest.Abilities);
+        Assert.Equal(["task"], manifest.Inputs);
+        Assert.Equal(OutputFormat.Json, manifest.Output.Format);
+        Assert.Equal("claude-sonnet-5-5", manifest.Model);
+    }
+
+    [Fact]
+    public void The_test_writer_schema_asks_for_4_goals_and_20_tests()
+    {
+        var schema = Schema("test-writer");
+        var goals = string.Join(",", Enumerable.Range(1, 4).Select(i => $$"""{ "id": "g{{i}}", "text": "Names each risk." }"""));
+        string Answer(int tests, string goal = "g1", string check = "judge") =>
+            $$"""{ "goals": [{{goals}}], "notes": "", "tests": [{{string.Join(",", Enumerable.Range(1, tests).Select(i => $$"""
+                { "id": "t{{i}}", "goal": "{{goal}}", "title": "A new column", "task": "Add a column.", "files": [ { "path": "db/schema.sql", "content": "create table a();" } ],
+                  "changed_files": [ { "path": "old.sql", "content": "", "deleted": true } ],
+                  "expectations": [ { "id": "e1", "text": "Says existing rows need a value.", "check": "{{check}}", "value": "" } ] }
+                """))}}] }""";
+
+        Assert.True(Accepts(schema, Answer(20)));
+        Assert.True(Accepts(schema, Answer(20, goal: "keep", check: "max_words")));
+        Assert.False(Accepts(schema, Answer(19)));
+        Assert.False(Accepts(schema, Answer(20, goal: "g5")));
+        Assert.False(Accepts(schema, Answer(20, check: "command")));
+    }
+
+    [Fact]
+    public void The_guided_improver_and_judge_schemas_require_reasons_and_evidence()
+    {
+        var improver = Schema("guided-improver");
+        Assert.True(Accepts(improver, """{ "skill_md": "# Plan", "changes": [ { "what": "Added risks.", "why": "They were left out.", "goal": "g2" } ], "summary": "Names risks." }"""));
+        Assert.False(Accepts(improver, """{ "skill_md": "# Plan", "changes": [ { "what": "Added risks.", "goal": "g2" } ], "summary": "Names risks." }"""));
+        Assert.False(Accepts(improver, """{ "skill_md": "# Plan", "changes": [], "summary": "Nothing." }"""));
+
+        var judge = Schema("test-judge");
+        Assert.True(Accepts(judge, """{ "results": [ { "id": "e1", "evidence": "nothing found", "reason": "It never says so.", "passed": false } ] }"""));
+        Assert.False(Accepts(judge, """{ "results": [ { "id": "e1", "reason": "It never says so.", "passed": false } ] }"""));
+    }
+
+    private static Json.Schema.JsonSchema Schema(string tool)
+    {
+        Assert.True(OutputSchema.TryBuild(File.ReadAllText(Path.Combine(ToolsDir, tool, "output.schema.json")), out var schema, out var error), error);
+        return schema;
+    }
+
+    private static bool Accepts(Json.Schema.JsonSchema schema, string json)
+    {
+        using var output = JsonDocument.Parse(json);
+        return schema.Evaluate(output.RootElement).IsValid;
     }
 
     private static JsonDocument Findings(string category) => JsonDocument.Parse($$"""

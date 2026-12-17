@@ -2747,10 +2747,762 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/improvements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every guided improvement session, newest first, promoted or not */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ImprovementSession"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Start improving a tool: the test writer turns the request into tests, which then wait for approval
+         * @description Uses the Settings page's Claude account: one run of the test writer now, and the rest once the tests are approved. One open session per tool.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["StartImprovementRequest"];
+                };
+            };
+            responses: {
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ImprovementSession"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/improvements/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A session with its tests, what's wrong with them, and every version's scores so far */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ImprovementDetail"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/improvements/{id}/tests/{testId}/answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every version's answers to one test, with the verdicts */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    testId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ImprovementAnswer"][];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/improvements/{id}/prompts/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the test writer (`writer`) or the improver (`attempt-1` to `attempt-3`) was told */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    name: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ImprovementPrompt"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/improvements/{id}/tests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace the tests before approving them; what's still wrong with them is in `test_problems` */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["GuidedTestSet"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ImprovementDetail"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/improvements/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lock the tests and start: score the current version, improve, and run the final check
+         * @description Spends the Claude plan of the Settings page's account: at most 120 tool runs with a full set of tests, and as many verdicts.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ImprovementSession"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/improvements/{id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Continue a stopped or failed session with the current Claude account; nothing that's done runs again */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ImprovementSession"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/improvements/{id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop what's running; what's finished is kept */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ImprovementSession"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/improvements/{id}/overrule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Correct a verdict and work the result out again; `judge_result` keeps the one without corrections */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["OverruleRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ImprovementDetail"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/improvements/{id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Score another version on the session's tests, for comparison: an existing one, or the old instructions with the guidance pasted on
+         * @description Spends the Claude plan of the Settings page's account: 40 tool runs with a full set of tests, and as many verdicts. Doesn't change the session's result.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ScoreVersionRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ImprovementSession"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/improvements/{id}/promote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make the best attempt live
+         * @description Like promoting in the tool editor: with GitHub delivery set up, first opens a pull request updating the tool's folder. Refused (409) when it did no better, or when the live version has changed since.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ImprovementSession"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+                /** @description Bad Gateway */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/improvements/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Close a session without changing the tool; its candidates are retired */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ImprovementSession"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiProblem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AgentRun: {
+            agent: string;
+            /** Format: uuid */
+            run_id: string;
+            problem: null | string;
+            /** Format: int64 */
+            input_tokens: null | number;
+            /** Format: int64 */
+            output_tokens: null | number;
+            /** Format: double */
+            cost_usd: null | number;
+        };
+        AnswerCheck: {
+            expectation_id: string;
+            passed: boolean;
+            overruled: boolean;
+            evidence: string;
+            reason: string;
+            by_code: boolean;
+        };
         ApiError: {
             path: string;
             message: string;
@@ -2773,6 +3525,10 @@ export interface components {
             catch_rate: number;
             /** Format: double */
             false_alarms_per_case: number;
+        };
+        BrokenExpectation: {
+            test_id: string;
+            expectation_id: string;
         };
         CaseChange: {
             case_id: string;
@@ -2853,6 +3609,20 @@ export interface components {
             /** Format: date-time */
             updated_at: null | string;
         };
+        ComparedVersion: {
+            version: string;
+            /** Format: uuid */
+            version_id: string;
+            content_hash: string;
+            kind: components["schemas"]["ComparedVersionKind"];
+            state: components["schemas"]["ComparedVersionState"];
+            error: null | string;
+            result: null | components["schemas"]["GuidedResult"];
+        };
+        /** @enum {unknown} */
+        ComparedVersionKind: "existing" | "pasted_guidance";
+        /** @enum {unknown} */
+        ComparedVersionState: "queued" | "scoring" | "done" | "stopped" | "failed";
         /** @enum {unknown} */
         ComparisonVerdict: "better" | "worse" | "no_clear_difference";
         CreateWatchRequest: {
@@ -2944,6 +3714,22 @@ export interface components {
              * @default 1
              */
             concurrency: number;
+        };
+        Expectation: {
+            id: string;
+            text: string;
+            check: components["schemas"]["ExpectationCheck"];
+            /** @default  */
+            value: string;
+        };
+        /** @enum {unknown} */
+        ExpectationCheck: "judge" | "contains" | "not_contains" | "max_words" | "min_words" | "file_changed" | "file_unchanged";
+        ExpectationScore: {
+            id: string;
+            /** Format: int32 */
+            passed: number;
+            /** Format: int32 */
+            runs: number;
         };
         Experiment: {
             /** Format: uuid */
@@ -3095,9 +3881,169 @@ export interface components {
             /** Format: double */
             average_seconds: number;
         };
+        GuidedChange: {
+            what: string;
+            why: string;
+            goal: string;
+        };
+        GuidedComparison: {
+            /** Format: int32 */
+            tests: number;
+            /** Format: double */
+            before: number;
+            /** Format: double */
+            after: number;
+            difference: components["schemas"]["Estimate"];
+            /** Format: int32 */
+            up: number;
+            /** Format: int32 */
+            down: number;
+            /** Format: int32 */
+            same: number;
+        };
+        GuidedResult: {
+            kind: components["schemas"]["GuidedResultKind"];
+            reason: string;
+            final_check: null | components["schemas"]["GuidedComparison"];
+            broken: components["schemas"]["BrokenExpectation"][];
+        };
+        /** @enum {unknown} */
+        GuidedResultKind: "improved" | "looks_better" | "not_better";
+        GuidedTest: {
+            id: string;
+            goal: string;
+            title: string;
+            task: string;
+            files: components["schemas"]["TestFile"][];
+            changed_files: components["schemas"]["TestFile"][];
+            expectations: components["schemas"]["Expectation"][];
+        };
+        GuidedTestScore: {
+            test_id: string;
+            /** Format: double */
+            score: number;
+            expectations: components["schemas"]["ExpectationScore"][];
+        };
+        GuidedTestSet: {
+            goals: components["schemas"]["TestGoal"][];
+            tests: components["schemas"]["GuidedTest"][];
+            /** @default  */
+            notes: string;
+        };
         HealthStatus: {
             status: string;
             database: string;
+        };
+        ImprovementAgents: {
+            writer: string;
+            improver: string;
+            judge: string;
+        };
+        ImprovementAnswer: {
+            answer_key: string;
+            version: string;
+            /** Format: int32 */
+            repeat: number;
+            /** Format: uuid */
+            run_id: string;
+            succeeded: boolean;
+            errors: string[];
+            output: null | string;
+            changed_files: string[];
+            diff: null | string;
+            checks: components["schemas"]["AnswerCheck"][];
+        };
+        ImprovementAttempt: {
+            /** Format: int32 */
+            number: number;
+            version: null | string;
+            /** Format: uuid */
+            version_id: null | string;
+            content_hash: null | string;
+            skill_md: string;
+            changes: components["schemas"]["GuidedChange"][];
+            summary: string;
+            problems: string[];
+            /** Format: double */
+            practice_score: null | number;
+        };
+        ImprovementDetail: {
+            session: components["schemas"]["ImprovementSession"];
+            current_skill: string;
+            tests: null | components["schemas"]["GuidedTestSet"];
+            groups: null | {
+                [key: string]: components["schemas"]["TestGroup"];
+            };
+            test_problems: string[];
+            scores: components["schemas"]["VersionScores"][];
+            /** Format: int32 */
+            corrections: number;
+            usage: components["schemas"]["ImprovementUsage"];
+        };
+        ImprovementProgress: {
+            /** Format: int32 */
+            total: number;
+            /** Format: int32 */
+            done: number;
+            current: null | string;
+        };
+        ImprovementPrompt: {
+            text: string;
+        };
+        ImprovementSession: {
+            /** Format: uuid */
+            id: string;
+            tool_id: string;
+            base_version: string;
+            /** Format: uuid */
+            base_version_id: string;
+            base_content_hash: string;
+            model: string;
+            request: string;
+            guidance: null | string;
+            runs_commands: boolean;
+            agents: components["schemas"]["ImprovementAgents"];
+            state: components["schemas"]["ImprovementState"];
+            /** Format: date-time */
+            approved_at: null | string;
+            attempts: components["schemas"]["ImprovementAttempt"][];
+            /** Format: int32 */
+            best_attempt: null | number;
+            result: null | components["schemas"]["GuidedResult"];
+            judge_result: null | components["schemas"]["GuidedResult"];
+            compared: components["schemas"]["ComparedVersion"][];
+            agent_runs: components["schemas"]["AgentRun"][];
+            progress: null | components["schemas"]["ImprovementProgress"];
+            plan_usage: null | components["schemas"]["PlanUsage"];
+            plan_usage_at_start: null | components["schemas"]["PlanUsage"];
+            /** Format: date-time */
+            paused_until: null | string;
+            reason: null | string;
+            pull_request_url: null | string;
+            /** Format: double */
+            pause_at_five_hour: number;
+            /** Format: double */
+            pause_at_seven_day: number;
+            /** Format: int32 */
+            concurrency: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @enum {unknown} */
+        ImprovementState: "queued" | "writing_tests" | "waiting_for_approval" | "scoring_current" | "improving" | "final_check" | "ready" | "already_good" | "promoted" | "rejected" | "stopped" | "failed";
+        ImprovementUsage: {
+            /** Format: int32 */
+            tool_runs: number;
+            /** Format: int32 */
+            verdicts: number;
+            /** Format: int64 */
+            input_tokens: number;
+            /** Format: int64 */
+            output_tokens: number;
+            /** Format: double */
+            cost_usd: number;
         };
         ImproverRun: {
             tool_id: string;
@@ -3275,6 +4221,12 @@ export interface components {
         };
         /** @enum {unknown} */
         OutputFormat: "text" | "json" | "findings" | "verdict" | null;
+        OverruleRequest: {
+            answer_key: string;
+            expectation_id: string;
+            passed: boolean;
+            note?: null | string;
+        };
         PlanUsage: {
             status?: null | string;
             /** Format: double */
@@ -3454,6 +4406,11 @@ export interface components {
             pull_request: null | components["schemas"]["PullRequestLink"];
             note: null | string;
         };
+        ScoreVersionRequest: {
+            version?: null | string;
+            /** @default false */
+            paste_guidance: boolean;
+        };
         SetGitHubClientIdRequest: {
             client_id: string;
         };
@@ -3496,6 +4453,26 @@ export interface components {
             tool_id: string;
             candidate_version?: null | string;
         };
+        StartImprovementRequest: {
+            tool_id: string;
+            request: string;
+            guidance?: null | string;
+            /**
+             * Format: double
+             * @default 0.9
+             */
+            pause_at_five_hour: number;
+            /**
+             * Format: double
+             * @default 0.9
+             */
+            pause_at_seven_day: number;
+            /**
+             * Format: int32
+             * @default 4
+             */
+            concurrency: number;
+        };
         StartRunRequest: {
             /** Format: uuid */
             instance_id: string;
@@ -3522,6 +4499,18 @@ export interface components {
             repositories: string[];
             problem: null | string;
         };
+        TestFile: {
+            path: string;
+            content: string;
+            /** @default false */
+            deleted: boolean;
+        };
+        TestGoal: {
+            id: string;
+            text: string;
+        };
+        /** @enum {unknown} */
+        TestGroup: "practice" | "final_check";
         /** @enum {unknown} */
         ToolAbility: "read" | "edit" | "run" | "web";
         ToolAbout: {
@@ -3737,6 +4726,14 @@ export interface components {
             /** Format: int32 */
             finding_count: number;
             model: null | string;
+        };
+        VersionScores: {
+            version: string;
+            /** Format: double */
+            practice: null | number;
+            /** Format: double */
+            final_check: null | number;
+            tests: components["schemas"]["GuidedTestScore"][];
         };
         VersionUsage: {
             /** Format: int32 */

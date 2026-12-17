@@ -23,7 +23,7 @@ const navigation = [
   { to: "/tools", label: "Tools", icon: IconTool, sections: ["/tools"] },
   { to: "/evaluations", label: "Evaluations", icon: IconChartBar, sections: ["/evaluations"] },
   { to: "/analytics", label: "Analytics", icon: IconReportAnalytics, sections: ["/analytics"] },
-  { to: "/experiments", label: "Experiments", icon: IconFlask, sections: ["/experiments"] },
+  { to: "/experiments", label: "Experiments", icon: IconFlask, sections: ["/experiments", "/improvements"] },
   { to: "/settings", label: "Settings", icon: IconSettings, sections: ["/settings"] },
 ];
 

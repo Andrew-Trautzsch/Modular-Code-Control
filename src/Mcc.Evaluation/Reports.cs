@@ -416,7 +416,7 @@ public static class Reports
             .Select(g => new Breakdown(g.Key, g.Count(), g.Average(s => s.CaughtShare), g.Average(s => s.FalseAlarms)))];
 
     /// <summary>The percentile interval of <paramref name="statistic"/> over resamples of n cases, with replacement.</summary>
-    private static Estimate Bootstrap(int n, Func<int[], double> statistic, double value)
+    internal static Estimate Bootstrap(int n, Func<int[], double> statistic, double value)
     {
         if (n == 0)
         {

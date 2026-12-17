@@ -152,7 +152,7 @@ Reports: `claude-haiku-5-5/correctness-review@1.3.0.md`, `compare-correctness-re
   - The false-alarm drop shrank from round to round (−0.07, −0.04, −0.01), and every result fell within chance.
   - Showing the improver its earlier attempts didn't help it find a better direction. It kept refining the same ideas: per-line checks, guards, exact lines, and fewer speculative findings.
   - On Haiku with these planted bugs, the starting version looks like a plateau for instruction changes. The gate did its job: it kept three changes that didn't clearly help from going live.
-- **Decision:** pending.
+- **Decision:** rejected by the developer on 2026-12-17 (the gate had failed), which retired 1.4.0. `correctness-review` 1.1.0 stays live. **This ends the planted-bug study:** the next study is guided improvement ([ADR-0011](../../../docs/adr/0011-guided-improvement.md)), starting from 1.1.0.
 
 Reports: `claude-haiku-5-5/correctness-review@1.4.0.md`, `compare-correctness-review@1.1.0-vs-correctness-review@1.4.0-dev.md`. Raw: `benchmark/data/experiments/bug-finding/claude-haiku-5-5/01a27770-fd2b-74a6-8286-6a8245900c13.*`.
 

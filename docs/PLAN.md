@@ -4,7 +4,7 @@ The forward plan, written with the developer on 2026-12-06. [PROJECT_CONTEXT.md]
 
 Work is planned as numbered steps. Each step is built only after the developer approves it ("go ahead with N"); see [AGENTS.md](../AGENTS.md).
 
-**Status:** milestones 1–3 are built. Milestone 4 (Connect) has steps 1–2 done. Milestone 5 (pipelines v2, [ADR-0008](adr/0008-pipelines-v2.md)) is done. **Milestone 6, automatic runs ([ADR-0009](adr/0009-watches.md)), is done. Next: commit and merge to `main` together with BlochSphereAR PR #6. Milestone 7: steps 1–3 (the rules, [ADR-0010](adr/0010-evaluation-rules.md), the cases, and the scorer) are done; step 4, the test batch, is done: the rules were revised once (minimal size, Haiku, 80 cases; ADR-0010 revisions). Step 5 (reports and the Analytics page) is done. Step 6 is done: the starting `correctness-review` and the `plain-review` baseline are scored (272 runs). Step 7's improver, gate, and Experiments page are built; the 3 rounds wait for the developer's go-ahead.**
+**Status:** milestones 1–3 are built. Milestone 4 (Connect) has steps 1–2 done. Milestone 5 (pipelines v2, [ADR-0008](adr/0008-pipelines-v2.md)) is done. **Milestone 6, automatic runs ([ADR-0009](adr/0009-watches.md)), is done. Next: commit and merge to `main` together with BlochSphereAR PR #6. Milestone 7: steps 1–3 (the rules, [ADR-0010](adr/0010-evaluation-rules.md), the cases, and the scorer) are done; step 4, the test batch, is done: the rules were revised once (minimal size, Haiku, 80 cases; ADR-0010 revisions). Step 5 (reports and the Analytics page) is done. Step 6 is done: the starting `correctness-review` and the `plain-review` baseline are scored (272 runs). Step 7's improver, gate, and Experiments page are built, and its 3 rounds ran: none passed the gate. From step 8, milestone 7 is guided tool improvement ([ADR-0011](adr/0011-guided-improvement.md)), which works for any tool. Steps 8 (the rules and the new agents), 9 (the test engine), 10 (sessions in the API), and 11 (the dashboard) are done; step 12 (checking the judge, then a live trial) is next.**
 
 ---
 
@@ -296,8 +296,8 @@ The project's "+1": every tool is versioned and measured, so a change to a tool 
 | # | Question | How |
 |---|---|---|
 | RQ1 | How good are the starting tools? | Bugs caught and false alarms on the test cases, against a plain "review this diff" baseline on the same model |
-| RQ2 | **Does the improvement loop work?** (the core) | 3 improvement rounds on the practice cases, then the starting and final versions compared on the final-exam cases |
-| RQ3 | Does the safety gate catch bad changes? | A deliberately weakened version is given to the gate, which must reject it |
+| RQ2 | **Does the improvement loop work?** (the core) | First study: 3 improvement rounds on the planted-bug practice cases (none passed the gate). Second study: guided improvement of three different tools, each judged on tests the improver never saw (ADR-0011) |
+| RQ3 | Does MCC catch bad changes? | The gate refused three changes that didn't help. A deliberately weakened version is scored on the guided tests, which must notice it |
 | RQ4 | Does it work across stacks, and what does it cost? | The same suite on JS/TS, C#, and Java repositories; cost and time per bug caught; spread across repeat runs |
 
 ### Decisions (2026-12-13)
@@ -465,16 +465,34 @@ Three rounds, then the **final exam**: the starting version against the final on
    - **After round 1** (decided with the developer): the cases grew to 136 (79 dev, 46 held-out; Mapster added as a 4th repository; the first 80 untouched), every scored version is brought up to them, round 1 is gated again on all 79 dev cases, and from round 2 the improver (1.1.0) also sees its earlier attempts and how they did (ADR-0010 revisions).
    - **Round 1, re-scored on 79 dev cases:** catch rate unchanged, false alarms −0.07, precision +6.5, none clearly; failed the gate again; rejected.
    - **Round 2** (improver 1.1.0, shown round 1's attempt): proposed 1.3.0; on dev catch rate unchanged, false alarms −0.04, precision +3.4; **failed the gate**; rejected.
-   - **Round 3** (improver 1.1.0, shown rounds 1 and 2): proposed 1.4.0; on dev catch rate unchanged (8 cases gained, 8 lost), false alarms −0.01, precision +1.4, right category +5.1; **failed the gate**. Decision pending. *(3 rounds done; none passed the gate)*
+   - **Round 3** (improver 1.1.0, shown rounds 1 and 2): proposed 1.4.0; on dev catch rate unchanged (8 cases gained, 8 lost), false alarms −0.01, precision +1.4, right category +5.1; **failed the gate**; rejected. *(3 rounds done; none passed the gate)*
    - **Every batch is recorded** in [benchmark/reports/bug-finding/STUDY-LOG.md](../benchmark/reports/bug-finding/STUDY-LOG.md), the paper's source.
-8. **Final exam and the weakened-version test** (RQ2, RQ3); the paper's tables from the reports.
+
+**Guided tool improvement (steps 8–13).** Planned with the developer on 2026-12-17, replacing the old step 8 (final exam and weakened version). The planted-bug loop only fits tools that find bugs, and its improver had nothing new to tell the tool. Now the person who owns a tool says what should be better; MCC writes 20 small tests from that, the person approves them once, and MCC improves the tool against them and shows whether it worked. The rules, the limits, and the study are in [ADR-0011](adr/0011-guided-improvement.md).
+
+8. **Rules and the new agents.** *(done 2026-12-17)*
+   - ADR-0011, written before any session was run.
+   - Three agents, each seeing only its task: `test-writer` (guidance → 4 goals and 20 tests; it was 15 until the developer asked why only 5 were kept for the final check), `guided-improver` (failed practice tests → a new `SKILL.md` with reasons), `test-judge` (passes or fails one answer, quoting evidence). `tool-improver` is unchanged, so the first study can be repeated.
+   - `meeting-summary`: a small tool that has nothing to do with code, for the study and the demo.
+   - Bug-finding round 3 rejected; `correctness-review` 1.1.0 stays live and is the starting version.
+9. **The test engine** in `src/Mcc.Evaluation/Guided/`: the tests and their split into practice and final check, the checks done by code, the temporary folder a test runs in, parallel runs with the plan's pauses (shared with the planted-bug evaluator), scoring, and the three results. *(done 2026-12-17)*
+   - Tested from start to finish with the real tools and scripted answers in place of Claude; no session has run on Claude yet.
+   - A run without a usable answer fails its test's expectations. A judge without a usable verdict is asked up to 3 times, then scoring stops: a verdict is never guessed.
+10. **Sessions in the API:** `GuidedImprovementRunner` and `/api/improvements`: start, edit and approve the tests, resume, stop, overrule a verdict, promote, reject, and score another version on the same tests. *(done 2026-12-17)*
+   - Saved step by step in `benchmark/data/improvements/<tool>/<id>/`, so a stopped session continues where it was, even after the API restarts.
+   - The comparison with the guidance simply pasted in is made by MCC (`paste_guidance`), not by hand.
+   - Tested with scripted agents; no session has run on Claude yet.
+11. **Dashboard:** an Improve button on a tool's page, and a session page with the tests to approve, progress, each test before and after, and the `SKILL.md` changes of every attempt with their reasons. *(done 2026-12-17)*
+   - Also on the session page: correcting a verdict, testing other versions (or the guidance pasted in), and the usage. The Experiments page lists the sessions above the planted-bug rounds.
+12. **Check the judge, then one live trial** (uses the Claude plan; ask first): the judge on 40 saved bug reviews (target 85% agreement), then one session on `plan` that doesn't count as study data and measures the cost.
+13. **The study** (uses the Claude plan; ask first): `plan`, `correctness-review`, and `meeting-summary`; the guidance simply pasted in, for comparison; a weakened `correctness-review`; and the improved `correctness-review` on the planted-bug practice cases.
 
 ---
 
 ## Milestone 8: Delivery
 
 - The paper, from milestone 7's reports: the questions, the method, the results (including anything that didn't work), and the threats to validity.
-- The presentation and the demo. The demo is the improvement loop: a tool's misses, the candidate the loop proposed, the evidence it's better, Promote; plus a pipeline and a watch.
+- The presentation and the demo. The demo is guided improvement: say what a tool should do better, approve the tests, see the changed instructions and each test before and after, Promote; plus a pipeline and a watch.
 - Milestone 7 replaced the older evaluation list here (CodeRabbit, the label-reliability check on live outcomes): those became future work, and the hand check of the judge stands in for the label check.
 
 ---

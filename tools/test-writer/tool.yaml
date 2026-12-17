@@ -1,0 +1,14 @@
+# The test writer (milestone 7, ADR-0011): turns a person's guidance for a tool into tests. MCC runs it at the start of
+# a guided improvement; everything it needs is in the task, so it reads no files.
+id: test-writer
+version: 1.1.0
+description: Turns what someone wants a tool to do better into goals and small tests, for MCC's guided improvement.
+model: claude-sonnet-5-5
+abilities: []
+inputs: [task]
+output:
+  format: json
+  schema: output.schema.json
+budget:
+  max_turns: 4
+  timeout_seconds: 900

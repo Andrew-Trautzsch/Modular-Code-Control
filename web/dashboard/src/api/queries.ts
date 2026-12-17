@@ -540,3 +540,116 @@ export function useDecideExperiment(id: string) {
     },
   });
 }
+
+const improvementGoing = (s: Schemas["ImprovementSession"]) =>
+  ["queued", "writing_tests", "scoring_current", "improving", "final_check"].includes(s.state) ||
+  s.compared.some((c) => c.state === "queued" || c.state === "scoring");
+
+const improvementKeys = {
+  all: ["improvements"] as const,
+  one: (id: string) => ["improvements", id] as const,
+  answers: (id: string, testId: string) => ["improvements", id, "answers", testId] as const,
+  prompt: (id: string, name: string) => ["improvements", id, "prompts", name] as const,
+};
+
+/** Every guided improvement session, newest first; refreshed every few seconds while one is going. */
+export function useImprovements() {
+  return useQuery({
+    queryKey: improvementKeys.all,
+    queryFn: () => unwrap(api.GET("/api/improvements")),
+    refetchInterval: (query) => (query.state.data?.some(improvementGoing) ? 3_000 : 30_000),
+  });
+}
+
+/** A session with its tests and scores. */
+export function useImprovement(id: string) {
+  return useQuery({
+    queryKey: improvementKeys.one(id),
+    queryFn: () => unwrap(api.GET("/api/improvements/{id}", { params: { path: { id } } })),
+    refetchInterval: (query) => (query.state.data && improvementGoing(query.state.data.session) ? 3_000 : false),
+  });
+}
+
+/** Every version's answers to one test, with the verdicts. */
+export function useImprovementAnswers(id: string, testId: string) {
+  return useQuery({
+    queryKey: improvementKeys.answers(id, testId),
+    queryFn: () => unwrap(api.GET("/api/improvements/{id}/tests/{testId}/answers", { params: { path: { id, testId } } })),
+  });
+}
+
+/** What the test writer ("writer") or the improver ("attempt-1", …) was told. Only fetched when asked for: it's long. */
+export function useImprovementPrompt(id: string, name: string, enabled: boolean) {
+  return useQuery({
+    queryKey: improvementKeys.prompt(id, name),
+    queryFn: () => unwrap(api.GET("/api/improvements/{id}/prompts/{name}", { params: { path: { id, name } } })),
+    enabled,
+  });
+}
+
+export function useStartImprovement() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (request: Schemas["StartImprovementRequest"]) => unwrap(api.POST("/api/improvements", { body: request })),
+    onSuccess: () => client.invalidateQueries({ queryKey: improvementKeys.all }),
+  });
+}
+
+/** Replaces the tests while they wait for approval. */
+export function useSaveImprovementTests(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (tests: Schemas["GuidedTestSet"]) => unwrap(api.PUT("/api/improvements/{id}/tests", { params: { path: { id } }, body: tests })),
+    onSuccess: (detail) => client.setQueryData(improvementKeys.one(id), detail),
+  });
+}
+
+export type ImprovementAction = "approve" | "resume" | "stop" | "promote" | "reject";
+
+/** Approve the tests, stop, resume, promote (may open a PR), or reject (retires the session's candidates). */
+export function useImprovementAction(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (action: ImprovementAction) => {
+      const params = { params: { path: { id } } };
+      switch (action) {
+        case "approve":
+          return unwrap(api.POST("/api/improvements/{id}/approve", params));
+        case "resume":
+          return unwrap(api.POST("/api/improvements/{id}/resume", params));
+        case "stop":
+          return unwrap(api.POST("/api/improvements/{id}/stop", params));
+        case "promote":
+          return unwrap(api.POST("/api/improvements/{id}/promote", params));
+        case "reject":
+          return unwrap(api.POST("/api/improvements/{id}/reject", params));
+      }
+    },
+    onSuccess: (_, action) =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: improvementKeys.all }),
+        action === "promote" || action === "reject" ? client.invalidateQueries({ queryKey: keys.tools }) : undefined,
+      ]),
+  });
+}
+
+/** Corrects one verdict; the result is worked out again. */
+export function useOverrule(id: string, testId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (request: Schemas["OverruleRequest"]) => unwrap(api.POST("/api/improvements/{id}/overrule", { params: { path: { id } }, body: request })),
+    onSuccess: (detail) => {
+      client.setQueryData(improvementKeys.one(id), detail);
+      return client.invalidateQueries({ queryKey: improvementKeys.answers(id, testId) });
+    },
+  });
+}
+
+/** Scores another version on the session's tests, for comparison. */
+export function useScoreVersion(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (request: Schemas["ScoreVersionRequest"]) => unwrap(api.POST("/api/improvements/{id}/versions", { params: { path: { id } }, body: request })),
+    onSuccess: () => client.invalidateQueries({ queryKey: improvementKeys.all }),
+  });
+}

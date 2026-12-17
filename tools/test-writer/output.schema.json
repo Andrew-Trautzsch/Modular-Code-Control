@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "test-writer output",
+  "type": "object",
+  "required": ["goals", "tests", "notes"],
+  "additionalProperties": false,
+  "properties": {
+    "goals": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "description": "The owner's request, restated as 4 goals.",
+      "items": {
+        "type": "object",
+        "required": ["id", "text"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^g[1-4]$" },
+          "text": { "type": "string", "minLength": 1, "description": "What a good answer does, in one sentence." }
+        }
+      }
+    },
+    "tests": {
+      "type": "array",
+      "minItems": 20,
+      "maxItems": 20,
+      "description": "4 tests for each goal and 4 'keep working' tests.",
+      "items": {
+        "type": "object",
+        "required": ["id", "goal", "title", "task", "files", "changed_files", "expectations"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^t[0-9]{1,2}$" },
+          "goal": { "type": "string", "pattern": "^(g[1-4]|keep)$", "description": "The goal it tests, or 'keep' for something the tool must not lose." },
+          "title": { "type": "string", "minLength": 1, "description": "The situation in a few words." },
+          "task": { "type": "string", "description": "What the tool is asked to do, as a user would write it. Empty if the tool takes no task." },
+          "files": {
+            "type": "array",
+            "description": "The files in the folder before any change.",
+            "items": {
+              "type": "object",
+              "required": ["path", "content"],
+              "additionalProperties": false,
+              "properties": {
+                "path": { "type": "string", "minLength": 1, "description": "Relative, with forward slashes." },
+                "content": { "type": "string" }
+              }
+            }
+          },
+          "changed_files": {
+            "type": "array",
+            "description": "For tools that review a change: the files it touches, with their whole new content.",
+            "items": {
+              "type": "object",
+              "required": ["path", "content"],
+              "additionalProperties": false,
+              "properties": {
+                "path": { "type": "string", "minLength": 1, "description": "Relative, with forward slashes." },
+                "content": { "type": "string" },
+                "deleted": { "type": "boolean", "description": "True when the change deletes the file; content is then empty." }
+              }
+            }
+          },
+          "expectations": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 5,
+            "items": {
+              "type": "object",
+              "required": ["id", "text", "check", "value"],
+              "additionalProperties": false,
+              "properties": {
+                "id": { "type": "string", "pattern": "^e[0-9]$" },
+                "text": { "type": "string", "minLength": 1, "description": "One thing a good answer does here, as a plain statement." },
+                "check": { "type": "string", "enum": ["judge", "contains", "not_contains", "max_words", "min_words", "file_changed", "file_unchanged"] },
+                "value": { "type": "string", "description": "What the check needs; empty for judge." }
+              }
+            }
+          }
+        }
+      }
+    },
+    "notes": { "type": "string", "description": "How the request was read, and anything that couldn't be turned into a test." }
+  }
+}

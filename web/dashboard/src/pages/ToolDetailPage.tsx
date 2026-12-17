@@ -14,18 +14,20 @@ import {
   Title,
   Tooltip,
 } from "@mantine/core";
-import { IconAlertTriangle, IconCheck, IconCopy, IconEdit } from "@tabler/icons-react";
+import { IconAlertTriangle, IconCheck, IconCopy, IconEdit, IconSparkles } from "@tabler/icons-react";
 import { useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import type { Schemas } from "../api/client";
-import { useDelivery, usePromote, useRetire, useTool, useToolFiles, useToolVersion } from "../api/queries";
+import { useDelivery, useImprovements, usePromote, useRetire, useTool, useToolFiles, useToolVersion } from "../api/queries";
 import { ExternalLink } from "../components/ExternalLink";
+import { ImproveModal } from "../components/ImproveModal";
 import { QueryState } from "../components/QueryState";
 import { ExitStatusBadge, VersionStatusBadge } from "../components/StatusBadges";
 import { CodeDiff, CodeEditor } from "../editor";
 import { plural } from "../lib/format";
 import { fullDate, timeAgo } from "../lib/time";
 import { compareFiles, languageFor, orderFiles, type FileChange, type ToolFile } from "../lib/toolFiles";
+import { isClosed } from "./improvement/shared";
 
 type Version = Schemas["ToolVersionDetail"];
 
@@ -500,6 +502,25 @@ function VersionPanel({ toolId, version, versions }: { toolId: string; version: 
   );
 }
 
+/** Starts improving the live version from the owner's guidance, or opens the session that's already going. */
+function ImproveButton({ toolId, version }: { toolId: string; version: string }) {
+  const improvements = useImprovements();
+  const [asking, setAsking] = useState(false);
+  const open = improvements.data?.find((s) => s.tool_id === toolId && !isClosed(s));
+  return open ? (
+    <Button component={Link} to={`/improvements/${open.id}`} variant="light" leftSection={<IconSparkles size={16} />}>
+      Open its improvement session
+    </Button>
+  ) : (
+    <>
+      <Button leftSection={<IconSparkles size={16} />} onClick={() => setAsking(true)}>
+        Improve…
+      </Button>
+      <ImproveModal toolId={toolId} version={version} opened={asking} onClose={() => setAsking(false)} />
+    </>
+  );
+}
+
 /** One tool: its versions with usage, and the selected version's files, changes, and runs. `?version=<id>` selects. */
 export function ToolDetailPage() {
   const { id = "" } = useParams();
@@ -530,6 +551,7 @@ export function ToolDetailPage() {
                   {live ? `Live: ${live.version}` : "No live version"} · {plural(versions.length, "version")}
                 </Text>
               </Stack>
+              {live && <ImproveButton toolId={detail.id} version={live.version} />}
             </Group>
             {saved && (
               <Alert color="teal" icon={<IconCheck />} mb="md" withCloseButton onClose={() => void navigate({ search: location.search }, { replace: true, state: null })}>

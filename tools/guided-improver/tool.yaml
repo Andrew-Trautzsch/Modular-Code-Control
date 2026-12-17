@@ -1,0 +1,14 @@
+# The guided improver (milestone 7, ADR-0011): rewrites a tool's instructions from its owner's guidance and the practice
+# tests it failed. Works for any tool; tool-improver is the one for the planted-bug study. Everything is in the task.
+id: guided-improver
+version: 1.0.0
+description: Rewrites a tool's SKILL.md to follow its owner's guidance, from the tests the tool failed, explaining each change.
+model: claude-sonnet-5-5
+abilities: []
+inputs: [task]
+output:
+  format: json
+  schema: output.schema.json
+budget:
+  max_turns: 4
+  timeout_seconds: 600

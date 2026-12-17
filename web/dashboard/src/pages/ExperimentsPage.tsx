@@ -1,12 +1,13 @@
-import { Alert, Anchor, Badge, Button, Card, Group, Modal, SegmentedControl, Select, Stack, Table, Text } from "@mantine/core";
+import { Alert, Anchor, Badge, Button, Card, Group, Modal, SegmentedControl, Select, Stack, Table, Text, Title } from "@mantine/core";
 import { IconFlask } from "@tabler/icons-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import type { Schemas } from "../api/client";
-import { ApiRequestError, useEvaluationSuites, useExperiments, useStartExperiment, useTools } from "../api/queries";
+import { ApiRequestError, useEvaluationSuites, useExperiments, useImprovements, useStartExperiment, useTools } from "../api/queries";
 import { PageHeader } from "../components/PageHeader";
 import { QueryState } from "../components/QueryState";
 import { timeAgo } from "../lib/time";
+import { bestAttempt, percent, ResultBadge, StateBadge, type Session } from "./improvement/shared";
 
 type Experiment = Schemas["Experiment"];
 
@@ -171,16 +172,102 @@ function RoundsTable({ experiments }: { experiments: Experiment[] }) {
   );
 }
 
-/** The improvement loop (milestone 7, step 7): start rounds and see them. */
+function SessionsTable({ sessions }: { sessions: Session[] }) {
+  if (sessions.length === 0) {
+    return (
+      <Text size="sm" c="dimmed">
+        No sessions yet. Open a tool and press Improve.
+      </Text>
+    );
+  }
+
+  return (
+    <Table.ScrollContainer minWidth={800}>
+      <Table verticalSpacing="xs" highlightOnHover aria-label="Guided improvement">
+        <Table.Thead>
+          <Table.Tr>
+            <Table.Th>Tool</Table.Th>
+            <Table.Th>What should be better</Table.Th>
+            <Table.Th>Versions</Table.Th>
+            <Table.Th>State</Table.Th>
+            <Table.Th>Result</Table.Th>
+            <Table.Th>Started</Table.Th>
+          </Table.Tr>
+        </Table.Thead>
+        <Table.Tbody>
+          {sessions.map((s) => (
+            <Table.Tr key={s.id}>
+              <Table.Td>
+                <Anchor component={Link} to={`/improvements/${s.id}`} size="sm">
+                  {s.tool_id}
+                </Anchor>
+              </Table.Td>
+              <Table.Td maw={320}>
+                <Text size="sm" lineClamp={2}>
+                  {s.request}
+                </Text>
+              </Table.Td>
+              <Table.Td>
+                {s.base_version}
+                {bestAttempt(s)?.version ? ` → ${bestAttempt(s)!.version}` : ""}
+              </Table.Td>
+              <Table.Td>
+                <StateBadge session={s} />
+              </Table.Td>
+              <Table.Td>
+                {s.result ? (
+                  <Group gap="xs" wrap="nowrap">
+                    <ResultBadge kind={s.result.kind} />
+                    {s.result.final_check && (
+                      <Text size="sm">
+                        {percent(s.result.final_check.before)} → {percent(s.result.final_check.after)}
+                      </Text>
+                    )}
+                  </Group>
+                ) : (
+                  "–"
+                )}
+              </Table.Td>
+              <Table.Td>{timeAgo(s.created_at)}</Table.Td>
+            </Table.Tr>
+          ))}
+        </Table.Tbody>
+      </Table>
+    </Table.ScrollContainer>
+  );
+}
+
+/** Guided improvement's sessions (any tool), then the planted-bug loop's rounds (tools that find bugs). */
 export function ExperimentsPage() {
   const experiments = useExperiments();
+  const improvements = useImprovements();
   return (
     <>
       <PageHeader
         title="Experiments"
-        description="The improvement loop: the improver proposes better instructions from a tool's mistakes, the candidate is scored on the practice cases, and the gate compares it with the live version. You decide."
+        description="Making tools better, with the evidence for it. Nothing goes live unless you promote it."
       />
       <Stack gap="lg">
+        <Stack gap="sm">
+          <Group justify="space-between">
+            <div>
+              <Title order={3}>Guided improvement</Title>
+              <Text size="sm" c="dimmed">
+                For any tool: say what it should do better, check the tests, and compare its answers before and after.
+              </Text>
+            </div>
+            <Button component={Link} to="/tools" variant="light">
+              Pick a tool to improve
+            </Button>
+          </Group>
+          <QueryState query={improvements}>{(list) => <SessionsTable sessions={list} />}</QueryState>
+        </Stack>
+        <div>
+          <Title order={3}>Planted-bug rounds</Title>
+          <Text size="sm" c="dimmed">
+            For tools that find bugs: the improver works from the bugs a tool missed, and a gate compares the candidate with the live version.
+          </Text>
+        </div>
         <StartRound />
         <QueryState query={experiments}>{(list) => <RoundsTable experiments={list} />}</QueryState>
       </Stack>

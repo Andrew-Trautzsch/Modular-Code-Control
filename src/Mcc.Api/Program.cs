@@ -73,6 +73,8 @@ builder.Services.AddSingleton<Mcc.Api.Evaluations.EvaluationLauncher>();
 builder.Services.AddHostedService(services => services.GetRequiredService<Mcc.Api.Evaluations.EvaluationLauncher>());
 builder.Services.AddSingleton<Mcc.Api.Evaluations.ExperimentRunner>();
 builder.Services.AddHostedService(services => services.GetRequiredService<Mcc.Api.Evaluations.ExperimentRunner>());
+builder.Services.AddSingleton<Mcc.Api.Evaluations.GuidedImprovementRunner>();
+builder.Services.AddHostedService(services => services.GetRequiredService<Mcc.Api.Evaluations.GuidedImprovementRunner>());
 builder.Services.AddOpenApi();
 
 // Responses use the same snake_case JSON as telemetry.
@@ -126,6 +128,7 @@ api.MapSettingsEndpoints();
 api.MapWatchesEndpoints();
 api.MapEvaluationsEndpoints();
 api.MapExperimentsEndpoints();
+api.MapImprovementsEndpoints();
 
 app.Run();
 

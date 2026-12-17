@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "guided-improver output",
+  "type": "object",
+  "required": ["skill_md", "changes", "summary"],
+  "additionalProperties": false,
+  "properties": {
+    "skill_md": { "type": "string", "minLength": 1, "description": "The complete new SKILL.md, frontmatter included." },
+    "changes": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Each change made to the instructions, the goal it's for, and why.",
+      "items": {
+        "type": "object",
+        "required": ["what", "why", "goal"],
+        "additionalProperties": false,
+        "properties": {
+          "what": { "type": "string", "minLength": 1, "description": "What was added, removed, or reworded." },
+          "why": { "type": "string", "minLength": 1, "description": "What it should fix, in general terms." },
+          "goal": { "type": "string", "pattern": "^(g[1-4]|general)$", "description": "The goal it's for, or 'general'." }
+        }
+      }
+    },
+    "summary": { "type": "string", "minLength": 1, "description": "What should be better now, and what the change might risk." }
+  }
+}

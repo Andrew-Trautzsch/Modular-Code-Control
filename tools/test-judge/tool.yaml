@@ -1,0 +1,14 @@
+# The test judge (milestone 7, ADR-0011): decides whether one answer meets a test's expectations. It isn't told which
+# version of a tool answered, or that versions are compared. Everything is in the task.
+id: test-judge
+version: 1.0.0
+description: Passes or fails one answer on each of a test's expectations, quoting the evidence.
+model: claude-sonnet-5-5
+abilities: []
+inputs: [task]
+output:
+  format: json
+  schema: output.schema.json
+budget:
+  max_turns: 3
+  timeout_seconds: 300

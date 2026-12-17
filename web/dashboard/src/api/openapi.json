@@ -2354,10 +2354,772 @@
           }
         }
       }
+    },
+    "/api/improvements": {
+      "get": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "Every guided improvement session, newest first, promoted or not",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ImprovementSession"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "Start improving a tool: the test writer turns the request into tests, which then wait for approval",
+        "description": "Uses the Settings page\u0027s Claude account: one run of the test writer now, and the rest once the tests are approved. One open session per tool.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartImprovementRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImprovementSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/improvements/{id}": {
+      "get": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "A session with its tests, what\u0027s wrong with them, and every version\u0027s scores so far",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImprovementDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/improvements/{id}/tests/{testId}/answers": {
+      "get": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "Every version\u0027s answers to one test, with the verdicts",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "testId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ImprovementAnswer"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/improvements/{id}/prompts/{name}": {
+      "get": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "What the test writer (\u0060writer\u0060) or the improver (\u0060attempt-1\u0060 to \u0060attempt-3\u0060) was told",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImprovementPrompt"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/improvements/{id}/tests": {
+      "put": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "Replace the tests before approving them; what\u0027s still wrong with them is in \u0060test_problems\u0060",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuidedTestSet"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImprovementDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/improvements/{id}/approve": {
+      "post": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "Lock the tests and start: score the current version, improve, and run the final check",
+        "description": "Spends the Claude plan of the Settings page\u0027s account: at most 120 tool runs with a full set of tests, and as many verdicts.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImprovementSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/improvements/{id}/resume": {
+      "post": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "Continue a stopped or failed session with the current Claude account; nothing that\u0027s done runs again",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImprovementSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/improvements/{id}/stop": {
+      "post": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "Stop what\u0027s running; what\u0027s finished is kept",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImprovementSession"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/improvements/{id}/overrule": {
+      "post": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "Correct a verdict and work the result out again; \u0060judge_result\u0060 keeps the one without corrections",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OverruleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImprovementDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/improvements/{id}/versions": {
+      "post": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "Score another version on the session\u0027s tests, for comparison: an existing one, or the old instructions with the guidance pasted on",
+        "description": "Spends the Claude plan of the Settings page\u0027s account: 40 tool runs with a full set of tests, and as many verdicts. Doesn\u0027t change the session\u0027s result.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScoreVersionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImprovementSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/improvements/{id}/promote": {
+      "post": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "Make the best attempt live",
+        "description": "Like promoting in the tool editor: with GitHub delivery set up, first opens a pull request updating the tool\u0027s folder. Refused (409) when it did no better, or when the live version has changed since.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImprovementSession"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/improvements/{id}/reject": {
+      "post": {
+        "tags": [
+          "Mcc.Api"
+        ],
+        "summary": "Close a session without changing the tool; its candidates are retired",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImprovementSession"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AgentRun": {
+        "required": [
+          "agent",
+          "run_id",
+          "problem",
+          "input_tokens",
+          "output_tokens",
+          "cost_usd"
+        ],
+        "type": "object",
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "run_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "problem": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "input_tokens": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "output_tokens": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "cost_usd": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "AnswerCheck": {
+        "required": [
+          "expectation_id",
+          "passed",
+          "overruled",
+          "evidence",
+          "reason",
+          "by_code"
+        ],
+        "type": "object",
+        "properties": {
+          "expectation_id": {
+            "type": "string"
+          },
+          "passed": {
+            "type": "boolean"
+          },
+          "overruled": {
+            "type": "boolean"
+          },
+          "evidence": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "by_code": {
+            "type": "boolean"
+          }
+        }
+      },
       "ApiError": {
         "required": [
           "path",
@@ -2436,6 +3198,21 @@
           "false_alarms_per_case": {
             "type": "number",
             "format": "double"
+          }
+        }
+      },
+      "BrokenExpectation": {
+        "required": [
+          "test_id",
+          "expectation_id"
+        ],
+        "type": "object",
+        "properties": {
+          "test_id": {
+            "type": "string"
+          },
+          "expectation_id": {
+            "type": "string"
           }
         }
       },
@@ -2708,6 +3485,67 @@
             "format": "date-time"
           }
         }
+      },
+      "ComparedVersion": {
+        "required": [
+          "version",
+          "version_id",
+          "content_hash",
+          "kind",
+          "state",
+          "error",
+          "result"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "version_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "content_hash": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ComparedVersionKind"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ComparedVersionState"
+          },
+          "error": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "result": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GuidedResult"
+              }
+            ]
+          }
+        }
+      },
+      "ComparedVersionKind": {
+        "enum": [
+          "existing",
+          "pasted_guidance"
+        ]
+      },
+      "ComparedVersionState": {
+        "enum": [
+          "queued",
+          "scoring",
+          "done",
+          "stopped",
+          "failed"
+        ]
       },
       "ComparisonVerdict": {
         "enum": [
@@ -3042,6 +3880,61 @@
             "type": "integer",
             "format": "int32",
             "default": 1
+          }
+        }
+      },
+      "Expectation": {
+        "required": [
+          "id",
+          "text",
+          "check"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "check": {
+            "$ref": "#/components/schemas/ExpectationCheck"
+          },
+          "value": {
+            "type": "string",
+            "default": ""
+          }
+        }
+      },
+      "ExpectationCheck": {
+        "enum": [
+          "judge",
+          "contains",
+          "not_contains",
+          "max_words",
+          "min_words",
+          "file_changed",
+          "file_unchanged"
+        ]
+      },
+      "ExpectationScore": {
+        "required": [
+          "id",
+          "passed",
+          "runs"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "passed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "runs": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -3634,6 +4527,198 @@
           }
         }
       },
+      "GuidedChange": {
+        "required": [
+          "what",
+          "why",
+          "goal"
+        ],
+        "type": "object",
+        "properties": {
+          "what": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          },
+          "goal": {
+            "type": "string"
+          }
+        }
+      },
+      "GuidedComparison": {
+        "required": [
+          "tests",
+          "before",
+          "after",
+          "difference",
+          "up",
+          "down",
+          "same"
+        ],
+        "type": "object",
+        "properties": {
+          "tests": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "before": {
+            "type": "number",
+            "format": "double"
+          },
+          "after": {
+            "type": "number",
+            "format": "double"
+          },
+          "difference": {
+            "$ref": "#/components/schemas/Estimate"
+          },
+          "up": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "down": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "same": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "GuidedResult": {
+        "required": [
+          "kind",
+          "reason",
+          "final_check",
+          "broken"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/GuidedResultKind"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "final_check": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GuidedComparison"
+              }
+            ]
+          },
+          "broken": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrokenExpectation"
+            }
+          }
+        }
+      },
+      "GuidedResultKind": {
+        "enum": [
+          "improved",
+          "looks_better",
+          "not_better"
+        ]
+      },
+      "GuidedTest": {
+        "required": [
+          "id",
+          "goal",
+          "title",
+          "task",
+          "files",
+          "changed_files",
+          "expectations"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "goal": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "task": {
+            "type": "string"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestFile"
+            }
+          },
+          "changed_files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestFile"
+            }
+          },
+          "expectations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Expectation"
+            }
+          }
+        }
+      },
+      "GuidedTestScore": {
+        "required": [
+          "test_id",
+          "score",
+          "expectations"
+        ],
+        "type": "object",
+        "properties": {
+          "test_id": {
+            "type": "string"
+          },
+          "score": {
+            "type": "number",
+            "format": "double"
+          },
+          "expectations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExpectationScore"
+            }
+          }
+        }
+      },
+      "GuidedTestSet": {
+        "required": [
+          "goals",
+          "tests"
+        ],
+        "type": "object",
+        "properties": {
+          "goals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestGoal"
+            }
+          },
+          "tests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GuidedTest"
+            }
+          },
+          "notes": {
+            "type": "string",
+            "default": ""
+          }
+        }
+      },
       "HealthStatus": {
         "required": [
           "status",
@@ -3646,6 +4731,490 @@
           },
           "database": {
             "type": "string"
+          }
+        }
+      },
+      "ImprovementAgents": {
+        "required": [
+          "writer",
+          "improver",
+          "judge"
+        ],
+        "type": "object",
+        "properties": {
+          "writer": {
+            "type": "string"
+          },
+          "improver": {
+            "type": "string"
+          },
+          "judge": {
+            "type": "string"
+          }
+        }
+      },
+      "ImprovementAnswer": {
+        "required": [
+          "answer_key",
+          "version",
+          "repeat",
+          "run_id",
+          "succeeded",
+          "errors",
+          "output",
+          "changed_files",
+          "diff",
+          "checks"
+        ],
+        "type": "object",
+        "properties": {
+          "answer_key": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "repeat": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "run_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "succeeded": {
+            "type": "boolean"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "output": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "changed_files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "diff": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnswerCheck"
+            }
+          }
+        }
+      },
+      "ImprovementAttempt": {
+        "required": [
+          "number",
+          "version",
+          "version_id",
+          "content_hash",
+          "skill_md",
+          "changes",
+          "summary",
+          "problems",
+          "practice_score"
+        ],
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "content_hash": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "skill_md": {
+            "type": "string"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GuidedChange"
+            }
+          },
+          "summary": {
+            "type": "string"
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "practice_score": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "ImprovementDetail": {
+        "required": [
+          "session",
+          "current_skill",
+          "tests",
+          "groups",
+          "test_problems",
+          "scores",
+          "corrections",
+          "usage"
+        ],
+        "type": "object",
+        "properties": {
+          "session": {
+            "$ref": "#/components/schemas/ImprovementSession"
+          },
+          "current_skill": {
+            "type": "string"
+          },
+          "tests": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GuidedTestSet"
+              }
+            ]
+          },
+          "groups": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "$ref": "#/components/schemas/TestGroup"
+            }
+          },
+          "test_problems": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "scores": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VersionScores"
+            }
+          },
+          "corrections": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/ImprovementUsage"
+          }
+        }
+      },
+      "ImprovementProgress": {
+        "required": [
+          "total",
+          "done",
+          "current"
+        ],
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "done": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "current": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ImprovementPrompt": {
+        "required": [
+          "text"
+        ],
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "ImprovementSession": {
+        "required": [
+          "id",
+          "tool_id",
+          "base_version",
+          "base_version_id",
+          "base_content_hash",
+          "model",
+          "request",
+          "guidance",
+          "runs_commands",
+          "agents",
+          "state",
+          "approved_at",
+          "attempts",
+          "best_attempt",
+          "result",
+          "judge_result",
+          "compared",
+          "agent_runs",
+          "progress",
+          "plan_usage",
+          "plan_usage_at_start",
+          "paused_until",
+          "reason",
+          "pull_request_url",
+          "pause_at_five_hour",
+          "pause_at_seven_day",
+          "concurrency",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tool_id": {
+            "type": "string"
+          },
+          "base_version": {
+            "type": "string"
+          },
+          "base_version_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "base_content_hash": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "request": {
+            "type": "string"
+          },
+          "guidance": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "runs_commands": {
+            "type": "boolean"
+          },
+          "agents": {
+            "$ref": "#/components/schemas/ImprovementAgents"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ImprovementState"
+          },
+          "approved_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "attempts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImprovementAttempt"
+            }
+          },
+          "best_attempt": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "result": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GuidedResult"
+              }
+            ]
+          },
+          "judge_result": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GuidedResult"
+              }
+            ]
+          },
+          "compared": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComparedVersion"
+            }
+          },
+          "agent_runs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentRun"
+            }
+          },
+          "progress": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ImprovementProgress"
+              }
+            ]
+          },
+          "plan_usage": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PlanUsage"
+              }
+            ]
+          },
+          "plan_usage_at_start": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PlanUsage"
+              }
+            ]
+          },
+          "paused_until": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pull_request_url": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pause_at_five_hour": {
+            "type": "number",
+            "format": "double"
+          },
+          "pause_at_seven_day": {
+            "type": "number",
+            "format": "double"
+          },
+          "concurrency": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ImprovementState": {
+        "enum": [
+          "queued",
+          "writing_tests",
+          "waiting_for_approval",
+          "scoring_current",
+          "improving",
+          "final_check",
+          "ready",
+          "already_good",
+          "promoted",
+          "rejected",
+          "stopped",
+          "failed"
+        ]
+      },
+      "ImprovementUsage": {
+        "required": [
+          "tool_runs",
+          "verdicts",
+          "input_tokens",
+          "output_tokens",
+          "cost_usd"
+        ],
+        "type": "object",
+        "properties": {
+          "tool_runs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "verdicts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "input_tokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "output_tokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "cost_usd": {
+            "type": "number",
+            "format": "double"
           }
         }
       },
@@ -4335,6 +5904,31 @@
           "verdict",
           null
         ]
+      },
+      "OverruleRequest": {
+        "required": [
+          "answer_key",
+          "expectation_id",
+          "passed"
+        ],
+        "type": "object",
+        "properties": {
+          "answer_key": {
+            "type": "string"
+          },
+          "expectation_id": {
+            "type": "string"
+          },
+          "passed": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
       },
       "PlanUsage": {
         "type": "object",
@@ -5065,6 +6659,21 @@
           }
         }
       },
+      "ScoreVersionRequest": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "paste_guidance": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
       "SetGitHubClientIdRequest": {
         "required": [
           "client_id"
@@ -5194,6 +6803,42 @@
           }
         }
       },
+      "StartImprovementRequest": {
+        "required": [
+          "tool_id",
+          "request"
+        ],
+        "type": "object",
+        "properties": {
+          "tool_id": {
+            "type": "string"
+          },
+          "request": {
+            "type": "string"
+          },
+          "guidance": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pause_at_five_hour": {
+            "type": "number",
+            "format": "double",
+            "default": 0.9
+          },
+          "pause_at_seven_day": {
+            "type": "number",
+            "format": "double",
+            "default": 0.9
+          },
+          "concurrency": {
+            "type": "integer",
+            "format": "int32",
+            "default": 4
+          }
+        }
+      },
       "StartRunRequest": {
         "required": [
           "instance_id"
@@ -5291,6 +6936,46 @@
             ]
           }
         }
+      },
+      "TestFile": {
+        "required": [
+          "path",
+          "content"
+        ],
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "deleted": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "TestGoal": {
+        "required": [
+          "id",
+          "text"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "TestGroup": {
+        "enum": [
+          "practice",
+          "final_check"
+        ]
       },
       "ToolAbility": {
         "enum": [
@@ -6193,6 +7878,40 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "VersionScores": {
+        "required": [
+          "version",
+          "practice",
+          "final_check",
+          "tests"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "practice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "final_check": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "tests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GuidedTestScore"
+            }
           }
         }
       },

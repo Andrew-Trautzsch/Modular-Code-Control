@@ -289,13 +289,13 @@ public static partial class Improvement
 
     private static string Points(double share) => string.Create(CultureInfo.InvariantCulture, $"{share * 100:+0.0;-0.0;0.0} points");
 
-    private static string? FrontmatterName(string skill)
+    internal static string? FrontmatterName(string skill)
     {
         var m = NameLine().Match(skill);
         return m.Success ? m.Groups[1].Value.Trim() : null;
     }
 
-    private static ulong Rank(int seed, string key) =>
+    internal static ulong Rank(int seed, string key) =>
         BitConverter.ToUInt64(SHA256.HashData(Encoding.UTF8.GetBytes($"{seed}:{key}")), 0);
 
     private static string Cut(string text, int maxLines)
