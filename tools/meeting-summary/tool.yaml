@@ -1,0 +1,13 @@
+# A tool that has nothing to do with code: it shows that MCC's tools, pipelines, and guided improvement work for any
+# kind of work (ADR-0011). Give it the notes as the task.
+id: meeting-summary
+version: 1.3.0
+description: Turns rough meeting notes into a short summary.
+model: haiku
+abilities: []                   # everything is in the task
+inputs: [task]
+output:
+  format: text
+budget:
+  max_turns: 2
+  timeout_seconds: 180
