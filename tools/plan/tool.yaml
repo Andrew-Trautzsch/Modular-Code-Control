@@ -1,0 +1,13 @@
+# Example tool: in the dev-feature pipeline it continues discover's conversation, so it already knows the code.
+# On its own (or after a pipe) it can read the repository itself.
+id: plan
+version: 1.1.0
+description: Turns a task into a short, step-by-step plan of which files to change and how, and how to check the result.
+model: sonnet                   # used when it starts a fresh agent; continuing a conversation keeps that one's model
+abilities: [read]
+inputs: [task]
+output:
+  format: text
+budget:
+  max_turns: 20
+  timeout_seconds: 600
