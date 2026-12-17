@@ -12,6 +12,11 @@ public sealed record TestGoal(string Id, string Text);
 /// <param name="Deleted">For a changed file: the change deletes it.</param>
 public sealed record TestFile(string Path, string Content, bool Deleted = false);
 
+/// <summary>A made-up past commit of a test's project, for tools that look at its git history.</summary>
+/// <param name="Date">When it was made, as <c>2025-03-14</c>.</param>
+/// <param name="Files">The files it changed, with their whole content after it.</param>
+public sealed record PastCommit(string Message, string Date, IReadOnlyList<TestFile> Files);
+
 /// <summary>How an expectation is checked: by the test judge, or by code.</summary>
 public enum ExpectationCheck
 {
@@ -31,18 +36,47 @@ public sealed record Expectation(string Id, string Text, ExpectationCheck Check,
 
 /// <summary>A small made-up situation with what a good answer to it does.</summary>
 /// <param name="Goal">The goal it tests, or <see cref="KeepGoal"/>: something the tool already does and must not lose.</param>
+/// <param name="Files">The project's files, in its first commit.</param>
 /// <param name="ChangedFiles">For tools that review a change: the files it touches, with their whole new content.</param>
+/// <param name="History">Commits made after the first one, oldest first. The change under review comes on top of them.</param>
+/// <param name="Needs">The new permissions (<see cref="GuidedTestSet.Permissions"/>) without which the tool can't pass it.</param>
 public sealed record GuidedTest(
     string Id, string Goal, string Title, string Task, IReadOnlyList<TestFile> Files, IReadOnlyList<TestFile> ChangedFiles,
-    IReadOnlyList<Expectation> Expectations)
+    IReadOnlyList<Expectation> Expectations, IReadOnlyList<PastCommit>? History = null, IReadOnlyList<string>? Needs = null)
 {
     public const string KeepGoal = "keep";
+
+    /// <summary>The project's files before the change: the first commit's, with the later commits on top.</summary>
+    public IReadOnlyList<TestFile> FilesBefore()
+    {
+        var files = Files.DistinctBy(f => f.Path).ToDictionary(f => f.Path, StringComparer.Ordinal);
+        foreach (var file in (History ?? []).SelectMany(c => c.Files))
+        {
+            if (file.Deleted)
+            {
+                files.Remove(file.Path);
+            }
+            else
+            {
+                files[file.Path] = file;
+            }
+        }
+
+        return [.. files.Values];
+    }
+
+    /// <summary>Every file the test has anywhere, for checks on names and sizes.</summary>
+    public IEnumerable<TestFile> AllFiles() => Files.Concat((History ?? []).SelectMany(c => c.Files)).Concat(ChangedFiles);
 
     public bool IsKeep() => Goal == KeepGoal;
 }
 
 /// <summary>What the test writer wrote, or what the person approved.</summary>
-public sealed record GuidedTestSet(IReadOnlyList<TestGoal> Goals, IReadOnlyList<GuidedTest> Tests, string Notes = "")
+/// <param name="RuleChanges">Rules of the current instructions that the request replaces.</param>
+/// <param name="Permissions">What the tool would have to be allowed. Once approved: what was allowed.</param>
+public sealed record GuidedTestSet(
+    IReadOnlyList<TestGoal> Goals, IReadOnlyList<GuidedTest> Tests, string Notes = "", IReadOnlyList<RuleChange>? RuleChanges = null,
+    IReadOnlyList<ToolPermission>? Permissions = null)
 {
     /// <summary>Refuses missing and null parts, which would otherwise only fail once the tests run.</summary>
     private static readonly JsonSerializerOptions Strict = CreateStrict();
@@ -55,7 +89,9 @@ public sealed record GuidedTestSet(IReadOnlyList<TestGoal> Goals, IReadOnlyList<
         try
         {
             var set = JsonSerializer.Deserialize<GuidedTestSet>(json, Strict) ?? throw new EvaluationException("there are no tests");
-            return set.Goals.Contains(null!) || set.Tests.Contains(null!) || set.Tests.Any(t => t.Files.Contains(null!) || t.ChangedFiles.Contains(null!) || t.Expectations.Contains(null!))
+            return set.Goals.Contains(null!) || set.Tests.Contains(null!) || (set.RuleChanges ?? []).Contains(null!) || (set.Permissions ?? []).Contains(null!)
+                || set.Tests.Any(t => t.Files.Contains(null!) || t.ChangedFiles.Contains(null!) || t.Expectations.Contains(null!)
+                    || (t.History ?? []).Any(c => c is null || c.Files.Contains(null!)))
                 ? throw new EvaluationException("a list in the tests has an empty entry")
                 : set;
         }
@@ -94,6 +130,8 @@ public static class GuidedTestRules
 
     private const int MaxFileLength = 40_000;
 
+    private const int MaxCommits = 10;
+
     /// <summary>Files that set up git or Claude Code: in a test, they could change how the agent runs.</summary>
     private static readonly string[] SetupNames = [".git", ".gitmodules", ".gitattributes", ".claude", ".mcp.json", "CLAUDE.md", "CLAUDE.local.md"];
 
@@ -127,9 +165,12 @@ public static class GuidedTestRules
         }
 
         var goals = set.Goals.Select(g => g.Id).Append(GuidedTest.KeepGoal).ToHashSet(StringComparer.Ordinal);
+        problems.AddRange(ToolPermissions.Problems(set, tool));
         foreach (var test in set.Tests)
         {
-            problems.AddRange(Problems(test, goals, tool).Select(p => $"test {test.Id}: {p}"));
+            // A test that needs a permission is for the tool as it would be with it.
+            var allowed = ToolPermissions.With(tool, (set.Permissions ?? []).Where(p => (test.Needs ?? []).Contains(p.Id)));
+            problems.AddRange(Problems(test, goals, allowed).Select(p => $"test {test.Id}: {p}"));
         }
 
         var groups = Groups(set.Tests, Guid.Empty).Values.ToList();
@@ -185,17 +226,46 @@ public static class GuidedTestRules
             yield return $"{tool.Id} reviews a change, and this test changes no file";
         }
 
-        if (test.Files.Count + test.ChangedFiles.Count > MaxFiles)
+        if (test.AllFiles().Count() > MaxFiles)
         {
             yield return $"it has more than {MaxFiles} files";
         }
 
-        foreach (var path in Repeated(test.Files.Select(f => f.Path)).Concat(Repeated(test.ChangedFiles.Select(f => f.Path))))
+        var history = test.History ?? [];
+        if (history.Count > MaxCommits)
+        {
+            yield return $"it has more than {MaxCommits} past commits";
+        }
+
+        var last = DateOnly.MinValue;
+        foreach (var commit in history)
+        {
+            if (string.IsNullOrWhiteSpace(commit.Message))
+            {
+                yield return "a past commit has no message";
+            }
+
+            if (!TryDate(commit.Date, out var date))
+            {
+                yield return $"'{commit.Date}' isn't a date like 2025-03-14";
+            }
+            else if (date < last)
+            {
+                yield return "its past commits aren't in order, oldest first";
+            }
+            else
+            {
+                last = date;
+            }
+        }
+
+        foreach (var path in Repeated(test.Files.Select(f => f.Path)).Concat(Repeated(test.ChangedFiles.Select(f => f.Path)))
+            .Concat(history.SelectMany(c => Repeated(c.Files.Select(f => f.Path)))))
         {
             yield return $"{path} is listed twice";
         }
 
-        foreach (var file in test.Files.Concat(test.ChangedFiles))
+        foreach (var file in test.AllFiles())
         {
             if (PathProblem(file.Path) is { } problem)
             {
@@ -229,7 +299,7 @@ public static class GuidedTestRules
 
     private static bool ChangesSomething(GuidedTest test)
     {
-        var before = test.Files.DistinctBy(f => f.Path).ToDictionary(f => f.Path, f => f.Content, StringComparer.Ordinal);
+        var before = test.FilesBefore().ToDictionary(f => f.Path, f => f.Content, StringComparer.Ordinal);
         return test.ChangedFiles.Any(f => f.Deleted ? before.ContainsKey(f.Path) : !before.TryGetValue(f.Path, out var old) || old != f.Content);
     }
 
@@ -254,6 +324,9 @@ public static class GuidedTestRules
                 return null;
         }
     }
+
+    internal static bool TryDate(string value, out DateOnly date) =>
+        DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out date) && date.Year is >= 1990 and <= 2100;
 
     internal static bool TryWords(string value, out int words) =>
         int.TryParse(value.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out words) && words > 0;

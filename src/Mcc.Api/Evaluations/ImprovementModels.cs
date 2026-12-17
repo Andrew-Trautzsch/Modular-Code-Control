@@ -18,6 +18,10 @@ public sealed record StartImprovementRequest(
 /// <param name="PasteGuidance">Make the version: the old instructions with the owner's words pasted onto the end.</param>
 public sealed record ScoreVersionRequest(string? Version = null, bool PasteGuidance = false);
 
+/// <summary>Approve the tests.</summary>
+/// <param name="Permissions">Ids of the new permissions the person allows. Tests that need another one are left out.</param>
+public sealed record ApproveTestsRequest(IReadOnlyList<string>? Permissions = null);
+
 /// <summary>Correct one verdict. The original is kept, and results are given with and without corrections.</summary>
 public sealed record OverruleRequest(string AnswerKey, string ExpectationId, bool Passed, string? Note = null);
 
@@ -87,7 +91,8 @@ public sealed record ComparedVersion(
 public sealed record ImprovementProgress(int Total, int Done, string? Current);
 
 /// <summary>One tool being improved from its owner's guidance (ADR-0011 §1), kept in <c>benchmark/data/improvements/</c>.</summary>
-/// <param name="RunsCommands">The tool can run commands, which then run on this computer: shown when approving the tests.</param>
+/// <param name="RunsCommands">The tool can already run commands, which then run on this computer: shown when approving the tests.</param>
+/// <param name="Permissions">New permissions the person allowed. Every new version of the session gets them.</param>
 /// <param name="BestAttempt">The number of the attempt that went to the final check.</param>
 /// <param name="Result">With the person's corrections, if there are any. This one decides whether it can be promoted.</param>
 /// <param name="JudgeResult">As the judge and the code checks decided it, without corrections.</param>
@@ -95,7 +100,8 @@ public sealed record ImprovementProgress(int Total, int Done, string? Current);
 /// <param name="Reason">Why it's paused, stopped, failed, or had nothing to improve.</param>
 public sealed record ImprovementSession(
     Guid Id, string ToolId, string BaseVersion, Guid BaseVersionId, string BaseContentHash, string Model, string Request, string? Guidance,
-    bool RunsCommands, ImprovementAgents Agents, ImprovementState State, DateTimeOffset? ApprovedAt, IReadOnlyList<ImprovementAttempt> Attempts,
+    bool RunsCommands, ImprovementAgents Agents, ImprovementState State, DateTimeOffset? ApprovedAt, IReadOnlyList<ToolPermission> Permissions,
+    IReadOnlyList<ImprovementAttempt> Attempts,
     int? BestAttempt, GuidedResult? Result, GuidedResult? JudgeResult, IReadOnlyList<ComparedVersion> Compared, IReadOnlyList<AgentRun> AgentRuns,
     ImprovementProgress? Progress, PlanUsage? PlanUsage, PlanUsage? PlanUsageAtStart, DateTimeOffset? PausedUntil, string? Reason,
     string? PullRequestUrl, double PauseAtFiveHour, double PauseAtSevenDay, int Concurrency, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt)

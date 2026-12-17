@@ -101,6 +101,7 @@ What's there so far:
   - **Report files** for the paper: `mcc eval report` rebuilds `benchmark/reports/<suite>/<model>/` (Markdown and JSON, numbers and case IDs only); `mcc eval compare <tool>@<A> <tool>@<B> [--group heldout]` writes a comparison.
 - **Guided improvement** (milestone 7, for any tool that doesn't need GitHub data): press **Improve…** on a tool's page and say what it should do better.
   - **Check the tests.** MCC turns your words into goals and 20 small tests. Edit or remove any that miss the point, then approve them. This is the only time it stops to ask.
+  - **Rules and permissions.** The same page lists the tool's current rules that your request replaces, and anything new the tool would need: changing files, or running named commands such as `git log`. Nothing new is allowed until you tick it. Tests that need something you don't allow are left out. What you allowed is shown again before Promote.
   - **It then runs by itself:** it tests the current version, rewrites the instructions up to 3 times, and checks the best attempt on tests the improver never saw. **Stop** and **Resume** any time; it pauses by itself when the Claude plan is nearly used up.
   - **See the result:** *improved*, *looks better* (could be chance), or *not better*; every attempt's `SKILL.md` side by side with the reasons for each change; and each test's answers before and after. Correct a check you disagree with, and the result is worked out again.
   - **Promote** (opens a PR first when delivery is set up) or **Reject**. The live tool doesn't change until you promote.
@@ -161,7 +162,7 @@ dotnet run --project src/Mcc.Api       # http://localhost:5191, applies migratio
 | `POST /api/experiments/{id}/promote`, `/reject` | Make a candidate that passed the gate live (a PR first when delivery is set up; 409 otherwise), or retire it. |
 | `GET /api/improvements`, `GET /api/improvements/{id}` | Guided improvement sessions (ADR-0011): the tests and what's wrong with them, every attempt's `SKILL.md` with its reasons, each version's scores, the result, and the usage. |
 | `POST /api/improvements` | Start improving any tool that doesn't need GitHub data (`{ tool_id, request, guidance? }`): the test writer writes 20 tests, which wait for approval. Spends the Settings page's Claude plan. One open session per tool. |
-| `PUT /api/improvements/{id}/tests`, `POST …/approve` | Edit or remove tests, then lock them and start: at most 120 tool runs and as many verdicts. |
+| `PUT /api/improvements/{id}/tests`, `POST …/approve` | Edit or remove tests, then lock them and start (`{ permissions?: [ids] }`, the new permissions you allow; none by default): at most 120 tool runs and as many verdicts. |
 | `POST /api/improvements/{id}/stop`, `/resume` | Stop, and continue later (also after the API stopped) without repeating what's done. |
 | `GET /api/improvements/{id}/tests/{testId}/answers`, `GET …/prompts/{name}` | Every version's answers to a test with the verdicts; what the test writer (`writer`) or the improver (`attempt-1`…) was told. |
 | `POST /api/improvements/{id}/overrule` | Correct a verdict; the result is given with and without corrections. |
@@ -170,8 +171,9 @@ dotnet run --project src/Mcc.Api       # http://localhost:5191, applies migratio
 | `GET /api/runs/{id}` | One run with its tool runs, skipped tools, findings, and outputs, plus the pipeline version it used (matched by `instance_hash`) and the watch that started it, if one did (`watch`). For pipelines v2 runs also its `task`, its `changes` (workspace, files, diff), and for each tool run its car (`stage`), step, relation, session id, abilities, output format, answer (`output`), denied tools, and changed files; null for older runs. |
 | `GET /api/instances` | Every instance, most recently active first, with its run count and latest run |
 | `GET /api/instances/{id}` | One instance: runs by outcome (succeeded, partial, failed, running), total findings and cost, and its 50 most recent runs |
-| `GET /api/tools` | Tools and every version seen, whether each version's content has arrived, and what it is (`about`: description, model, abilities, output format, from its `tool.yaml`) |
+| `GET /api/tools` | Tools and every version seen, whether each version's content has arrived, and what it is (`about`: description, model, abilities, commands, output format, from its `tool.yaml`) |
 | `GET /api/tools/{toolId}` | One tool: every version with its full content and usage (tool runs, invalid outputs, findings, last used) |
+| `GET /api/tools/{toolId}/pipelines` | The published pipelines whose latest version uses the tool, in a step or as a track |
 | `GET /api/tools/{toolId}/versions/{versionId}` | One version and the runs that used it |
 | `GET /api/tools/{toolId}/versions/{versionId}/files` | Every file of one version (`complete: false` when rebuilt from a run's snapshot) |
 | `POST /api/tools/publish` | Stores one tool package (`{ files: [{ path, content, encoding }] }`) and makes it the tool's live version. Validated like `mcc validate`; 400 lists every problem. Publishing the same content again changes nothing; different content under an already published version is refused with 409 (bump the version). |
@@ -291,7 +293,7 @@ cars:
 The full format, with every setting and rule, is in [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) §7.1 and [ADR-0008](docs/adr/0008-pipelines-v2.md). The old `stages:` format isn't read any more; `mcc` says so when it meets one.
 
 **What runs change.**
-- **In place (the default):** agents with `edit` or `run` abilities change files in the folder the pipeline runs in, as an agent in your editor would. They never commit; the default track tells them not to.
+- **In place (the default):** agents with `edit` or `run` abilities change files in the folder the pipeline runs in, as an agent in your editor would. They never commit; the default track tells them not to. A tool can limit itself to named commands with `commands: [git log, npm test]` in its `tool.yaml` (or in the tool editor); each is allowed with any options, and everything else is refused.
 - **What's recorded:** in a git repository, MCC snapshots the files before the first step and after each step that could change them (without touching your branch, staged changes, or history). `mcc run` then lists the changed files, and each tool run's are in its telemetry.
 - **Looking and undoing:** `mcc diff <run>` shows the changes, and `mcc undo <run>` puts the files back. Undo leaves alone any file you've changed since, and works for about two weeks, until git cleans up the snapshots.
 - **Isolated:** with `workspace: isolated`, the run works in a temporary copy of the repository instead. It starts with your uncommitted changes but not ignored files like dependencies, and your folder isn't touched. `mcc apply <run>` brings the changes in.

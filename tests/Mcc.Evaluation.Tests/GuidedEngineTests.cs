@@ -72,6 +72,33 @@ public sealed class GuidedEngineTests : IDisposable
     }
 
     [Fact]
+    public async Task Past_commits_are_really_in_the_projects_history()
+    {
+        var test = Test("t1") with
+        {
+            Files = [new TestFile("src/a.js", "one\ntwo\n"), new TestFile("old.js", "x\n")],
+            History =
+            [
+                new PastCommit("Change the second line", "2025-03-14", [new TestFile("src/a.js", "one\nTWO\n")]),
+                new PastCommit("Drop \"old\" code", "2025-04-02", [new TestFile("old.js", "", Deleted: true), new TestFile("gone/never.js", "", Deleted: true)]),
+            ],
+            ChangedFiles = [new TestFile("src/a.js", "one\nTWO\nthree\n")],
+        };
+        var folder = Path.Combine(_root, "history");
+
+        await TestFolder.CreateAsync(test, folder, Ct);
+
+        var git = new Mcc.Runner.Git.GitClient(folder);
+        Assert.Equal("2025-02-14 Start\n2025-03-14 Change the second line\n2025-04-02 Drop \"old\" code\n",
+            (await git.RunAsync(["log", "--reverse", "--date=short", "--format=%ad %s"], Ct)).ReplaceLineEndings("\n"));
+        var blame = (await git.RunAsync(["blame", "-s", "--date=short", "HEAD", "--", "src/a.js"], Ct)).ReplaceLineEndings("\n").Split('\n');
+        var second = (await git.RunAsync(["log", "--format=%h", "--abbrev=7", "--grep=second line"], Ct)).Trim();
+        Assert.StartsWith(second, blame[1].TrimStart('^'), StringComparison.Ordinal);
+        Assert.Contains("+three", await git.RunAsync(["diff", "--cached"], Ct), StringComparison.Ordinal);
+        Assert.False(File.Exists(Path.Combine(folder, "old.js")));
+    }
+
+    [Fact]
     public async Task A_reviewer_gets_the_tests_change_including_new_and_deleted_files()
     {
         var test = Test("t1") with

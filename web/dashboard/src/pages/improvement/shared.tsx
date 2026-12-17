@@ -8,6 +8,10 @@ export type Detail = Schemas["ImprovementDetail"];
 export type GuidedTest = Schemas["GuidedTest"];
 export type TestSet = Schemas["GuidedTestSet"];
 export type Expectation = Schemas["Expectation"];
+export type Permission = Schemas["ToolPermission"];
+
+/** The tests that stay when only these new permissions are allowed. */
+export const testsWith = (tests: GuidedTest[], allowed: string[]) => tests.filter((t) => (t.needs ?? []).every((n) => allowed.includes(n)));
 
 export const sessionState: Record<Schemas["ImprovementState"], { color: string; label: string }> = {
   queued: { color: "gray", label: "waiting to start" },

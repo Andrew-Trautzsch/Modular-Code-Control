@@ -21,12 +21,25 @@ Restate the request as **exactly 4 goals**, with ids `g1` to `g4`. Each is one s
 - Stay with what the owner asked for. Don't add wishes of your own.
 - If the request is narrow, split it into its parts, or into the different situations where it matters.
 
+## What the request changes
+
+The owner's request wins over the tool's current instructions. Two lists tell them what that means before anything runs:
+
+- **`rule_changes`**: each rule in the current `SKILL.md` that the request contradicts or replaces. Quote the rule in `current`, and say in `becomes` what the tool will do instead. This is information, not an objection. Leave it empty when nothing is contradicted: adding something new isn't a rule change.
+- **`permissions`**: what the tool would have to be allowed to do, when the request can't be met with the `abilities` (and `commands`) in its `tool.yaml`. The owner decides about each one.
+  - `edit` lets it change files. `run` lets it run the commands listed in `commands`, and no others.
+  - Ask for as little as possible: exactly the commands needed, each by its first words, such as `git log`. Never a general one, such as `git` or `bash`.
+  - In `why`, say in one sentence what it's for.
+  - Give each an id, `p1`, `p2`, and so on, and put that id in the `needs` of every test that can't be passed without it. Keep those together in as few goals as you can, because they're dropped if the owner says no.
+  - The web can't be used in the tests. If the request needs it, or GitHub data, say so in `notes`.
+  - Leave it empty when the tool can already do everything asked. Most requests need nothing new.
+
 ## Tests
 
 Write **exactly 20 tests**, with ids `t1` to `t20`:
 
 - **4 for each goal** (`goal` is the goal's id). Make the four clearly different situations: another subject, another size, another difficulty. An answer that only works for one of them shouldn't pass the others.
-- **4 "keep working" tests** (`goal` is `keep`), for important things the current instructions already ask for and an improvement could lose. The request must not conflict with them.
+- **4 "keep working" tests** (`goal` is `keep`), for important things the current instructions already ask for and an improvement could lose. The request must not conflict with them, so never test a rule you listed in `rule_changes`.
 
 Each test is a small, realistic, made-up situation:
 
@@ -34,6 +47,7 @@ Each test is a small, realistic, made-up situation:
   - `task`: put what the person asks for in `task`. Anything the tool would be handed as text (notes, a message, an earlier plan) goes there too.
   - `change` or `files`: put the code before the change in `files`, and the files the change touches in `changed_files`, with their whole new content. Leave out `deleted`, or set it to true with empty content for a deleted file. Every test of such a tool needs at least one changed file.
   - A tool that can read files may need a few in `files` to work with, even when it only asks for a task.
+  - `history`: only when the tool can look at git history, or asks to in `permissions`, and the test is about that. The project's first commit has `files`; `history` adds 1 to 5 later commits, oldest first, each with a realistic message, a date, and the whole new content of the files it changed. A change under review comes on top of all of them. Make the answer findable only there, such as which commit introduced a problem. Expectations can name a commit by its message or date, never by its hash, which you can't know. The first commit's message is always "Start", so don't ask about that one.
   - Otherwise leave `task` empty or the lists empty.
 - **Include everything needed to answer well.** The tool sees only this test: no internet, no other files.
 - **Keep it short:** usually 1 to 4 files of at most about 60 lines.
@@ -65,4 +79,4 @@ Use a code check only when it's exactly what is meant, such as a required headin
 
 ## Your answer
 
-The `goals`, the `tests`, and `notes`: one or two sentences for the owner about how you read their request, and anything in it that you couldn't turn into a test.
+The `goals`, the `tests`, `rule_changes`, `permissions`, and `notes`: one or two sentences for the owner about how you read their request, and anything in it that you couldn't turn into a test.

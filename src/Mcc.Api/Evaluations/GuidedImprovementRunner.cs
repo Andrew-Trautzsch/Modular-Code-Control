@@ -174,7 +174,7 @@ public sealed class GuidedImprovementRunner(
         var session = new ImprovementSession(
             Guid.CreateVersion7(), live.ToolId, live.Version, live.Id, live.ContentHash, GuidedEngine.ModelFor(package.Manifest), request.Request.Trim(),
             string.IsNullOrWhiteSpace(request.Guidance) ? null : request.Guidance.Trim(), package.Manifest.Abilities.Contains(ToolAbility.Run), agents,
-            ImprovementState.Queued, null, [], null, null, null, [], [], null, null, null, null, null, null, request.PauseAtFiveHour,
+            ImprovementState.Queued, null, [], [], null, null, null, [], [], null, null, null, null, null, null, request.PauseAtFiveHour,
             request.PauseAtSevenDay, request.Concurrency, now, now);
         lock (_gate)
         {
@@ -220,8 +220,8 @@ public sealed class GuidedImprovementRunner(
         }
     }
 
-    /// <summary>Locks the tests and starts improving.</summary>
-    public async Task<ImprovementSession> ApproveAsync(Guid id, ClaudeAccount claude, CancellationToken ct)
+    /// <summary>Locks the tests and starts improving, with only the new permissions the person allowed.</summary>
+    public async Task<ImprovementSession> ApproveAsync(Guid id, ApproveTestsRequest request, ClaudeAccount claude, CancellationToken ct)
     {
         var credential = await CredentialAsync(claude, ct);
         ImprovementSession approved;
@@ -233,13 +233,34 @@ public sealed class GuidedImprovementRunner(
                 throw PublishException.Conflict("there are no tests waiting for approval");
             }
 
-            var problems = GuidedTestRules.Problems(Tests(s)!, Manifest(s));
+            var tests = Tests(s)!;
+            var allowed = (request.Permissions ?? []).ToHashSet(StringComparer.Ordinal);
+            if (allowed.FirstOrDefault(a => (tests.Permissions ?? []).All(p => p.Id != a)) is { } unknown)
+            {
+                throw Refused($"the tests don't ask for a permission {unknown}", "permissions");
+            }
+
+            var kept = ToolPermissions.Allow(tests, allowed);
+            var problems = GuidedTestRules.Problems(tests, Manifest(s)).Concat(GuidedTestRules.Problems(kept, Manifest(s))).Distinct().ToList();
+            if (problems.Count == 0)
+            {
+                try
+                {
+                    _ = ToolPermissions.Apply(File.ReadAllText(PathOf(s, "current.tool.yaml")), kept.Permissions!);
+                }
+                catch (EvaluationException ex)
+                {
+                    problems.Add(ex.Message);
+                }
+            }
+
             if (problems.Count > 0)
             {
                 throw new PublishException("the tests can't run yet", [.. problems.Select(p => new ValidationError("tests", p))]);
             }
 
-            approved = Update(id, x => x with { State = ImprovementState.Queued, ApprovedAt = time.GetUtcNow(), Reason = null });
+            File.WriteAllText(PathOf(s, "tests.json"), kept.ToJson());
+            approved = Update(id, x => x with { State = ImprovementState.Queued, ApprovedAt = time.GetUtcNow(), Permissions = kept.Permissions!, Reason = null });
         }
 
         await EnqueueAsync(id, null, credential, ct);
@@ -514,7 +535,12 @@ public sealed class GuidedImprovementRunner(
             ?? throw new EvaluationException($"{s.ToolId} {s.BaseVersion} can't be read any more");
         var prompt = GuidedPrompts.Writer(Request(s), package.ManifestText, package.SkillText, package.OutputSchemaText);
         await File.WriteAllTextAsync(PathOf(s, "writer.prompt.md"), prompt, ct);
-        var tests = await AskAsync(job, engine, new ToolReference(WriterId, s.Agents.Writer), prompt, GuidedTestSet.Parse, ct);
+        var tests = await AskAsync(job, engine, new ToolReference(WriterId, s.Agents.Writer), prompt, output =>
+        {
+            // The person can edit the tests but not the permissions, so a bad one has to be asked for again.
+            var set = ToolPermissions.WithoutHeld(GuidedTestSet.Parse(output), package.Manifest);
+            return ToolPermissions.Problems(set, package.Manifest).ToList() is { Count: > 0 } wrong ? throw new EvaluationException(string.Join("; ", wrong)) : set;
+        }, ct);
 
         // As written, and the copy the person edits.
         await File.WriteAllTextAsync(PathOf(s, "tests.written.json"), tests.ToJson(), ct);
@@ -539,8 +565,8 @@ public sealed class GuidedImprovementRunner(
         var earlier = s.Attempts
             .Select(a => new GuidedAttempt(a.Number, a.SkillMd, a.Changes, a.Version is null ? [] : Outcomes(a.Version, a.ContentHash!), a.Problems))
             .ToList();
-        var prompt = GuidedPrompts.Improver(Request(s), tests.Goals, await File.ReadAllTextAsync(PathOf(s, "current.tool.yaml"), ct), skill,
-            Outcomes(s.BaseVersion, s.BaseContentHash), earlier);
+        var manifest = ToolPermissions.Apply(await File.ReadAllTextAsync(PathOf(s, "current.tool.yaml"), ct), s.Permissions);
+        var prompt = GuidedPrompts.Improver(Request(s), tests.Goals, manifest, skill, Outcomes(s.BaseVersion, s.BaseContentHash), earlier, s.Permissions, tests.RuleChanges);
         await File.WriteAllTextAsync(PathOf(s, $"attempt-{number}.prompt.md"), prompt, ct);
         var answer = await AskAsync(job, engine, new ToolReference(ImproverId, s.Agents.Improver), prompt,
             output => JsonSerializer.Deserialize<ImproverAnswer>(output, Json)!, ct);
@@ -674,7 +700,10 @@ public sealed class GuidedImprovementRunner(
         return new ComparedVersion(saved.Version, saved.VersionId, saved.ContentHash, ComparedVersionKind.PastedGuidance, ComparedVersionState.Queued, null, null);
     }
 
-    /// <summary>A new candidate: the files the session started from, with another SKILL.md and the next free version number.</summary>
+    /// <summary>
+    /// A new candidate: the files the session started from, with another SKILL.md, the permissions the person allowed, and
+    /// the next free version number.
+    /// </summary>
     private async Task<ToolVersionChange> SaveVersionAsync(ImprovementSession s, string skill, ToolVersionSource source, ToolEditor editor, CancellationToken ct)
     {
         using var scope = scopes.CreateScope();
@@ -685,7 +714,7 @@ public sealed class GuidedImprovementRunner(
         var files = ToolPublisher.Files(baseVersion).Select(f => f.Path switch
         {
             "SKILL.md" => f with { Content = skill },
-            "tool.yaml" => f with { Content = Improvement.WithVersion(f.Content, version) },
+            "tool.yaml" => f with { Content = ToolPermissions.Apply(Improvement.WithVersion(f.Content, version), s.Permissions) },
             _ => f,
         }).ToList();
         return await editor.SaveCandidateAsync(s.ToolId, new SaveCandidateRequest(files, s.BaseVersionId), ct, source);

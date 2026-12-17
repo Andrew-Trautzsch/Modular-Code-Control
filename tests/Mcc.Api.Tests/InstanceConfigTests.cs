@@ -57,6 +57,27 @@ public sealed class InstanceConfigTests : IAsyncDisposable
         await _factory.DisposeAsync();
     }
 
+    [Fact]
+    public async Task A_tool_knows_which_pipelines_use_it_now()
+    {
+        var (repo, id) = (UniqueRepo(), "used-" + Guid.NewGuid().ToString("N")[..8]);
+        string[] yamls =
+        [
+            Yaml("in-a-step").Replace("security-review", id, StringComparison.Ordinal),
+            Yaml("as-a-track", track: id),
+            Yaml("not-any-more").Replace("security-review", id, StringComparison.Ordinal),
+            Yaml("not-any-more"),
+        ];
+        foreach (var yaml in yamls)
+        {
+            Assert.Equal(HttpStatusCode.OK, (await PublishAsync(repo, yaml)).Status);
+        }
+
+        var (_, pipelines) = await GetAsync($"/api/tools/{id}/pipelines");
+
+        Assert.Equal(["as-a-track", "in-a-step"], pipelines.EnumerateArray().Select(p => p.GetProperty("name").GetString()!));
+    }
+
     private static string UniqueRepo() => "octo/inst-" + Guid.NewGuid().ToString("N")[..8];
 
     private static string Yaml(string name = "pr-review", string model = "sonnet", string toolVersion = "^1.0.0", string track = "none") => $"""

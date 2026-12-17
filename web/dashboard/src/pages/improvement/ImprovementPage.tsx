@@ -10,6 +10,7 @@ import { StatCard } from "../../components/StatCard";
 import { formatCost, plural } from "../../lib/format";
 import { fullDate } from "../../lib/time";
 import { ApprovedTests, AttemptsCard, ResultCard, TestsCard, VersionsCard } from "./Results";
+import { PermissionWarning, RuleChanges } from "./Permissions";
 import { bestAttempt, isClosed, isComparing, isGoing, percent, Refused, StateBadge, type Detail, type Session } from "./shared";
 import { TestReview } from "./TestReview";
 
@@ -117,7 +118,7 @@ function Decision({ detail }: { detail: Detail }) {
       text:
         `It becomes the live version, and ${s.base_version} is retired (you can roll back on the tool's page). ` +
         (target?.configured
-          ? `First, a pull request is opened on GitHub in ${target.target} with the new SKILL.md. If GitHub refuses, nothing changes.`
+          ? `First, a pull request is opened on GitHub in ${target.target} with the new version. If GitHub refuses, nothing changes.`
           : `No pull request will be opened${target?.reason ? `: ${target.reason}` : ""}.`),
       button: "Promote",
     },
@@ -147,6 +148,7 @@ function Decision({ detail }: { detail: Detail }) {
       <Modal opened={asking !== null} onClose={() => setAsking(null)} title={asking && confirm[asking]?.title}>
         <Stack gap="sm">
           <Text size="sm">{asking && confirm[asking]?.text}</Text>
+          {asking === "promote" && <PermissionWarning toolId={s.tool_id} permissions={s.permissions} />}
           <Group justify="flex-end">
             <Button variant="default" onClick={() => setAsking(null)}>
               Cancel
@@ -161,7 +163,8 @@ function Decision({ detail }: { detail: Detail }) {
   );
 }
 
-function RequestCard({ session: s }: { session: Session }) {
+function RequestCard({ detail }: { detail: Detail }) {
+  const s = detail.session;
   return (
     <Card withBorder padding="md">
       <Title order={4}>What you asked for</Title>
@@ -172,6 +175,16 @@ function RequestCard({ session: s }: { session: Session }) {
         <Text size="sm" mt="xs" c="dimmed" style={{ whiteSpace: "pre-wrap" }}>
           {s.guidance}
         </Text>
+      )}
+      {s.approved_at && detail.tests && (detail.tests.rule_changes ?? []).length > 0 && (
+        <details style={{ marginTop: "var(--mantine-spacing-xs)" }}>
+          <summary>
+            <Text span size="sm">
+              Rules it changes
+            </Text>
+          </summary>
+          <RuleChanges tests={detail.tests} />
+        </details>
       )}
     </Card>
   );
@@ -262,7 +275,7 @@ export function ImprovementPage() {
               {(isGoing(s) || isComparing(s)) && <ProgressCard detail={detail} />}
               {s.result && <ResultCard detail={detail} />}
               {!isGoing(s) && !isClosed(s) && !isComparing(s) && s.state !== "waiting_for_approval" && <Decision detail={detail} />}
-              <RequestCard session={s} />
+              <RequestCard detail={detail} />
               {s.state === "waiting_for_approval" && detail.tests && (
                 <>
                   <TestReview detail={detail} tests={detail.tests} />

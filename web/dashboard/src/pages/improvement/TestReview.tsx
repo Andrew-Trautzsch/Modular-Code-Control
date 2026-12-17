@@ -2,14 +2,16 @@ import { ActionIcon, Alert, Badge, Button, Card, Checkbox, Code, Group, List, Mo
 import { IconAlertTriangle, IconArrowBackUp, IconEdit, IconPlus, IconTrash } from "@tabler/icons-react";
 import { useState } from "react";
 import type { Schemas } from "../../api/client";
-import { useImprovementAction, useSaveImprovementTests } from "../../api/queries";
+import { useApproveTests, useSaveImprovementTests } from "../../api/queries";
 import { plural } from "../../lib/format";
-import { checks, mostRuns, Refused, type Detail, type Expectation, type GuidedTest, type TestSet } from "./shared";
+import { PermissionChoices, PermissionWarning, RuleChanges } from "./Permissions";
+import { checks, mostRuns, Refused, testsWith, type Detail, type Expectation, type GuidedTest, type TestSet } from "./shared";
 
 type TestFile = Schemas["TestFile"];
 
 /** A test's situation and what a good answer does, as read before approving and next to its answers. */
 export function TestSituation({ test }: { test: GuidedTest }) {
+  const history = test.history ?? [];
   const files = (title: string, list: TestFile[]) =>
     list.length > 0 && (
       <details>
@@ -40,7 +42,10 @@ export function TestSituation({ test }: { test: GuidedTest }) {
           {test.task}
         </Text>
       )}
-      {files(test.changed_files.length > 0 ? "Files before the change" : "Files", test.files)}
+      {files(history.length > 0 ? "Files in the first commit" : test.changed_files.length > 0 ? "Files before the change" : "Files", test.files)}
+      {history.map((c, i) => (
+        <div key={i}>{files(`Commit on ${c.date}, “${c.message}”`, c.files)}</div>
+      ))}
       {files("Files after the change", test.changed_files)}
     </Stack>
   );
@@ -163,6 +168,11 @@ function EditTest({ test, saving, error, onSave, onClose }: { test: GuidedTest; 
         </Stack>
         <FileFields label={draft.changed_files.length > 0 ? "Files before the change" : "Files"} files={draft.files} deletable={false} onChange={(files) => set({ files })} />
         {test.changed_files.length > 0 && <FileFields label="Files after the change" files={draft.changed_files} deletable onChange={(changed_files) => set({ changed_files })} />}
+        {(test.history ?? []).length > 0 && (
+          <Text size="sm" c="dimmed">
+            Its {plural(test.history!.length, "past commit")} can't be edited here and stay as they are. If they're wrong, remove the test.
+          </Text>
+        )}
         <Refused error={error} title="Couldn't save the test" />
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>
@@ -177,9 +187,12 @@ function EditTest({ test, saving, error, onSave, onClose }: { test: GuidedTest; 
   );
 }
 
-function ApproveModal({ detail, tests, opened, onClose }: { detail: Detail; tests: TestSet; opened: boolean; onClose: () => void }) {
-  const action = useImprovementAction(detail.session.id);
-  const { practice, finalCheck, runs } = mostRuns(tests.tests);
+function ApproveModal({ detail, tests, allowed, opened, onClose }: { detail: Detail; tests: TestSet; allowed: string[]; opened: boolean; onClose: () => void }) {
+  const approve = useApproveTests(detail.session.id);
+  const kept = testsWith(tests.tests, allowed);
+  const leftOut = tests.tests.length - kept.length;
+  const permissions = (tests.permissions ?? []).filter((p) => allowed.includes(p.id));
+  const { practice, finalCheck, runs } = mostRuns(kept);
   return (
     <Modal opened={opened} onClose={onClose} title="Approve the tests and start?" size="lg">
       <Stack gap="sm">
@@ -198,18 +211,24 @@ function ApproveModal({ detail, tests, opened, onClose }: { detail: Detail; test
             It uses your Claude plan: at most <b>{runs} runs of the tool</b> on {detail.session.model}, and an AI check of each answer. It pauses by itself when
             the plan is 90% used.
           </List.Item>
+          {leftOut > 0 && (
+            <List.Item>
+              <b>{plural(leftOut, "test")} left out</b>, because you didn't allow what {leftOut === 1 ? "it needs" : "they need"}.
+            </List.Item>
+          )}
         </List>
-        {detail.session.runs_commands && (
+        <PermissionWarning toolId={detail.session.tool_id} permissions={permissions} />
+        {(detail.session.runs_commands || permissions.some((p) => p.ability === "run")) && (
           <Alert color="yellow" icon={<IconAlertTriangle />} title="This tool can run commands">
             During the tests it runs them on this computer, in temporary folders, as it does in any run.
           </Alert>
         )}
-        <Refused error={action.error} title="Couldn't start" />
+        <Refused error={approve.error} title="Couldn't start" />
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>
             Cancel
           </Button>
-          <Button loading={action.isPending} onClick={() => action.mutate("approve", { onSuccess: onClose })}>
+          <Button loading={approve.isPending} onClick={() => approve.mutate(allowed, { onSuccess: onClose })}>
             Approve and start
           </Button>
         </Group>
@@ -224,7 +243,10 @@ export function TestReview({ detail, tests }: { detail: Detail; tests: TestSet }
   const [editing, setEditing] = useState<GuidedTest | null>(null);
   const [approving, setApproving] = useState(false);
   const [removed, setRemoved] = useState<{ before: TestSet; title: string } | null>(null);
+  const [allowed, setAllowed] = useState<string[]>([]);
   const problems = detail.test_problems;
+  const permissions = tests.permissions ?? [];
+  const ruleChanges = tests.rule_changes ?? [];
 
   const remove = (test: GuidedTest) =>
     save.mutate({ ...tests, tests: tests.tests.filter((t) => t.id !== test.id) }, { onSuccess: () => setRemoved({ before: tests, title: test.title }) });
@@ -269,6 +291,32 @@ export function TestReview({ detail, tests }: { detail: Detail; tests: TestSet }
         {!editing && <Refused error={save.error} title="Couldn't save the tests" />}
       </Card>
 
+      {(ruleChanges.length > 0 || permissions.length > 0) && (
+        <Card withBorder padding="md">
+          <Stack gap="md">
+            {ruleChanges.length > 0 && (
+              <div>
+                <Title order={4}>Rules your request changes</Title>
+                <Text size="sm" mb="xs">
+                  The tool follows these rules now. Your request replaces them, so check that this is what you meant.
+                </Text>
+                <RuleChanges tests={tests} />
+              </div>
+            )}
+            {permissions.length > 0 && (
+              <div>
+                <Title order={4}>New permissions it needs</Title>
+                <Text size="sm" mb="xs">
+                  The tool isn't allowed to do this yet. Tick what you want to allow.
+                </Text>
+                <PermissionChoices tests={tests} allowed={allowed} onChange={setAllowed} />
+              </div>
+            )}
+            <PermissionWarning toolId={detail.session.tool_id} permissions={permissions.filter((p) => allowed.includes(p.id))} />
+          </Stack>
+        </Card>
+      )}
+
       {sections.map((section) => {
         const list = tests.tests.filter((t) => t.goal === section.id);
         return (
@@ -282,9 +330,16 @@ export function TestReview({ detail, tests }: { detail: Detail; tests: TestSet }
                 <Card key={t.id} withBorder padding="sm">
                   <Group justify="space-between" align="flex-start" wrap="nowrap">
                     <Stack gap={6} style={{ minWidth: 0 }}>
-                      <Text fw={600} size="sm">
-                        {t.title}
-                      </Text>
+                      <Group gap="xs">
+                        <Text fw={600} size="sm">
+                          {t.title}
+                        </Text>
+                        {testsWith([t], allowed).length === 0 && (
+                          <Badge variant="light" color="orange" tt="none">
+                            left out: needs a permission you haven't allowed
+                          </Badge>
+                        )}
+                      </Group>
                       <TestSituation test={t} />
                       <Text size="xs" c="dimmed">
                         A good answer:
@@ -327,7 +382,7 @@ export function TestReview({ detail, tests }: { detail: Detail; tests: TestSet }
           }
         />
       )}
-      <ApproveModal detail={detail} tests={tests} opened={approving} onClose={() => setApproving(false)} />
+      <ApproveModal detail={detail} tests={tests} allowed={allowed} opened={approving} onClose={() => setApproving(false)} />
     </Stack>
   );
 }

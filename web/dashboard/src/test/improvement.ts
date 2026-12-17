@@ -5,7 +5,7 @@ export const sessionId = "01a29000-0000-7000-8000-0000000000a1";
 const session: Schemas["ImprovementSession"] = {
   id: sessionId, tool_id: "plan", base_version: "1.0.0", base_version_id: "01a29000-0000-7000-8000-0000000000b0", base_content_hash: "h0", model: "haiku",
   request: "Plans should say how to undo each change.", guidance: "One sentence per step is enough.", runs_commands: false,
-  agents: { writer: "1.1.0", improver: "1.0.0", judge: "1.0.0" }, state: "waiting_for_approval", approved_at: null, attempts: [], best_attempt: null, result: null,
+  agents: { writer: "1.1.0", improver: "1.0.0", judge: "1.0.0" }, state: "waiting_for_approval", approved_at: null, permissions: [], attempts: [], best_attempt: null, result: null,
   judge_result: null, compared: [], agent_runs: [], progress: null, plan_usage: null, plan_usage_at_start: null, paused_until: null, reason: null,
   pull_request_url: null, pause_at_five_hour: 0.9, pause_at_seven_day: 0.9, concurrency: 4, created_at: "2026-12-17T03:00:00Z", updated_at: "2026-12-17T03:10:00Z",
 };

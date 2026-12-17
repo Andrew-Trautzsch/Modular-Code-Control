@@ -46,7 +46,7 @@ describe("guided improvement", () => {
 
   test("tests are read, edited, removed and approved once", async () => {
     let current: Schemas["ImprovementDetail"] = waiting();
-    let approved = false;
+    let approved: unknown;
     mockApi({
       "/health": healthy,
       [url]: () => current,
@@ -56,8 +56,8 @@ describe("guided improvement", () => {
         current = waiting({ tests: saved, test_problems: problems });
         return current;
       },
-      [`${url}/approve`]: () => {
-        approved = true;
+      [`${url}/approve`]: async (request: Request) => {
+        approved = await request.json();
         current = waiting({ tests: current.tests, groups: {} }, { state: "queued", approved_at: "2026-12-17T03:12:00Z" });
         return current.session;
       },
@@ -104,7 +104,7 @@ describe("guided improvement", () => {
     await userEvent.click(dialog.getByRole("button", { name: "Approve and start" }));
 
     expect(await screen.findByRole("button", { name: "Stop" })).toBeInTheDocument();
-    expect(approved).toBe(true);
+    expect(approved).toEqual({ permissions: [] });
     expect(screen.queryByRole("button", { name: /^Edit/ })).not.toBeInTheDocument();
   });
 
@@ -114,6 +114,70 @@ describe("guided improvement", () => {
 
     await userEvent.click(await screen.findByRole("button", { name: "Approve and start…" }));
     expect(await screen.findByText("This tool can run commands")).toBeInTheDocument();
+  });
+
+  test("new permissions are off until ticked, and what was allowed is shown again before promoting", async () => {
+    const asking: Schemas["GuidedTestSet"] = {
+      ...tests,
+      rule_changes: [{ current: "Plan in prose.", becomes: "Steps with sub-steps." }],
+      permissions: [
+        { id: "p1", ability: "run", why: "To find when it started.", commands: ["git log", "git blame"] },
+        { id: "p2", ability: "edit", why: "To write the plan to a file.", commands: null },
+      ],
+      tests: tests.tests.map((t) =>
+        t.id === "t1" ? { ...t, needs: ["p1"], history: [{ message: "Add totals", date: "2025-03-14", files: [{ path: "db/totals.sql", content: "select 1;", deleted: false }] }] }
+          : t.id === "t3" ? { ...t, needs: ["p2"] } : t,
+      ),
+    };
+    let body: unknown;
+    let current = waiting({ tests: asking });
+    mockApi({
+      "/health": healthy,
+      "/api/delivery": delivery,
+      "/api/tools/plan/pipelines": [{ instance_id: "01a29000-0000-7000-8000-0000000000d1", name: "feature", repo: "octo/app" }],
+      [url]: () => current,
+      [`${url}/approve`]: async (request: Request) => {
+        body = await request.json();
+        current = ready({ permissions: [asking.permissions![0]!] });
+        return current.session;
+      },
+    });
+    renderApp(`/improvements/${sessionId}`);
+
+    // The rules are information; the past commit can be read.
+    expect(within(await screen.findByRole("list", { name: "Rules your request changes" })).getByText("Now: “Plan in prose.”")).toBeInTheDocument();
+    expect(screen.getByText(/Commit on 2025-03-14, “Add totals”: db\/totals.sql/)).toBeInTheDocument();
+
+    const git = screen.getByRole("checkbox", { name: /^Run git log/ });
+    const edits = screen.getByRole("checkbox", { name: /Change files/ });
+    expect(git).not.toBeChecked();
+    expect(edits).not.toBeChecked();
+    expect(screen.getAllByText(/^left out: needs a permission/)).toHaveLength(2);
+
+    // Looking at history is explained; changing files is a warning that names the pipelines that get it too.
+    await userEvent.click(git);
+    expect(screen.getByText("What this allows")).toBeInTheDocument();
+    expect(await screen.findByText("feature (octo/app)")).toBeInTheDocument();
+    await userEvent.click(edits);
+    expect(screen.getByText("This lets the tool do more on your computer")).toBeInTheDocument();
+    expect(screen.queryByText(/can run code from the project/)).not.toBeInTheDocument(); // not true of git log
+    await userEvent.click(edits);
+    expect(screen.getAllByText(/^left out: needs a permission/)).toHaveLength(1);
+
+    // 5 tests stay: t2's goal g1 has 2, g2 has 1, keep has 2, so 3 practice and 2 final check: 2 × (5 + 3 × 3 + 2) runs.
+    await userEvent.click(screen.getByRole("button", { name: "Approve and start…" }));
+    const approve = within(await screen.findByRole("dialog", { name: "Approve the tests and start?" }));
+    expect(approve.getByText("32 runs of the tool")).toBeInTheDocument();
+    expect(approve.getByText("1 test left out")).toBeInTheDocument();
+    expect(approve.getByText("This tool can run commands")).toBeInTheDocument();
+    await userEvent.click(approve.getByRole("button", { name: "Approve and start" }));
+
+    const allowed = within(await screen.findByRole("list", { name: "New permissions" }));
+    expect(body).toEqual({ permissions: ["p1"] });
+    expect(allowed.getByText("git blame")).toBeInTheDocument();
+    expect(screen.queryByText(/Nothing else in the tool changes/)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Promote 1.1.0" }));
+    expect(within(await screen.findByRole("dialog", { name: "Promote plan 1.1.0?" })).getByText(/“git log”, “git blame” with any options/)).toBeInTheDocument();
   });
 
   test("shows what changed, every test before and after, and promotes", async () => {

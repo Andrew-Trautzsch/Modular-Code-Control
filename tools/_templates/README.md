@@ -21,6 +21,7 @@ Every output format runs: a `text` answer is printed by `mcc run` and passed on 
 `tool.yaml` keys:
 
 - `abilities`: `read`, `edit`, `run` (shell commands), `web`. Default `[read]`; `[]` for none.
+- `commands` (optional, with `run`): the only commands it may run, e.g. `[git log, npm test]`. Each is allowed with any options, so list only ones you'd trust that way. Left out: any command.
 - `inputs`: `task`, `change`, `files`, or GitHub data MCC fetches (`github:pr`, `github:comments`, `github:reviews`, `github:issues`, `github:checks`).
 - `output.format`: `text`, `json`, `findings`, or `verdict`; `json`, `findings`, and `verdict` need `output.schema`.
 - `model`: the model the tool prefers (a pipeline can override it).

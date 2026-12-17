@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "test-writer output",
   "type": "object",
-  "required": ["goals", "tests", "notes"],
+  "required": ["goals", "tests", "rule_changes", "permissions", "notes"],
   "additionalProperties": false,
   "properties": {
     "goals": {
@@ -27,7 +27,7 @@
       "description": "4 tests for each goal and 4 'keep working' tests.",
       "items": {
         "type": "object",
-        "required": ["id", "goal", "title", "task", "files", "changed_files", "expectations"],
+        "required": ["id", "goal", "title", "task", "files", "changed_files", "history", "needs", "expectations"],
         "additionalProperties": false,
         "properties": {
           "id": { "type": "string", "pattern": "^t[0-9]{1,2}$" },
@@ -36,7 +36,7 @@
           "task": { "type": "string", "description": "What the tool is asked to do, as a user would write it. Empty if the tool takes no task." },
           "files": {
             "type": "array",
-            "description": "The files in the folder before any change.",
+            "description": "The project's files in its first commit: the whole folder, unless history changes it.",
             "items": {
               "type": "object",
               "required": ["path", "content"],
@@ -61,6 +61,39 @@
               }
             }
           },
+          "history": {
+            "type": "array",
+            "maxItems": 10,
+            "description": "Commits made after the first one, oldest first. Empty unless the test is about git history.",
+            "items": {
+              "type": "object",
+              "required": ["message", "date", "files"],
+              "additionalProperties": false,
+              "properties": {
+                "message": { "type": "string", "minLength": 1 },
+                "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+                "files": {
+                  "type": "array",
+                  "description": "The files this commit changed, with their whole content after it.",
+                  "items": {
+                    "type": "object",
+                    "required": ["path", "content"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "path": { "type": "string", "minLength": 1, "description": "Relative, with forward slashes." },
+                      "content": { "type": "string" },
+                      "deleted": { "type": "boolean", "description": "True when the commit deletes the file; content is then empty." }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "needs": {
+            "type": "array",
+            "description": "Ids of the new permissions without which the tool can't pass this test. Usually empty.",
+            "items": { "type": "string", "pattern": "^p[0-9]$" }
+          },
           "expectations": {
             "type": "array",
             "minItems": 1,
@@ -77,6 +110,35 @@
               }
             }
           }
+        }
+      }
+    },
+    "rule_changes": {
+      "type": "array",
+      "description": "Rules in the current SKILL.md that the request replaces. Empty when there are none.",
+      "items": {
+        "type": "object",
+        "required": ["current", "becomes"],
+        "additionalProperties": false,
+        "properties": {
+          "current": { "type": "string", "minLength": 1, "description": "The rule, quoted from the current SKILL.md." },
+          "becomes": { "type": "string", "minLength": 1, "description": "What the tool will do instead, in one sentence." }
+        }
+      }
+    },
+    "permissions": {
+      "type": "array",
+      "maxItems": 4,
+      "description": "What the tool would have to be allowed to do. Empty when it can already do everything asked.",
+      "items": {
+        "type": "object",
+        "required": ["id", "ability", "commands", "why"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^p[0-9]$" },
+          "ability": { "type": "string", "enum": ["edit", "run"] },
+          "commands": { "type": "array", "description": "For run: each command by its first words, e.g. 'git log'. Empty for edit.", "items": { "type": "string", "minLength": 1 } },
+          "why": { "type": "string", "minLength": 1, "description": "What it's needed for, in one sentence." }
         }
       }
     },

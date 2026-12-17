@@ -165,6 +165,44 @@ public sealed partial class ImprovementTests : IAsyncLifetime
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_new_permission_reaches_the_tool_only_when_the_person_allows_it(bool allow)
+    {
+        _agents.AskForGit = true;
+        var id = await StartAsync();
+        var waiting = await WaitAsync(id, "waiting_for_approval");
+
+        var asked = Assert.Single(waiting["tests"]!["permissions"]!.AsArray())!; // the one it already holds isn't asked about
+        Assert.Equal(("p1", "run", "git log"), (Text(asked, "id"), Text(asked, "ability"), asked["commands"]![0]!.GetValue<string>()));
+        Assert.Equal("Do it.", Text(Assert.Single(waiting["tests"]!["rule_changes"]!.AsArray())!, "current"));
+        Assert.Empty(waiting["session"]!["permissions"]!.AsArray());
+        Assert.Contains("don't ask for a permission p7", await RefusedAsync(id, "approve", HttpStatusCode.BadRequest, new { permissions = new[] { "p7" } }), StringComparison.Ordinal);
+
+        await PostAsync(id, "approve", new { permissions = allow ? new[] { "p1" } : [] });
+        var ready = await WaitAsync(id, "ready");
+
+        Assert.Equal(allow ? 1 : 0, ready["session"]!["permissions"]!.AsArray().Count);
+        Assert.Equal(allow ? 20 : 16, ready["tests"]!["tests"]!.AsArray().Count); // goal 4's tests need it
+        Assert.Equal(allow ? 4 : 3, ready["tests"]!["goals"]!.AsArray().Count);
+
+        async Task<string> Manifest(string version) => Text((await _client.GetFromJsonAsync<JsonNode>($"/api/tools/{Tool}/package?version={version}", Ct))!["files"]!
+            .AsArray().Single(f => Text(f!, "path") == "tool.yaml")!, "content");
+        Assert.Contains("abilities: []", await Manifest("1.0.0"), StringComparison.Ordinal);
+        var improved = await Manifest("1.1.0");
+        Assert.Equal(allow, improved.Contains("abilities: [run]\ncommands: [\"git log\"]\n", StringComparison.Ordinal));
+        Assert.Equal(allow, _agents.Commands.Contains("git log"));
+
+        var prompt = Text((await _client.GetFromJsonAsync<JsonNode>($"/api/improvements/{id}/prompts/attempt-1", Ct))!, "text");
+        Assert.Equal(allow, prompt.Contains("run `git log`: To find when it started.", StringComparison.Ordinal));
+
+        // The comparison with pasted guidance is fair: it gets the same permissions.
+        await PostAsync(id, "versions", new { paste_guidance = true });
+        await ComparedAsync(id, "1.2.0");
+        Assert.Equal(allow, (await Manifest("1.2.0")).Contains("git log", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task A_session_that_doesnt_help_makes_three_attempts_and_cannot_be_promoted()
     {
@@ -426,6 +464,12 @@ public sealed partial class ImprovementTests : IAsyncLifetime
 
         public bool AlwaysUndo { get; set; }
 
+        /// <summary>The writer asks to run git log for goal 4's tests.</summary>
+        public bool AskForGit { get; set; }
+
+        /// <summary>The commands the tool was allowed to run, over all its runs.</summary>
+        public ConcurrentBag<string> Commands { get; } = [];
+
         /// <summary>Calls after this many never answer, until they're cancelled.</summary>
         public int HangAfter { get; set; } = int.MaxValue;
 
@@ -447,9 +491,14 @@ public sealed partial class ImprovementTests : IAsyncLifetime
             }
 
             Calls.Enqueue(request.ToolId);
+            foreach (var command in request.Commands ?? [])
+            {
+                Commands.Add(command);
+            }
+
             return request.ToolId.Split('-')[0] switch
             {
-                "writer" => Json(Tests()),
+                "writer" => Json(Tests(AskForGit)),
                 "judge" => Json(new { results = Expectation().Matches(request.Input).Select(m => Judge(m.Groups[1].Value, m.Groups[2].Value, request.Input)).ToArray() }),
                 "improver" => Json(new
                 {
@@ -463,14 +512,18 @@ public sealed partial class ImprovementTests : IAsyncLifetime
         }
 
         /// <summary>4 goals and "keep working", 4 tests each. The first one's file name is what a careless proposal copies.</summary>
-        private static object Tests() => new
+        private static object Tests(bool askForGit) => new
         {
             goals = Enumerable.Range(1, 4).Select(i => new { id = $"g{i}", text = $"Goal {i}." }),
             notes = "",
+            rule_changes = askForGit ? new object[] { new { current = "Do it.", becomes = "It says when it started." } } : [],
+            permissions = askForGit ? new object[] { new { id = "p1", ability = "run", commands = new[] { "git log" }, why = "To find when it started." } } : [],
             tests = Enumerable.Range(1, 20).Select(n => new
             {
                 id = $"t{n}", goal = n > 16 ? "keep" : $"g{((n - 1) / 4) + 1}", title = $"Situation t{n}", task = $"Situation t{n}. Do it.",
                 files = new[] { new { path = "src/orders.js", content = "let a = 1;\n" } }, changed_files = Array.Empty<object>(),
+                needs = askForGit && n is > 12 and <= 16 ? new[] { "p1" } : [],
+                history = askForGit && n is > 12 and <= 16 ? new object[] { new { message = "Change a", date = "2025-03-14", files = new[] { new { path = "src/orders.js", content = "let a = 2;\n" } } } } : [],
                 expectations = new[] { new { id = "e1", text = n > 16 ? "Says it's done." : "Says how to undo it.", check = "judge", value = "" } },
             }),
         };

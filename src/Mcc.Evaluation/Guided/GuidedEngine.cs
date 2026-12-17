@@ -68,12 +68,31 @@ public sealed class GuidedEngine(
             return answers;
         }
 
-        var tests = plan.Tests.ToDictionary(t => t.Id, StringComparer.Ordinal);
         var wanted = work.Select(Key).ToHashSet(StringComparer.Ordinal);
+        return await JudgeMissingAsync(
+            plan.Judge, plan.Tests, [.. store.Answers().Where(a => wanted.Contains(a.Key))], store, plan.Limits, answers.Progress, report, ct);
+    }
+
+    /// <summary>Judges answers that already exist, without running the tool. Verdicts already in the store are kept.</summary>
+    public Task<EvaluationOutcome> JudgeAsync(
+        ToolReference judge, IReadOnlyList<GuidedTest> tests, IReadOnlyList<GuidedAnswer> answers, GuidedStore store, RunLimits limits,
+        Action<EvaluationProgress>? report, CancellationToken ct)
+    {
+        var judged = store.Verdicts().Select(v => v.AnswerKey).ToHashSet(StringComparer.Ordinal);
+        var done = answers.Count(a => judged.Contains(a.Key));
+        return JudgeMissingAsync(judge, tests, answers, store, limits, new EvaluationProgress(answers.Count, done, done, 0, 0, 0, 0, null, null), report, ct);
+    }
+
+    private async Task<EvaluationOutcome> JudgeMissingAsync(
+        ToolReference judge, IReadOnlyList<GuidedTest> tests, IReadOnlyList<GuidedAnswer> answers, GuidedStore store, RunLimits limits,
+        EvaluationProgress start, Action<EvaluationProgress>? report, CancellationToken ct)
+    {
+        var byId = tests.ToDictionary(t => t.Id, StringComparer.Ordinal);
+        var judged = store.Verdicts().Select(v => v.AnswerKey).ToHashSet(StringComparer.Ordinal);
         return await PlanRuns.RunAsync(
-            [.. store.Answers().Where(a => wanted.Contains(a.Key) && !judged.Contains(a.Key)).DistinctBy(a => a.Key)], answers.Progress, plan.Limits,
+            [.. answers.Where(a => !judged.Contains(a.Key)).DistinctBy(a => a.Key)], start, limits,
             a => $"judging {a.TestId} (run {a.Repeat})",
-            (a, token) => JudgeAsync(plan.Judge, tests[a.TestId], a, token),
+            (a, token) => JudgeAsync(judge, byId[a.TestId], a, token),
             j => new RunSummary(false, j.ServiceError, j.Verdict.InputTokens, j.Verdict.OutputTokens, j.Verdict.CostUsd, j.Verdict.PlanUsage),
             j => store.Append(j.Verdict), report, retryDelays, ct);
     }

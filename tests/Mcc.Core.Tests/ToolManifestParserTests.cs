@@ -82,6 +82,28 @@ public class ToolManifestParserTests
     }
 
     [Fact]
+    public void The_run_ability_can_be_limited_to_listed_commands()
+    {
+        Assert.Null(ToolManifestParser.Parse(ValidManifest).Value!.Commands); // any command
+
+        var result = ToolManifestParser.Parse(ValidManifest + "\ncommands: [git log, git blame, npm run test:unit]\n");
+        Assert.True(result.IsValid, string.Join("; ", result.Errors));
+        Assert.Equal(["git log", "git blame", "npm run test:unit"], result.Value.Commands);
+
+        Assert.Contains("run ability", Problem("[git log]", "abilities: [read]"), StringComparison.Ordinal);
+        Assert.Contains("at least one", Problem("[]"), StringComparison.Ordinal);
+        Assert.Contains("run any other command", Problem("[bash]"), StringComparison.Ordinal);
+        Assert.Contains("run any other command", Problem("[bin/sh -c]"), StringComparison.Ordinal);
+        foreach (var command in new[] { "git *", "git log | sh", "git log && rm", "git log)", "git  log", " git", "git log\\nrm", "a,b", "$(x)" })
+        {
+            Assert.Contains("isn't a plain command", Problem($"[\"{command}\"]"), StringComparison.Ordinal);
+        }
+
+        static string Problem(string commands, string abilities = "abilities: [read, run]") =>
+            Assert.Single(ToolManifestParser.Parse(ValidManifest.Replace("abilities: [read, run]", abilities) + $"\ncommands: {commands}\n").Errors).Message;
+    }
+
+    [Fact]
     public void Unknown_keys_are_errors()
     {
         var result = ToolManifestParser.Parse(ValidManifest.Replace("max_turns", "max_turn"));

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { copyToolFiles, newToolFiles, newToolIdProblem, parseManifest, setAbilities, setFormat, setInputs, setSchema } from "./toolManifest";
+import { copyToolFiles, newToolFiles, newToolIdProblem, parseManifest, setAbilities, setCommands, setFormat, setInputs, setSchema } from "./toolManifest";
 import { readManifestVersion } from "./toolFiles";
 import { editYaml, setValue } from "./yamlEdit";
 
@@ -27,6 +27,7 @@ describe("tool manifest", () => {
       description: "Reviews a change for security problems.",
       model: null,
       abilities: ["read"],
+      commands: null,
       inputs: ["change"],
       format: "findings",
       schema: "output.schema.json",
@@ -50,6 +51,13 @@ describe("tool manifest", () => {
     yaml = editYaml(yaml, setSchema(null));
     expect(yaml).toContain("output:\n  format: text # can become PR comments\n");
     expect(view(yaml).schema).toBeNull();
+  });
+
+  test("commands go below the abilities, and an empty list is left out", () => {
+    const some = editYaml(reviewer, setCommands(["git log", "git blame"]));
+    expect(some).toContain('abilities: [read]\ncommands: ["git log", "git blame"]\ninputs:\n');
+    expect(view(some).commands).toEqual(["git log", "git blame"]);
+    expect(editYaml(some, setCommands([]))).toBe(reviewer);
   });
 
   test("a blank tool is a valid shape with the given id", () => {

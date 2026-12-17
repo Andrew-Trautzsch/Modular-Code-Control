@@ -56,6 +56,7 @@ import {
   outputFormats,
   parseManifest,
   setAbilities,
+  setCommands,
   setFormat,
   setInputs,
   setSchema,
@@ -175,12 +176,25 @@ function ManifestForm({ yaml, paths, onChange, onAddFile }: {
           label="Abilities"
           description="What the agent can do. None: it only answers from its input"
           value={view.abilities}
-          onChange={(values) => edit(setAbilities(abilities.filter((a) => values.includes(a))))}
+          onChange={(values) => {
+            // Only a tool that may run commands can list them.
+            const keep = values.includes("run") || view.commands === null;
+            edit(setAbilities(abilities.filter((a) => values.includes(a))), ...(keep ? [] : [setCommands([])]));
+          }}
         >
           <Stack gap={4} mt={6}>
             {abilities.map((a) => (
               <Checkbox key={a} value={a} label={a} description={abilityHelp[a]} />
             ))}
+            {view.abilities.includes("run") && (
+              <CommitField
+                key={`commands:${view.commands?.join() ?? ""}`}
+                label="Only these commands"
+                description="Separated by commas, e.g. git log, npm test. Each is allowed with any options. Empty: any command"
+                value={view.commands?.join(", ") ?? ""}
+                onCommit={(v) => edit(setCommands(v.split(",").map((c) => c.trim()).filter(Boolean)))}
+              />
+            )}
           </Stack>
         </Checkbox.Group>
         <Stack gap="sm">

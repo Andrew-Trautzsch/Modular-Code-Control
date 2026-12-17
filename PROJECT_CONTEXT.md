@@ -216,6 +216,7 @@ version: 1.1.0              # semver; bump on every change
 description: Reviews a change for common security issues (injection, secrets, authz gaps).
 model: sonnet               # optional: the model this tool prefers (a pipeline can override it)
 abilities: [read]           # read | edit | run | web   (default [read]; [] for none)
+                            # with run, optional: commands: [git log, npm test] (the only ones it may run)
 inputs:
   - change                  # task | change | files | github:pr | github:comments | github:reviews | github:issues | github:checks
 applies_to:                 # used by adaptive selection; optional
@@ -230,7 +231,7 @@ budget:
   timeout_seconds: 300
 ```
 
-- **`abilities`** decide which Claude Code tools the agent gets: `read` is Read, Grep, and Glob; `edit` adds Edit and Write; `run` is Bash; `web` is WebFetch and WebSearch (§7.4). The instructions MCC writes tell the agent the same.
+- **`abilities`** decide which Claude Code tools the agent gets: `read` is Read, Grep, and Glob; `edit` adds Edit and Write; `run` is Bash; `web` is WebFetch and WebSearch (§7.4). With `run`, **`commands`** can list the only commands it may run; left out, it may run any. Each is allowed with any options, so `git log` also allows `git log --output=<file>`. The instructions MCC writes tell the agent the same.
 - **`inputs`** are what MCC prepares. `github:*` data is fetched by MCC and passed in; agents never hold a GitHub token.
 - **`output.format`** decides what MCC can do with the result:
   - `findings` can become PR comments and is measured per tool version;
@@ -447,7 +448,7 @@ Notes:
   - **The tool's abilities decide the agent's tools:**
     - `read` gives Read, Grep, Glob (the default);
     - `edit` gives those plus Edit, Write, NotebookEdit;
-    - `run` gives Bash;
+    - `run` gives Bash; with a `commands` list, one `--allowedTools` rule per command (`Bash(git log:*)`), and Claude Code refuses the others;
     - `web` gives WebFetch and WebSearch;
     - no abilities gives `--tools ""`, no tools at all.
 
@@ -911,6 +912,14 @@ The plan, with the questions, the flow, what's built, and the data kept, is in [
    - The session page, `/improvements/:id` (`src/pages/improvement/`): `TestReview` (the tests by goal; edit, remove, undo, approve after seeing what it will use), progress with Stop and Resume, and `Results` (the result with how many tests went up, down, or stayed; every attempt's `SKILL.md` side by side with its reasons; each test's answers before and after, where a check can be corrected; other versions on the same tests), then Promote or Reject.
    - The Experiments page lists guided sessions first, then the planted-bug rounds.
    - Tests: 10 in `ImprovementPage.test.tsx`. Every screen was checked in Edge with made-up sessions.
+12. The judge check and the live trial. *(the judge check is done 2026-12-17; the trial is left)*
+   - `JudgeCheck` (`Mcc.Evaluation/Guided`) picks 40 saved bug reviews with a known answer and compares the judge's verdicts with them; `GuidedEngine.JudgeAsync` judges answers that already exist. `POST /api/judge-checks/<number>` runs it with the Settings page's account (40 Sonnet runs). It's for the study only, so it isn't in the dashboard or the API description.
+   - Result: 29 of 40 agreed at first, 38 of 40 (95%, target 85%) after reading the 11 disagreements. In 9 of them the review described the bug at a line the line rule didn't accept, so the planted-bug study's catch rates are somewhat too low. Study log, entry 8.
+
+   - Built before the trial, because the developer's guidance for `correctness-review` needs it (ADR-0011, last revision):
+     - **`commands` in `tool.yaml`**: the only commands a tool may run. Checked live on Haiku: `git log` ran; another command, a second command joined with `&&`, and writing output to a file were refused.
+     - **Tests with past commits**, so a tool can look at a project's history (`PastCommit`, `TestFolder`).
+     - **Rule changes and new permissions** (`ToolPermissions`): `test-writer` 1.2.0 lists them, the approval page shows them (`Permissions.tsx`), and only ticked permissions go into the session's new versions. `GET /api/tools/{id}/pipelines` says which pipelines would get them.
 
 ### Current state and next steps (as of 2026-12-17)
 
@@ -932,13 +941,13 @@ The plan, with the questions, the flow, what's built, and the data kept, is in [
 | GitHub (§7.2) | Sign-in from the dashboard (device flow) and the list of the account's repositories; the GitHub Action (repo mode); inline and summary comments, without repeating a finding on later pushes; commit statuses for gates; PRs opened by the dashboard for promoted tools and saved instance configs; watches that detect pull request activity by polling and run pipelines on it, posting when allowed, managed from the dashboard and tried live (milestone 6) | A GitHub App or webhook receiver (only if the dashboard is hosted); reading review threads, reactions, and later commits, which outcome tracking needs |
 | Telemetry and data (§8, §9.2) | Every §8 event; secret redaction; local buffer, upload, and CI artifact import; PostgreSQL tables for instances, instance versions, tools, tool versions, runs, tool runs, skipped tools, findings, outputs, watches, settings, and raw events. Evaluation results and experiments are kept as files in `benchmark/data/` (by decision, ADR-0010) | Tables for outcome signals, finding labels, and manual labels |
 | Dashboard (§9.1) | 1 Pipeline monitor, run on demand (Run…), watches (milestone 6), and the run page v2 (the train, answers, sessions, changes); 2 Tool library with version diffs; 3 Tool editor (with the tool.yaml form and New tool) and the pipeline editor (cars and steps); the Settings page (Claude account, GitHub sign-in); Evaluations; 4 Analytics (report cards and comparisons); 5 Experiments (guided improvement sessions for any tool; planted-bug rounds with the gate; Promote) | 6 Proposals; 7 Alerts. Hosting and sign-in are deferred by decision (it runs locally) |
-| Analytics and improvement (§10) | The attribution data every metric depends on: tool version and content hash on every tool run and finding, and the links between PR comments and findings; metrics on planted bugs (§10.2); regression testing with a gate (§10.4); AI-proposed revisions (§10.7) for tools that find bugs | The same for any tool (guided improvement: built; checking the judge and the study, steps 12–13, are left); outcome tracking and labels (§10.1), shadow comparison (§10.5), adaptive selection (§10.6), drift detection (§10.8): future work |
-| Benchmark and evaluation (§10.3, §11) | The case format; the mutation injector (9 operators for C#, JS/TS, and Java); the SZZ miner; 133 cases for BlochSphereAR (115 seeded, 18 historical); the study's 136 cases from 4 public repositories (TypeScript, C#, Java); the evaluation harness, reports, and the plain-prompt baseline | The check of the test judge (step 12); the CodeRabbit comparison and labels from live outcomes: future work |
+| Analytics and improvement (§10) | The attribution data every metric depends on: tool version and content hash on every tool run and finding, and the links between PR comments and findings; metrics on planted bugs (§10.2); regression testing with a gate (§10.4); AI-proposed revisions (§10.7) for tools that find bugs | The same for any tool (guided improvement: built; the live trial and the study, steps 12–13, are left); outcome tracking and labels (§10.1), shadow comparison (§10.5), adaptive selection (§10.6), drift detection (§10.8): future work |
+| Benchmark and evaluation (§10.3, §11) | The case format; the mutation injector (9 operators for C#, JS/TS, and Java); the SZZ miner; 133 cases for BlochSphereAR (115 seeded, 18 historical); the study's 136 cases from 4 public repositories (TypeScript, C#, Java); the evaluation harness, reports, and the plain-prompt baseline; the check of the test judge | The CodeRabbit comparison and labels from live outcomes: future work |
 
 **Code**
 - MCC: `main` doesn't have milestones 4–7 yet. Branch `feature/pipeline-write` = `c7b834a`: everything through milestone 7 step 7. Uncommitted in the working tree: milestone 7 steps 8–11, and these docs.
 - **Merging to `main` changes CI:** the Action runs `main`, and BlochSphereAR's `.mcc/instances/pr-review.yaml` on its `main` is still format v1. **BlochSphereAR PR #6** (branch `mcc/pipeline-v2`, open) converts it; merge it together with MCC's merge to `main`.
-- Tests on 2026-12-17, after milestone 7 step 10: `dotnet test --solution MCC.slnx` ran 798 tests, 795 passing and 3 skipped by design (the live Claude calls, which also pass when run explicitly). In `web/dashboard`, 154 vitest tests pass (after step 11). In `benchmark/`, 172 pytest tests pass. The warning about the ~3.3 MB Monaco chunk is expected; that chunk is lazy-loaded.
+- Tests on 2026-12-17, after the `commands` list and the permissions on the approval page: `dotnet test --solution MCC.slnx` ran 817 tests, 813 passing and 4 skipped by design (the live Claude calls, which also pass when run explicitly). In `web/dashboard`, 157 vitest tests pass. In `benchmark/`, 172 pytest tests pass. The warning about the ~3.3 MB Monaco chunk is expected; that chunk is lazy-loaded.
 
 **Pilot repository (BlochSphereAR-Webapp, private).**
 - `main` = `b251d6c` has `.github/workflows/mcc-review.yml` and `.mcc/instances/pr-review.yaml` (`model: default`, format v1), so every PR into `main` is reviewed by the Action, which runs MCC's `main` (also v1 until the merge above). `CLAUDE_CODE_OAUTH_TOKEN` was set as a repository secret in October; re-check it if a run fails to authenticate.
@@ -964,7 +973,7 @@ The plan, with the questions, the flow, what's built, and the data kept, is in [
    - a car's first-step tools can't each set their relation;
    - it's unclear what pipe and continue take from;
    - track tools can be dropped into steps.
-4. **Milestone 7 step 12**, checking the test judge and one live trial on `plan` (docs/PLAN.md, ADR-0011 §10), with the developer's go-ahead: it uses the Claude plan, and needs the developer's guidance for `plan` and 20 expectations marked by hand. Then step 13, the study.
+4. **Milestone 7 step 12**, the live trial on `plan` (docs/PLAN.md, ADR-0011 §10; the judge check is done, and so is asking for new permissions), with the developer's go-ahead: it uses the Claude plan, and needs the developer's approval of the tests and 20 expectations marked by hand. Then step 13, the study.
 
 Pilot leftovers (step 9):
 1. **A real PR review since PR numbers were added** is still untested: the next PR into BlochSphereAR's `main` is reviewed by the Action; import its `mcc-telemetry-*` artifact (`mcc telemetry import <zip>`) and check that the run page shows the PR link and links from Posted to each comment. (The prepared demo PR was dropped on 2026-12-06.)

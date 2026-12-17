@@ -99,6 +99,47 @@ public class ClaudeCodeLiveTests
     }
 
     [Fact(Explicit = true)]
+    public async Task Listed_commands_run_and_others_are_refused()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var dir = Directory.CreateTempSubdirectory("mcc-live-").FullName;
+        try
+        {
+            async Task Git(params string[] args) =>
+                Assert.Equal(0, (await Processes.ProcessRunner.RunAsync("git", args, "", dir, TimeSpan.FromSeconds(30), null, ct)).ExitCode);
+            await Git("init", "--quiet");
+            await File.WriteAllTextAsync(Path.Combine(dir, "a.txt"), "one\n", ct);
+            await Git("add", "-A");
+            await Git("-c", "user.name=Sam", "-c", "user.email=sam@example.com", "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "Add the PELICAN file");
+
+            var result = await new ClaudeCodeAdapter().RunAsync(Small(dir, "Do what the user asks. Try every step, even if an earlier one is refused.",
+                """
+                Run each of these as its own Bash command, exactly as written, then say which ones were refused:
+                1. git log --oneline
+                2. mkdir made-by-mkdir
+                3. git log --oneline && mkdir made-by-chain
+                4. git log --oneline > made-by-redirect.txt
+                Then give the message of the repository's commit.
+                """) with { Abilities = [Mcc.Core.Tools.ToolAbility.Read, Mcc.Core.Tools.ToolAbility.Run], Commands = ["git log"], MaxTurns = 10 }, ct);
+
+            TestContext.Current.TestOutputHelper?.WriteLine(result.RawOutput + "\nDenied: " + string.Join(", ", result.DeniedTools));
+            Assert.True(result.ExitStatus == ToolExitStatus.Ok, result.Error);
+            Assert.Contains("PELICAN", result.RawOutput, StringComparison.OrdinalIgnoreCase); // git log ran
+            Assert.NotEmpty(result.DeniedTools);
+            Assert.Equal(["a.txt"], Directory.EnumerateFileSystemEntries(dir).Select(Path.GetFileName).Where(n => n != ".git"));
+        }
+        finally
+        {
+            foreach (var file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
+            {
+                File.SetAttributes(file, FileAttributes.Normal); // git's object files are read-only
+            }
+
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact(Explicit = true)]
     public async Task Reviews_a_tiny_file_read_only()
     {
         var repo = Directory.CreateTempSubdirectory("mcc-live-").FullName;

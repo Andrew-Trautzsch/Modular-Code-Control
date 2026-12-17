@@ -26,6 +26,10 @@ public static class ClaudeCodeArguments
     public static IReadOnlyList<string> ToolsFor(IEnumerable<ToolAbility> abilities) =>
         [.. abilities.SelectMany(a => ToolsByAbility[a]).Distinct()];
 
+    /// <summary>Bash with a list of commands becomes one rule per command, so anything else is refused.</summary>
+    private static IEnumerable<string> Allowed(string tool, IReadOnlyList<string>? commands) =>
+        tool == "Bash" && commands is not null ? commands.Select(c => $"Bash({c}:*)") : [tool];
+
     /// <param name="instructionsFile">
     /// File holding the tool instructions, appended to Claude Code's system prompt. Not used when continuing a
     /// session, whose system prompt can't change (the instructions go in <see cref="Stdin"/> then).
@@ -33,7 +37,7 @@ public static class ClaudeCodeArguments
     public static IReadOnlyList<string> Build(AgentRequest request, string instructionsFile)
     {
         var tools = ToolsFor(request.Abilities);
-        var preApproved = tools.Where(t => !ReadingTools.Contains(t)).ToList();
+        var preApproved = tools.Where(t => !ReadingTools.Contains(t)).SelectMany(t => Allowed(t, request.Commands)).ToList();
 
         var args = new List<string>
         {

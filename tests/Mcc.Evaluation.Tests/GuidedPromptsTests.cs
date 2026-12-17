@@ -63,6 +63,19 @@ public class GuidedPromptsTests
     }
 
     [Fact]
+    public void Past_commits_allowed_permissions_and_replaced_rules_are_told_to_the_agents_that_need_them()
+    {
+        var test = Migration with { History = [new PastCommit("Speed up the query", "2025-03-14", [new TestFile("db/fast.sql", "select 1;\n")])] };
+        Assert.Contains("Commit 2, made on 2025-03-14: \"Speed up the query\"", GuidedPrompts.Judge(test, "Fine.", null), StringComparison.Ordinal);
+
+        var prompt = GuidedPrompts.Improver(Request, [new TestGoal("g1", "Says when it started.")], "id: plan\n", Skill, [], [],
+            [new ToolPermission("p1", Mcc.Core.Tools.ToolAbility.Run, "To find the commit.", ["git log", "git blame"])], [new RuleChange("Don't guess.", "Estimates hours.")]);
+        Assert.Contains("- run `git log`, `git blame`: To find the commit.", prompt, StringComparison.Ordinal);
+        Assert.Contains("- \"Don't guess.\" becomes: Estimates hours.", prompt, StringComparison.Ordinal);
+        Assert.Contains("'fast.sql'", string.Join(" ", GuidedPrompts.CheckRules(Skill, Skill + "See fast.sql.", Request, [test])), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_writer_sees_the_request_and_the_whole_tool()
     {
         var prompt = GuidedPrompts.Writer(Request, "id: plan\ninputs: [task]\n", Skill, """{ "type": "object" }""");

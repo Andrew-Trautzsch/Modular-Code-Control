@@ -151,18 +151,24 @@ public class RepositoryToolsTests
     {
         var schema = Schema("test-writer");
         var goals = string.Join(",", Enumerable.Range(1, 4).Select(i => $$"""{ "id": "g{{i}}", "text": "Names each risk." }"""));
-        string Answer(int tests, string goal = "g1", string check = "judge") =>
-            $$"""{ "goals": [{{goals}}], "notes": "", "tests": [{{string.Join(",", Enumerable.Range(1, tests).Select(i => $$"""
-                { "id": "t{{i}}", "goal": "{{goal}}", "title": "A new column", "task": "Add a column.", "files": [ { "path": "db/schema.sql", "content": "create table a();" } ],
-                  "changed_files": [ { "path": "old.sql", "content": "", "deleted": true } ],
-                  "expectations": [ { "id": "e1", "text": "Says existing rows need a value.", "check": "{{check}}", "value": "" } ] }
-                """))}}] }""";
+        static string Test(int i, string goal, string check) => $$"""
+            { "id": "t{{i}}", "goal": "{{goal}}", "title": "A new column", "task": "Add a column.", "files": [ { "path": "db/schema.sql", "content": "create table a();" } ],
+              "changed_files": [ { "path": "old.sql", "content": "", "deleted": true } ], "needs": ["p1"],
+              "history": [ { "message": "Add a table", "date": "2025-03-14", "files": [ { "path": "db/schema.sql", "content": "create table b();" } ] } ],
+              "expectations": [ { "id": "e1", "text": "Says existing rows need a value.", "check": "{{check}}", "value": "" } ] }
+            """;
+        string Answer(int tests, string goal = "g1", string check = "judge", string ability = "run") => $$"""
+            { "goals": [{{goals}}], "notes": "", "rule_changes": [ { "current": "Don't guess.", "becomes": "Estimates hours." } ],
+              "permissions": [ { "id": "p1", "ability": "{{ability}}", "commands": ["git log"], "why": "To find when it started." } ],
+              "tests": [{{string.Join(",", Enumerable.Range(1, tests).Select(i => Test(i, goal, check)))}}] }
+            """;
 
         Assert.True(Accepts(schema, Answer(20)));
         Assert.True(Accepts(schema, Answer(20, goal: "keep", check: "max_words")));
         Assert.False(Accepts(schema, Answer(19)));
         Assert.False(Accepts(schema, Answer(20, goal: "g5")));
         Assert.False(Accepts(schema, Answer(20, check: "command")));
+        Assert.False(Accepts(schema, Answer(20, ability: "web")));
     }
 
     [Fact]

@@ -52,6 +52,20 @@ public static class ImprovementsEndpoints
             .Produces<ApiProblem>(StatusCodes.Status400BadRequest)
             .Produces<ApiProblem>(StatusCodes.Status409Conflict);
 
+        // For the study only (ADR-0011 section 10): not in the dashboard, so not in its API description either.
+        api.MapPost("/judge-checks/{number:int}", async (int number, JudgeCheckRunner runner, ClaudeAccount claude, CancellationToken ct) =>
+            {
+                try
+                {
+                    return Results.Ok(await runner.RunAsync(number, claude, ct));
+                }
+                catch (PublishException ex)
+                {
+                    return ApiProblem.From(ex);
+                }
+            })
+            .ExcludeFromDescription();
+
         api.MapPut("/improvements/{id:guid}/tests", (Guid id, GuidedTestSet tests, GuidedImprovementRunner runner) =>
                 Run(() =>
                 {
@@ -61,10 +75,11 @@ public static class ImprovementsEndpoints
             .WithSummary("Replace the tests before approving them; what's still wrong with them is in `test_problems`")
             .Returns<ImprovementDetail>(StatusCodes.Status400BadRequest, StatusCodes.Status404NotFound, StatusCodes.Status409Conflict);
 
-        api.MapPost("/improvements/{id:guid}/approve", (Guid id, GuidedImprovementRunner runner, ClaudeAccount claude, CancellationToken ct) =>
-                Run(() => runner.ApproveAsync(id, claude, ct)))
+        api.MapPost("/improvements/{id:guid}/approve", (Guid id, ApproveTestsRequest request, GuidedImprovementRunner runner, ClaudeAccount claude, CancellationToken ct) =>
+                Run(() => runner.ApproveAsync(id, request, claude, ct)))
             .WithSummary("Lock the tests and start: score the current version, improve, and run the final check")
-            .WithDescription("Spends the Claude plan of the Settings page's account: at most 120 tool runs with a full set of tests, and as many verdicts.")
+            .WithDescription("Spends the Claude plan of the Settings page's account: at most 120 tool runs with a full set of tests, and as many verdicts. " +
+                             "Only the new permissions listed here are allowed; tests that need another one are left out.")
             .Returns<ImprovementSession>(StatusCodes.Status400BadRequest, StatusCodes.Status404NotFound, StatusCodes.Status409Conflict);
 
         api.MapPost("/improvements/{id:guid}/resume", (Guid id, GuidedImprovementRunner runner, ClaudeAccount claude, CancellationToken ct) =>

@@ -45,6 +45,9 @@ public sealed record AgentRequest
     /// <summary>What the agent may do (ADR-0008). Read-only unless the tool asks for more; <c>[]</c> gives it no tools at all.</summary>
     public IReadOnlyList<ToolAbility> Abilities { get; init; } = [ToolAbility.Read];
 
+    /// <summary>With <see cref="ToolAbility.Run"/>: the only commands it may run, by how they start. Null: any command.</summary>
+    public IReadOnlyList<string>? Commands { get; init; }
+
     /// <summary>
     /// The session this run creates: a new session, or, with <see cref="ForkSession"/>, the copy of the resumed one.
     /// Chosen by MCC so runs can be linked to their sessions. Null: the runtime picks one.

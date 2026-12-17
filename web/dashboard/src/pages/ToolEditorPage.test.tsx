@@ -146,6 +146,23 @@ describe("tool editor", () => {
 });
 
 describe("tool.yaml form", () => {
+  test("lists the commands it may run only while it can run commands", async () => {
+    mockApi({ ...toolRoutes(), "/api/tools/validate": validator().handler });
+    renderApp(`/tools/${toolId}/edit`);
+
+    await userEvent.click(await screen.findByRole("tab", { name: /^tool\.yaml/ }));
+    const form = within(screen.getByRole("group", { name: "tool.yaml settings" }));
+    const yaml = () => (screen.getByLabelText("tool.yaml") as HTMLTextAreaElement).value;
+    expect(form.queryByRole("textbox", { name: /^Only these commands/ })).not.toBeInTheDocument();
+
+    await userEvent.click(form.getByRole("checkbox", { name: /^run/ }));
+    await userEvent.type(form.getByRole("textbox", { name: /^Only these commands/ }), "git log, npm test{enter}");
+    expect(yaml()).toContain('commands: ["git log", "npm test"]\n');
+
+    await userEvent.click(form.getByRole("checkbox", { name: /^run/ }));
+    expect(yaml()).not.toContain("commands:");
+  });
+
   test("edits abilities and output in tool.yaml, and creates a missing schema file", async () => {
     mockApi({ ...toolRoutes(), "/api/tools/validate": validator().handler });
     renderApp(`/tools/${toolId}/edit`);

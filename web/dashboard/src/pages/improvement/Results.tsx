@@ -8,6 +8,7 @@ import { QueryState } from "../../components/QueryState";
 import { CodeDiff } from "../../editor";
 import { plural } from "../../lib/format";
 import { bestAttempt, isComparing, percent, Refused, ResultBadge, type Detail, type GuidedTest, type Session } from "./shared";
+import { PermissionName } from "./Permissions";
 import { TestSituation } from "./TestReview";
 
 type Answer = Schemas["ImprovementAnswer"];
@@ -173,8 +174,21 @@ export function AttemptsCard({ detail }: { detail: Detail }) {
           ))}
         </List>
         <Text size="xs" c="dimmed">
-          Left: the current version ({s.base_version}). Right: this attempt. Nothing else in the tool changes except its version number.
+          Left: the current version ({s.base_version}). Right: this attempt.{" "}
+          {s.permissions.length === 0 && "Nothing else in the tool changes except its version number."}
         </Text>
+        {s.permissions.length > 0 && (
+          <div>
+            <Text size="sm">Besides its version number, tool.yaml also gets the new permissions you allowed:</Text>
+            <List size="sm" aria-label="New permissions">
+              {s.permissions.map((p) => (
+                <List.Item key={p.id}>
+                  <PermissionName permission={p} />. {p.why}
+                </List.Item>
+              ))}
+            </List>
+          </div>
+        )}
         <CodeDiff
           key={attempt.number}
           original={detail.current_skill}

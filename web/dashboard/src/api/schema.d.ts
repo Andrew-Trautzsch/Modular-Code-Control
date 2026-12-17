@@ -465,6 +465,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tools/{toolId}/pipelines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The published pipelines that use a tool, in a step or as a track */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    toolId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ToolPipeline"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tools/{toolId}/versions/{versionId}": {
         parameters: {
             query?: never;
@@ -3045,7 +3083,7 @@ export interface paths {
         put?: never;
         /**
          * Lock the tests and start: score the current version, improve, and run the final check
-         * @description Spends the Claude plan of the Settings page's account: at most 120 tool runs with a full set of tests, and as many verdicts.
+         * @description Spends the Claude plan of the Settings page's account: at most 120 tool runs with a full set of tests, and as many verdicts. Only the new permissions listed here are allowed; tests that need another one are left out.
          */
         post: {
             parameters: {
@@ -3056,7 +3094,11 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ApproveTestsRequest"];
+                };
+            };
             responses: {
                 /** @description OK */
                 200: {
@@ -3517,6 +3559,9 @@ export interface components {
         };
         /** @enum {unknown} */
         ApprovedOutput: "pr_review_comment" | "pr_summary_comment" | "commit_status";
+        ApproveTestsRequest: {
+            permissions?: null | string[];
+        };
         Breakdown: {
             key: string;
             /** Format: int32 */
@@ -3917,6 +3962,8 @@ export interface components {
             files: components["schemas"]["TestFile"][];
             changed_files: components["schemas"]["TestFile"][];
             expectations: components["schemas"]["Expectation"][];
+            history?: null | components["schemas"]["PastCommit"][];
+            needs?: null | string[];
         };
         GuidedTestScore: {
             test_id: string;
@@ -3929,6 +3976,8 @@ export interface components {
             tests: components["schemas"]["GuidedTest"][];
             /** @default  */
             notes: string;
+            rule_changes?: null | components["schemas"]["RuleChange"][];
+            permissions?: null | components["schemas"]["ToolPermission"][];
         };
         HealthStatus: {
             status: string;
@@ -4006,6 +4055,7 @@ export interface components {
             state: components["schemas"]["ImprovementState"];
             /** Format: date-time */
             approved_at: null | string;
+            permissions: components["schemas"]["ToolPermission"][];
             attempts: components["schemas"]["ImprovementAttempt"][];
             /** Format: int32 */
             best_attempt: null | number;
@@ -4227,6 +4277,11 @@ export interface components {
             passed: boolean;
             note?: null | string;
         };
+        PastCommit: {
+            message: string;
+            date: string;
+            files: components["schemas"]["TestFile"][];
+        };
         PlanUsage: {
             status?: null | string;
             /** Format: double */
@@ -4306,6 +4361,10 @@ export interface components {
             agreement: number;
             catch_rate_difference: components["schemas"]["Estimate"];
             false_alarms_difference: components["schemas"]["Estimate"];
+        };
+        RuleChange: {
+            current: string;
+            becomes: string;
         };
         RunChangesDetail: {
             workspace: components["schemas"]["WorkspaceMode"];
@@ -4518,6 +4577,7 @@ export interface components {
             model: null | string;
             abilities: components["schemas"]["ToolAbility"][];
             output_format: components["schemas"]["OutputFormat"];
+            commands?: null | string[];
         };
         ToolCheckResponse: {
             valid: boolean;
@@ -4546,6 +4606,18 @@ export interface components {
             content_hash: string;
             status: string;
             files: components["schemas"]["ToolFileDto"][];
+        };
+        ToolPermission: {
+            id: string;
+            ability: components["schemas"]["ToolAbility"];
+            why: string;
+            commands?: null | string[];
+        };
+        ToolPipeline: {
+            /** Format: uuid */
+            instance_id: string;
+            name: string;
+            repo: null | string;
         };
         ToolRunDetail: {
             /** Format: uuid */

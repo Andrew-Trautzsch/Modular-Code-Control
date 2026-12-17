@@ -378,6 +378,39 @@
         }
       }
     },
+    "/api/tools/{toolId}/pipelines": {
+      "get": {
+        "tags": [
+          "ToolsEndpoints"
+        ],
+        "summary": "The published pipelines that use a tool, in a step or as a track",
+        "parameters": [
+          {
+            "name": "toolId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ToolPipeline"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tools/{toolId}/versions/{versionId}": {
       "get": {
         "tags": [
@@ -2625,7 +2658,7 @@
           "Mcc.Api"
         ],
         "summary": "Lock the tests and start: score the current version, improve, and run the final check",
-        "description": "Spends the Claude plan of the Settings page\u0027s account: at most 120 tool runs with a full set of tests, and as many verdicts.",
+        "description": "Spends the Claude plan of the Settings page\u0027s account: at most 120 tool runs with a full set of tests, and as many verdicts. Only the new permissions listed here are allowed; tests that need another one are left out.",
         "parameters": [
           {
             "name": "id",
@@ -2637,6 +2670,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveTestsRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "OK",
@@ -3174,6 +3217,20 @@
           "pr_summary_comment",
           "commit_status"
         ]
+      },
+      "ApproveTestsRequest": {
+        "type": "object",
+        "properties": {
+          "permissions": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        }
       },
       "Breakdown": {
         "required": [
@@ -4668,6 +4725,24 @@
             "items": {
               "$ref": "#/components/schemas/Expectation"
             }
+          },
+          "history": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PastCommit"
+            }
+          },
+          "needs": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -4716,6 +4791,24 @@
           "notes": {
             "type": "string",
             "default": ""
+          },
+          "rule_changes": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RuleChange"
+            }
+          },
+          "permissions": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ToolPermission"
+            }
           }
         }
       },
@@ -4989,6 +5082,7 @@
           "agents",
           "state",
           "approved_at",
+          "permissions",
           "attempts",
           "best_attempt",
           "result",
@@ -5053,6 +5147,12 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ToolPermission"
+            }
           },
           "attempts": {
             "type": "array",
@@ -5930,6 +6030,28 @@
           }
         }
       },
+      "PastCommit": {
+        "required": [
+          "message",
+          "date",
+          "files"
+        ],
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestFile"
+            }
+          }
+        }
+      },
       "PlanUsage": {
         "type": "object",
         "properties": {
@@ -6226,6 +6348,21 @@
           },
           "false_alarms_difference": {
             "$ref": "#/components/schemas/Estimate"
+          }
+        }
+      },
+      "RuleChange": {
+        "required": [
+          "current",
+          "becomes"
+        ],
+        "type": "object",
+        "properties": {
+          "current": {
+            "type": "string"
+          },
+          "becomes": {
+            "type": "string"
           }
         }
       },
@@ -7011,6 +7148,15 @@
           },
           "output_format": {
             "$ref": "#/components/schemas/OutputFormat"
+          },
+          "commands": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -7129,6 +7275,57 @@
             "items": {
               "$ref": "#/components/schemas/ToolFileDto"
             }
+          }
+        }
+      },
+      "ToolPermission": {
+        "required": [
+          "id",
+          "ability",
+          "why"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "ability": {
+            "$ref": "#/components/schemas/ToolAbility"
+          },
+          "why": {
+            "type": "string"
+          },
+          "commands": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ToolPipeline": {
+        "required": [
+          "instance_id",
+          "name",
+          "repo"
+        ],
+        "type": "object",
+        "properties": {
+          "instance_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "repo": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

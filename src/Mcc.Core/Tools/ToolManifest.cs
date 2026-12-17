@@ -20,6 +20,12 @@ public sealed record ToolManifest
     public IReadOnlyList<ToolAbility> Abilities { get; init; } = [ToolAbility.Read];
 
     /// <summary>
+    /// With <see cref="ToolAbility.Run"/>: the only commands the agent may run, each by how it starts (<c>git log</c> also
+    /// allows <c>git log -p src/a.js</c>). Null: any command.
+    /// </summary>
+    public IReadOnlyList<string>? Commands { get; init; }
+
+    /// <summary>
     /// What MCC prepares before the agent starts (see <see cref="ToolInputs"/>): the run's task, the code change, the
     /// changed files, GitHub data MCC fetches. Output piped from an earlier tool comes on top of these.
     /// </summary>
@@ -42,7 +48,7 @@ public enum ToolAbility
     /// <summary>Change files (Edit, Write, NotebookEdit). Implies <see cref="Read"/>.</summary>
     Edit,
 
-    /// <summary>Run shell commands (Bash).</summary>
+    /// <summary>Run shell commands (Bash): any, or only the ones in <see cref="ToolManifest.Commands"/>.</summary>
     Run,
 
     /// <summary>Fetch web pages and search the web (WebFetch, WebSearch).</summary>

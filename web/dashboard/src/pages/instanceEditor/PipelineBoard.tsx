@@ -132,7 +132,7 @@ function AbilityBadges({ about }: { about: Schemas["ToolAbout"] | null | undefin
         </Badge>
       )}
       {notable.map((a) => (
-        <Tooltip key={a} label={a === "edit" ? "can change files" : a === "run" ? "can run shell commands" : "can use the web"}>
+        <Tooltip key={a} label={a === "edit" ? "can change files" : a === "run" ? (about.commands ? `can run: ${about.commands.join(", ")}` : "can run any shell command") : "can use the web"}>
           <Badge size="xs" variant="light" color="orange" tt="none">
             {a}
           </Badge>

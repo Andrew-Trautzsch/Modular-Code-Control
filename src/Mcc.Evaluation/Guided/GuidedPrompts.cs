@@ -74,9 +74,12 @@ public static class GuidedPrompts
     }
 
     /// <summary>The improver's task. <paramref name="outcomes"/> and the attempts' outcomes are of practice tests only.</summary>
+    /// <param name="toolYaml">With the allowed permissions already in it, so it says what the new version can do.</param>
+    /// <param name="allowed">New permissions the owner allowed. The current version ran without them.</param>
+    /// <param name="ruleChanges">Rules of the current instructions that the owner knows the request replaces.</param>
     public static string Improver(
         GuidedRequest request, IReadOnlyList<TestGoal> goals, string toolYaml, string skill, IReadOnlyList<PracticeOutcome> outcomes,
-        IReadOnlyList<GuidedAttempt> attempts)
+        IReadOnlyList<GuidedAttempt> attempts, IReadOnlyList<ToolPermission>? allowed = null, IReadOnlyList<RuleChange>? ruleChanges = null)
     {
         var p = new StringBuilder("Rewrite this tool's instructions, following your own instructions (SKILL.md).\n\n");
         Owner(p, request);
@@ -87,7 +90,28 @@ public static class GuidedPrompts
         }
 
         p.Append("\n## The tool's tool.yaml\n\n").Append(Fence(toolYaml, "yaml"));
+        if (allowed is { Count: > 0 })
+        {
+            p.Append("## New permissions\n\nThe owner allowed these for your version, and the tool.yaml above already has them. The current version answered the tests below without them. Say in the instructions when and how to use them.\n\n");
+            foreach (var a in allowed)
+            {
+                p.Append(CultureInfo.InvariantCulture, $"- {Describe(a)}: {OneLine(a.Why)}\n");
+            }
+
+            p.Append('\n');
+        }
+
         p.Append("## The tool's current SKILL.md\n\n").Append(Fence(skill, "markdown"));
+        if (ruleChanges is { Count: > 0 })
+        {
+            p.Append("## Rules the request replaces\n\nThe owner knows that the request changes these parts of the current instructions. Don't leave the old rule next to the new one.\n\n");
+            foreach (var r in ruleChanges)
+            {
+                p.Append(CultureInfo.InvariantCulture, $"- \"{OneLine(r.Current)}\" becomes: {OneLine(r.Becomes)}\n");
+            }
+
+            p.Append('\n');
+        }
 
         var failed = outcomes.Where(o => o.Failed.Count > 0).ToList();
         p.Append(CultureInfo.InvariantCulture, $"## Failed tests ({failed.Count} of {outcomes.Count})\n\n");
@@ -191,7 +215,7 @@ public static class GuidedPrompts
 
         // Names the owner used are theirs to use; names that only the tests have mean the proposal copied a situation.
         var known = string.Join('\n', currentSkill, request.Request, request.Guidance ?? "");
-        var names = tests.SelectMany(t => t.Files.Concat(t.ChangedFiles)).SelectMany(f => new[] { f.Path, f.Path[(f.Path.LastIndexOf('/') + 1)..] })
+        var names = tests.SelectMany(t => t.AllFiles()).SelectMany(f => new[] { f.Path, f.Path[(f.Path.LastIndexOf('/') + 1)..] })
             .Where(n => n.Length >= 4 && !CommonFiles.Contains(n)).Distinct(StringComparer.OrdinalIgnoreCase);
         foreach (var copied in names.Where(n => proposed.Contains(n, StringComparison.OrdinalIgnoreCase) && !known.Contains(n, StringComparison.OrdinalIgnoreCase)))
         {
@@ -215,6 +239,11 @@ public static class GuidedPrompts
         return $"{fence}{language}\n{text.TrimEnd()}\n{fence}\n\n";
     }
 
+    /// <summary>A permission in a few words.</summary>
+    public static string Describe(ToolPermission p) => p.Ability == Core.Tools.ToolAbility.Run
+        ? "run " + string.Join(", ", (p.Commands ?? []).Select(c => $"`{c}`"))
+        : "change files";
+
     private static void Owner(StringBuilder p, GuidedRequest request)
     {
         p.Append("## What should be better, in the owner's words\n\n").Append(request.Request.Trim()).Append("\n\n");
@@ -227,7 +256,20 @@ public static class GuidedPrompts
     private static void Situation(StringBuilder p, GuidedTest test, int maxFile)
     {
         p.Append("What the tool was asked:\n\n").Append(string.IsNullOrWhiteSpace(test.Task) ? "(It was given no task.)\n\n" : Fence(test.Task, ""));
-        Files(p, test.ChangedFiles.Count > 0 ? "The files before the change:" : "The files it could read:", test.Files, maxFile);
+        var history = test.History ?? [];
+        Files(p, history.Count > 0 ? "The project's files in its first commit:" : test.ChangedFiles.Count > 0 ? "The files before the change:" : "The files it could read:",
+            test.Files, maxFile);
+        for (var i = 0; i < history.Count; i++)
+        {
+            var heading = string.Create(CultureInfo.InvariantCulture, $"Commit {i + 2}, made on {history[i].Date}: \"{OneLine(history[i].Message)}\". The files it changed:");
+            if (history[i].Files.Count == 0)
+            {
+                p.Append(heading).Append(" none.\n\n");
+            }
+
+            Files(p, heading, history[i].Files, maxFile);
+        }
+
         Files(p, "The files after the change (the ones it touches):", test.ChangedFiles, maxFile);
     }
 

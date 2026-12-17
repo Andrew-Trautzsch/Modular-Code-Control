@@ -1,6 +1,8 @@
 using System.Text.Json;
 using Mcc.Adapters;
 using Mcc.Core;
+using Mcc.Core.Pipelines;
+using Mcc.Evaluation.Guided;
 using Mcc.Runner.Git;
 using Mcc.Runner.Telemetry;
 using Mcc.Runner.Tools;
@@ -105,6 +107,60 @@ public sealed class EvaluatorTests : IAsyncLifetime
     private Evaluator NewEvaluator() =>
         new(new FileToolSource(ToolsDir), _ => new AdapterRegistry(_reviewer), new JsonlTelemetrySink(Path.Combine(_root, "telemetry")),
             Path.Combine(_root, "work"), ScriptedReviewer.AdapterName, [TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero]);
+
+    [Fact]
+    public async Task The_judge_is_checked_on_saved_reviews_whose_answer_is_known()
+    {
+        var suite = LoadSuite();
+        var store = new ResultStore(suite.ResultsDirectory, "correctness-review", "1.1.0");
+        store.Append(Review("seeded-0000000000000001", "dev", 1, 3));
+        store.Append(Review("seeded-0000000000000001", "dev", 2, 10));
+        store.Append(Review("seeded-0000000000000001", "dev", 3, null)); // reported nothing: too easy
+        store.Append(Review("seeded-0000000000000002", "heldout", 1, 10)); // final exam: left alone
+
+        var sample = await JudgeCheck.SampleAsync(suite, 1, Path.Combine(_root, "sample"), Ct, perSide: 1);
+
+        Assert.Equal([(1, true), (2, false)], sample.Reviews.Select(r => (r.Repeat, r.Caught)));
+        var test = Assert.Single(sample.Tests);
+        Assert.Equal("export function total(items) {\n  return 0;\n}\n", Assert.Single(test.Files).Content);
+        Assert.Equal(Bugged, Assert.Single(test.ChangedFiles).Content);
+        Assert.Equal("The answer reports this bug in `src/cart.js`, around line 3: it has `for (let i = 0; i <= items.length; i++) {` where "
+            + "`for (let i = 0; i < items.length; i++) {` would be right. Reporting only other problems doesn't count.", Assert.Single(test.Expectations).Text);
+        await Assert.ThrowsAsync<EvaluationException>(() => JudgeCheck.SampleAsync(suite, 2, Path.Combine(_root, "sample"), Ct, perSide: 1));
+
+        // A judge that passes everything agrees only where the bug was caught.
+        var verdicts = new GuidedStore(Path.Combine(_root, "check"));
+        var engine = new GuidedEngine(new FileToolSource(ToolsDir), _ => new AdapterRegistry(new YesJudge()), new JsonlTelemetrySink(Path.Combine(_root, "telemetry")),
+            Path.Combine(_root, "work"), YesJudge.AdapterName, [TimeSpan.Zero]);
+        Assert.True((await engine.JudgeAsync(new ToolReference("test-judge", "1.0.0"), sample.Tests, sample.Answers, verdicts, new RunLimits(), null, Ct)).Finished);
+        var result = JudgeCheck.Compare(sample, verdicts.Verdicts());
+        Assert.Equal((2, 1, 1, 0), (result.Reviews, result.Agreed, result.CaughtAgreed, result.MissedAgreed));
+        Assert.Equal(2, Assert.Single(result.Disagreements).Review.Repeat);
+    }
+
+    private EvaluationRecord Review(string caseId, string split, int repeat, int? line) => new()
+    {
+        Suite = "tiny", ToolId = "correctness-review", ToolVersion = "1.1.0", ToolContentHash = "h", Variant = CaseVariant.Bugged, CaseId = caseId,
+        Repo = "acme/widgets", HostCommit = _host, Split = split, Repeat = repeat, RunId = Guid.NewGuid(), StartedAt = DateTimeOffset.UnixEpoch,
+        DurationMs = 1, ExitStatus = ToolExitStatus.Ok, ValidOutput = true, MccVersion = "0", Output = "{}",
+        Findings = line is { } n ? [new RecordedFinding("f", "src/cart.js", n, n, "high", "correctness.logic", 0.9, "t", "m")] : [],
+    };
+
+    private sealed class YesJudge : IAgentAdapter
+    {
+        public const string AdapterName = "yes";
+
+        public string Name => AdapterName;
+
+        public Task<AgentResult> RunAsync(AgentRequest request, CancellationToken cancellationToken = default)
+        {
+            var json = """{"results":[{"id":"e1","evidence":"t","reason":"r","passed":true}]}""";
+            return Task.FromResult(new AgentResult
+            {
+                ExitStatus = ToolExitStatus.Ok, RawOutput = json, Output = JsonDocument.Parse(json).RootElement, DurationMs = 1, Model = request.Model,
+            });
+        }
+    }
 
     [Fact]
     public async Task A_case_is_built_as_one_change_against_the_host_commits_parent()

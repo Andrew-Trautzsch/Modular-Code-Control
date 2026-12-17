@@ -1,6 +1,7 @@
 using Mcc.Api.Data;
 using Mcc.Api.Tools;
 using Mcc.Core;
+using Mcc.Core.Pipelines;
 using Mcc.Core.Serialization;
 using Mcc.Core.Tools;
 using Mcc.Runner.Tools;
@@ -14,7 +15,7 @@ public sealed record ToolVersionSummary(
     DateTimeOffset FirstSeenAt, ToolAbout? About = null);
 
 /// <summary>A tool version's description and what it can do, read from its manifest, for the tool library and pipeline editor.</summary>
-public sealed record ToolAbout(string Description, string? Model, IReadOnlyList<ToolAbility> Abilities, OutputFormat OutputFormat)
+public sealed record ToolAbout(string Description, string? Model, IReadOnlyList<ToolAbility> Abilities, OutputFormat OutputFormat, IReadOnlyList<string>? Commands = null)
 {
     public static ToolAbout? From(string? manifest)
     {
@@ -25,7 +26,7 @@ public sealed record ToolAbout(string Description, string? Model, IReadOnlyList<
 
         var parsed = ToolManifestParser.Parse(manifest);
         return parsed.IsValid
-            ? new ToolAbout(parsed.Value.Description, parsed.Value.Model, parsed.Value.Abilities, parsed.Value.Output.Format)
+            ? new ToolAbout(parsed.Value.Description, parsed.Value.Model, parsed.Value.Abilities, parsed.Value.Output.Format, parsed.Value.Commands)
             : null;
     }
 }
@@ -53,6 +54,9 @@ public sealed record VersionRun(
 
 public sealed record ToolVersionWithRuns(ToolVersionDetail Version, IReadOnlyList<VersionRun> RecentRuns);
 
+/// <summary>A pipeline whose current config names a tool, in a step or as a track.</summary>
+public sealed record ToolPipeline(Guid InstanceId, string Name, string? Repo);
+
 /// <summary>A version's files, for viewing, diffing, and as the starting point of an edit.</summary>
 /// <param name="Complete">
 /// True when these are the version's full package. False for a version only seen in telemetry: the files are rebuilt
@@ -71,11 +75,27 @@ public static class ToolsEndpoints
             .Returns<List<ToolSummary>>();
         api.MapGet("/tools/{toolId}", GetAsync).WithSummary("One tool with every version's content and usage, newest first")
             .Returns<ToolDetail>().Produces(StatusCodes.Status404NotFound);
+        api.MapGet("/tools/{toolId}/pipelines", PipelinesAsync).WithSummary("The published pipelines that use a tool, in a step or as a track")
+            .Returns<List<ToolPipeline>>();
         api.MapGet("/tools/{toolId}/versions/{versionId:guid}", GetVersionAsync).WithSummary("One tool version, its usage, and its recent runs")
             .Returns<ToolVersionWithRuns>().Produces(StatusCodes.Status404NotFound);
         api.MapGet("/tools/{toolId}/versions/{versionId:guid}/files", GetFilesAsync).WithSummary("Every file of one tool version")
             .WithDescription("`complete` is false for a version only seen in telemetry (rebuilt from its snapshot); 404 when not even its snapshot has arrived.")
             .Returns<ToolVersionFiles>().Produces(StatusCodes.Status404NotFound);
+    }
+
+    private static async Task<IResult> PipelinesAsync(MccDbContext db, string toolId, CancellationToken ct)
+    {
+        var latest = await db.InstanceVersions.AsNoTracking()
+            .Where(v => v.Number == db.InstanceVersions.Where(o => o.InstanceId == v.InstanceId).Max(o => o.Number))
+            .OrderBy(v => v.Instance!.Name).ThenBy(v => v.Instance!.Repo)
+            .Select(v => new { v.InstanceId, v.Instance!.Name, v.Instance.Repo, v.Yaml })
+            .ToListAsync(ct);
+
+        return Results.Ok(latest
+            .Where(v => PipelineParser.Parse(v.Yaml) is { IsValid: true } parsed && parsed.Value.AllReferences.Any(r => r.Id == toolId))
+            .Select(v => new ToolPipeline(v.InstanceId, v.Name, v.Repo))
+            .ToList());
     }
 
     private static async Task<IResult> GetFilesAsync(MccDbContext db, string toolId, Guid versionId, CancellationToken ct)

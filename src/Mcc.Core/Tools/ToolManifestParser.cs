@@ -1,16 +1,23 @@
+using System.Text.RegularExpressions;
 using Mcc.Core.Serialization;
 using Mcc.Core.Validation;
 
 namespace Mcc.Core.Tools;
 
 /// <summary>Reads and validates a <c>tool.yaml</c> (format v2, ADR-0008).</summary>
-public static class ToolManifestParser
+public static partial class ToolManifestParser
 {
     /// <summary>Keys of the old format, which v2 no longer reads; they get a pointer to the new key instead of "unknown key".</summary>
     private static readonly IReadOnlyDictionary<string, string> OldKeys = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["type"] = "tools have no type any more: set output.format (findings for reviewers, verdict for gates) and abilities instead",
         ["permissions"] = "permissions were removed: abilities say what the agent can do, and the pipeline's outputs say what MCC may post",
+    };
+
+    /// <summary>Programs that run whatever they're given, so allowing one allows everything.</summary>
+    private static readonly IReadOnlySet<string> RunsAnything = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "bash", "sh", "zsh", "cmd", "cmd.exe", "powershell", "powershell.exe", "pwsh", "env", "sudo", "xargs", "eval", "exec", "nohup", "timeout", "watch",
     };
 
     public static ParseResult<ToolManifest> Parse(string yaml)
@@ -47,6 +54,8 @@ public static class ToolManifestParser
 
         v.NoDuplicates(manifest.Abilities, "abilities");
 
+        ValidateCommands(manifest, v);
+
         v.NoDuplicates(manifest.Inputs, "inputs");
         foreach (var input in manifest.Inputs.Where(i => !ToolInputs.IsKnown(i)))
         {
@@ -63,6 +72,33 @@ public static class ToolManifestParser
 
         return v.Result(manifest);
     }
+
+    private static void ValidateCommands(ToolManifest manifest, Validator v)
+    {
+        if (manifest.Commands is not { } commands)
+        {
+            return;
+        }
+
+        v.Check(manifest.Abilities.Contains(ToolAbility.Run), "commands", "only applies to a tool with the run ability");
+        v.Check(commands.Count > 0, "commands", "must list at least one command; leave it out to allow any command, or remove the run ability to allow none");
+        v.NoDuplicates(commands, "commands");
+        foreach (var command in commands)
+        {
+            if (!CommandRegex().IsMatch(command ?? ""))
+            {
+                v.Error("commands", $"'{command}' isn't a plain command (e.g. git log): letters, digits, and . _ / @ : = + - only, with single spaces");
+            }
+            else if (RunsAnything.Contains(command!.Split(' ')[0].Split('/')[^1]))
+            {
+                v.Error("commands", $"'{command}' can run any other command, so listing it limits nothing; leave commands out to allow everything");
+            }
+        }
+    }
+
+    /// <summary>A command's first words. No quotes, wildcards, pipes, or parentheses, which would change what Claude Code allows.</summary>
+    [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9._/@:=+-]*(?: [A-Za-z0-9._/@:=+-]+)*\z")]
+    private static partial Regex CommandRegex();
 
     private static void ValidateOutput(ToolOutputSpec output, Validator v)
     {

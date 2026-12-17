@@ -106,6 +106,8 @@ public class PromptBuilderTests
         Assert.Contains("read and change files", For(ToolAbility.Read, ToolAbility.Edit), StringComparison.Ordinal);
         Assert.Contains("Don't commit", For(ToolAbility.Edit), StringComparison.Ordinal);
         Assert.Contains("run shell commands", For(ToolAbility.Run), StringComparison.Ordinal);
+        var limited = string.Join(" | ", PromptBuilder.AbilityRules([ToolAbility.Read, ToolAbility.Run], ["git log", "git blame"]));
+        Assert.Contains("only these shell commands, with any arguments: `git log`, `git blame`", limited, StringComparison.Ordinal);
         Assert.Contains("web", For(ToolAbility.Web), StringComparison.Ordinal);
         Assert.Contains("no tools", For(), StringComparison.Ordinal);
         Assert.Contains("You cannot change files", PromptBuilder.BuildInstructions(Tool()), StringComparison.Ordinal); // default: read

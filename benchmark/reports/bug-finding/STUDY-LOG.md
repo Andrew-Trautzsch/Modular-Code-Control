@@ -156,6 +156,26 @@ Reports: `claude-haiku-5-5/correctness-review@1.3.0.md`, `compare-correctness-re
 
 Reports: `claude-haiku-5-5/correctness-review@1.4.0.md`, `compare-correctness-review@1.1.0-vs-correctness-review@1.4.0-dev.md`. Raw: `benchmark/data/experiments/bug-finding/claude-haiku-5-5/01a27770-fd2b-74a6-8286-6a8245900c13.*`.
 
+## 8. Checking the test judge (2026-12-17, guided improvement, step 12)
+
+- **Why:** guided improvement's scores come from an AI judge (`test-judge`), so it was checked first on answers that are already known ([ADR-0011](../../../docs/adr/0011-guided-improvement.md) §10). The rules for picking the reviews were written down before it ran.
+- **What ran:** `test-judge` 1.0.0 on `claude-sonnet-5-5` read 40 saved `correctness-review` reviews (versions 1.1.0 to 1.4.0, 36 different practice cases): 20 the line rule scored as caught and 20 as missed. The missed ones all reported something. 40 runs, every answer usable at the first try, about a minute at 4 at once, $1.31 at API prices ($0.033 each).
+
+  | The line rule said | Reviews | Judge agreed |
+  |---|---|---|
+  | Caught | 20 | 20 |
+  | Missed | 20 | 9 |
+  | **Together, before reading** | **40** | **29 (72.5%)** |
+
+- **The 11 disagreements** all went one way: the judge said the review did report the bug. Each was read against the planted change, by Claude (the development assistant), not yet by the developer:
+  - **9: the judge is right.** The review names the planted bug and gives its fix, but at a line more than 3 away, so the line rule missed it.
+  - **2: debatable** (one case, both repeats). The review explains the missing guard and offers it as one of two fixes, but files it as a wrong test expectation, in the test file. Counted against the judge.
+- **After reading: 38 of 40 (95%)**; the target was 85%. The 29 agreements were read too, and all hold up.
+- **Limits:** only 9 of the 40 turned out to be clear misses (all 9 judged correctly), so this says less about how well the judge says no than how well it says yes. It's about bug reviews only. The reader is a model from the same provider as the judge. The trial's 20 expectations marked by the developer are the check on both.
+- **What it means for the planted-bug study:** its catch rates are too low, because real catches at a wrong line counted as misses (and as false alarms). Of its 158 practice runs per version, the reviews scored as missed although they reported something number 18 (1.1.0), 12 (1.2.0), 15 (1.3.0), and 12 (1.4.0). How many of those are real catches per version isn't known, so whether it changes a comparison between versions isn't either. The published numbers stay as the rules defined them; this is a limit to state in the paper.
+
+Raw: `benchmark/data/judge-checks/1/` (the reviews, the verdicts, and `disagreements.md` for reading). Repeat with `POST /api/judge-checks/<number>`; each number has different reviews.
+
 ## Usage so far
 
 | Batch | Runs | 5-hour window | API-price equivalent |
@@ -167,5 +187,6 @@ Reports: `claude-haiku-5-5/correctness-review@1.4.0.md`, `compare-correctness-re
 | More cases (three versions brought up to 136) | 302 | +14 points (account 2) | $1.45 |
 | Round 2 (improver and candidate) | 1 + 214 | +9 points (account 2) | $1.26 |
 | Round 3 (improver and candidate) | 1 + 214 | +7 points (Settings account replaced 2026-12-14; weekly +1 point) | $1.10 |
+| Judge check (Sonnet) | 40 | at 34% after it (not read before it) | $1.31 |
 
 Usage figures are upper bounds: development work in the same Claude account ran at the same time.

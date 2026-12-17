@@ -14,6 +14,7 @@ export const keys = {
   tools: ["tools"] as const,
   tool: (id: string) => ["tools", id] as const,
   toolVersion: (id: string, versionId: string) => ["tools", id, "versions", versionId] as const,
+  toolPipelines: (id: string) => ["tools", id, "pipelines"] as const,
   toolFiles: (id: string, versionId: string) => ["tools", id, "versions", versionId, "files"] as const,
   toolCheck: (id: string, files: Schemas["ToolFileDto"][]) => ["tool-check", id, files] as const,
   delivery: ["delivery"] as const,
@@ -168,6 +169,14 @@ export function useTool(id: string) {
   return useQuery({
     queryKey: keys.tool(id),
     queryFn: () => unwrap(api.GET("/api/tools/{toolId}", { params: { path: { toolId: id } } })),
+  });
+}
+
+/** The published pipelines that use a tool. */
+export function useToolPipelines(id: string) {
+  return useQuery({
+    queryKey: keys.toolPipelines(id),
+    queryFn: () => unwrap(api.GET("/api/tools/{toolId}/pipelines", { params: { path: { toolId: id } } })),
   });
 }
 
@@ -604,17 +613,24 @@ export function useSaveImprovementTests(id: string) {
   });
 }
 
-export type ImprovementAction = "approve" | "resume" | "stop" | "promote" | "reject";
+/** Locks the tests and starts, with the ids of the new permissions the person allows. */
+export function useApproveTests(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (permissions: string[]) => unwrap(api.POST("/api/improvements/{id}/approve", { params: { path: { id } }, body: { permissions } })),
+    onSuccess: () => client.invalidateQueries({ queryKey: improvementKeys.all }),
+  });
+}
 
-/** Approve the tests, stop, resume, promote (may open a PR), or reject (retires the session's candidates). */
+export type ImprovementAction = "resume" | "stop" | "promote" | "reject";
+
+/** Stop, resume, promote (may open a PR), or reject (retires the session's candidates). */
 export function useImprovementAction(id: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (action: ImprovementAction) => {
       const params = { params: { path: { id } } };
       switch (action) {
-        case "approve":
-          return unwrap(api.POST("/api/improvements/{id}/approve", params));
         case "resume":
           return unwrap(api.POST("/api/improvements/{id}/resume", params));
         case "stop":

@@ -59,7 +59,7 @@ budget:
 
 - **There is no `type`.**
 - **The tool-level `permissions.outputs` list is gone.** Whether MCC may post a tool's results is decided by the pipeline's `outputs` together with the tool's output format: `findings` can become PR comments; `verdict` can become a commit status, and its findings comments.
-- **Abilities** decide which Claude Code tools the agent has. That's the tool's own configuration, not a rule; tracks still apply on top. MCP servers stay off.
+- **Abilities** decide which Claude Code tools the agent has. That's the tool's own configuration, not a rule; tracks still apply on top. MCP servers stay off. *(Added 2026-12-17, for [ADR-0011](0011-guided-improvement.md): a tool with `run` can list the only `commands` it may run, e.g. `commands: [git log, git blame]`. Without the list it may run any command, as before.)*
 
   | Ability | Claude Code tools (`--tools`, pre-approved with `--allowedTools`) |
   |---|---|

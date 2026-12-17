@@ -1,4 +1,5 @@
 import { manifestPath, setManifestVersion, skillPath, type ToolFile } from "./toolFiles";
+import { isMap, isScalar } from "yaml";
 import { type Edit, readYaml, record, setList, setValue, text, texts } from "./yamlEdit";
 
 /*
@@ -41,6 +42,8 @@ export interface ManifestView {
   model: string | null;
   /** Absent in the file means read only. */
   abilities: string[];
+  /** The only shell commands it may run; null means any. */
+  commands: string[] | null;
   inputs: string[];
   format: string;
   schema: string | null;
@@ -59,6 +62,7 @@ export function parseManifest(yaml: string): { ok: true; view: ManifestView } | 
       description: text(root.description),
       model: text(root.model) || null,
       abilities: Array.isArray(root.abilities) ? texts(root.abilities) : ["read"],
+      commands: Array.isArray(root.commands) ? texts(root.commands) : null,
       inputs: texts(root.inputs),
       format: text(output.format) || "text",
       schema: text(output.schema) || null,
@@ -68,6 +72,19 @@ export function parseManifest(yaml: string): { ok: true; view: ManifestView } | 
 
 /** Abilities are always written, even when empty: leaving them out means read only. */
 export const setAbilities = (values: string[]): Edit => setList(["abilities"], values, { flow: true, keepEmpty: true });
+
+/** The commands it may run, right below its abilities. None: the list is left out, so it may run any command. */
+export const setCommands = (values: string[]): Edit => (doc) => {
+  const isNew = !doc.has("commands");
+  setList(["commands"], values, { flow: true, quote: true })(doc);
+  if (isNew && values.length > 0 && isMap(doc.contents)) {
+    const items = doc.contents.items;
+    const abilities = items.findIndex((i) => isScalar(i.key) && i.key.value === "abilities");
+    if (abilities >= 0) {
+      items.splice(abilities + 1, 0, items.pop()!);
+    }
+  }
+};
 
 export const setInputs = (values: string[]): Edit => setList(["inputs"], values);
 

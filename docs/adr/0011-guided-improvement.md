@@ -25,7 +25,7 @@ Then:
 5. The best attempt runs on the final-check tests.
 6. The person promotes or rejects. Nothing is promoted automatically.
 
-The improver may only change `SKILL.md`. In `tool.yaml`, only the version number changes.
+The improver may only change `SKILL.md`. In `tool.yaml`, only the version number changes, plus any new permissions the person allowed when approving the tests (revised, see the end).
 
 ### 2. The tests
 
@@ -143,3 +143,20 @@ Each session is kept in `benchmark/data/improvements/<tool>/<id>/`: the guidance
 - **A refused proposal uses up an attempt.** It isn't saved or run, and the next attempt is told which rules it broke. One that changes nothing is refused too.
 - **The judge's prompts aren't stored.** Each is made only from a saved test and a saved answer, so it can be rebuilt. The writer's and the improver's are stored.
 - **A promotion is refused if the tool's live version has changed** since the session started, because the session compared with the old one.
+
+2026-12-17, while building the judge check (step 12), before the judge had run:
+- **Which reviews the check uses.** `correctness-review` on the study's practice cases only, so the final-exam cases stay unused. The 20 misses are ones that reported something: a review with no findings can only be judged a miss, so including those would make the agreement look better than it is. Cases whose file is over 40,000 characters are left out, since a test can't have such a file either. The draw is fixed by a hash and spreads over as many cases as possible.
+- **The question** is worded like a test's expectation, from the planted change itself: "The answer reports this bug in `file`, around line N: it has `…` where `…` would be right. Reporting only other problems doesn't count."
+
+2026-12-17, with the developer, after the judge check and before any session was run. Their guidance for `correctness-review` (say in which commit a problem started) couldn't be followed by changing `SKILL.md` alone, because the tool may only read files:
+- **A request can ask for new permissions.** The test writer lists what the tool isn't allowed to do yet and needs: changing files, or running exactly named commands (`git log`, never "any command"). Using the web can't be asked for, since the tests have no internet.
+- **Only the person can allow them**, when approving the tests. Each one is off until ticked, with what it allows and which published pipelines use the tool. Tests that need one that wasn't allowed are left out, and so is a goal that loses all its tests. The session still needs 6 practice and 5 final-check tests.
+- **What was allowed goes into every new version of the session**, attempts and pasted guidance alike, so that comparison stays fair. MCC writes it into `tool.yaml`; the improver is told about it but can't add anything. It is shown again before Promote.
+- **The current version is tested without the new permissions**, since it doesn't have them. An improvement in a session with new permissions therefore comes from the instructions *and* the permission, and the paper must say so for that session.
+- **The current rules a request replaces are listed** when the tests are approved, as information. Replacing a rule is what the person asked for, so it isn't a problem to solve.
+- **Tests can have past commits**, with dates and messages, for tools that look at a project's history. `files` is then the first commit. Their dates are fixed, so every run sees the same history.
+- **A limit:** a listed command is allowed with any options, and some options do more than look (`git log --output=<file>` writes a file). Listing commands narrows what a tool can do; it doesn't make it harmless.
+
+2026-12-17, with the developer, before any session was run:
+- **The session on `plan` counts as study data**, and all three sessions are started together. `plan` was going to be a rehearsal whose result wouldn't count, then be run again. The developer saw no reason to run it twice. If a session shows that something other than the tool is broken, section 11 still applies: it is repeated and the log says so. The rules can no longer be revised between the trial and the study.
+- **The guidance** for the three tools is the developer's, worded by Claude (the development assistant) from what they asked for, and shown to them before the sessions.

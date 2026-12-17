@@ -429,6 +429,7 @@ public sealed class PipelineRunner(IToolSource tools, AdapterRegistry adapters, 
                 Input = PromptBuilder.BuildInput(input),
                 WorkingDirectory = change.RepositoryRoot,
                 Abilities = tool.Manifest.Abilities,
+                Commands = tool.Manifest.Commands,
 
                 // Every tool run has its own session, named after it. Continuing forks the earlier session, so each
                 // session stays as its tool left it and can be opened on its own.

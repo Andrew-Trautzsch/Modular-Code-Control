@@ -89,6 +89,16 @@ public class ClaudeCodeArgumentsTests
         Assert.Equal("mcp__*", ValueAfter(args, "--disallowedTools"));
     }
 
+    [Fact]
+    public void Listed_commands_are_the_only_ones_pre_approved()
+    {
+        var args = ClaudeCodeArguments.Build(Request() with { Abilities = [ToolAbility.Read, ToolAbility.Run], Commands = ["git log", "git blame"] }, "i.md");
+
+        Assert.Equal("Read,Grep,Glob,Bash", ValueAfter(args, "--tools"));
+        Assert.Equal("Bash(git log:*) Bash(git blame:*)", ValueAfter(args, "--allowedTools"));
+        Assert.Equal("dontAsk", ValueAfter(args, "--permission-mode")); // so everything else is refused
+    }
+
     private static readonly Guid SessionA = Guid.Parse("11111111-1111-4111-8111-111111111111");
     private static readonly Guid SessionB = Guid.Parse("22222222-2222-4222-8222-222222222222");
 
