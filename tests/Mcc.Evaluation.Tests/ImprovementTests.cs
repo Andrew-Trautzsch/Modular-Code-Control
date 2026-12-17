@@ -33,6 +33,30 @@ public sealed class ImprovementTests
     }
 
     [Fact]
+    public void Earlier_attempts_are_shown_with_their_changes_and_results_but_not_the_gates_thresholds()
+    {
+        var examples = new ImproverExamples([], [], 0, 0);
+        var result = Comparison(0.013, -0.05, 0.08, -0.04, -0.13, 0.05) with
+        {
+            Gains = [new CaseChange("a", "r", "swapped-variables", 0.5, 1, 0, 0), new CaseChange("b", "r", "swapped-variables", 0.5, 1, 0, 0), new CaseChange("c", "r", "off-by-one", 0, 0.5, 0, 0)],
+            Losses = [new CaseChange("d", "r", "inverted-condition", 1, 0.5, 0, 0)],
+        };
+        var previous = new PreviousAttempt(1, "1.2.0", "---\nname: r\n---\nCheck flips line by line.", [("Added a per-line pass.", "Flips were missed.")], result);
+
+        var prompt = Improvement.Prompt("---\nname: r\n---\nFind bugs.", examples, [previous]);
+
+        Assert.Contains("## Your earlier attempts from these instructions (1)", prompt, StringComparison.Ordinal);
+        Assert.Contains("### Attempt 1 (version 1.2.0)", prompt, StringComparison.Ordinal);
+        Assert.Contains("- Added a per-line pass. (Flips were missed.)", prompt, StringComparison.Ordinal);
+        Assert.Contains("- catch rate: 70.0% → 71.3% (within chance)", prompt, StringComparison.Ordinal);
+        Assert.Contains("- caught more often (3 cases): swapped-variables ×2, off-by-one", prompt, StringComparison.Ordinal);
+        Assert.Contains("- caught less often (1 cases): inverted-condition", prompt, StringComparison.Ordinal);
+        Assert.Contains("Check flips line by line.", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("gate", prompt, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("5 points", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Versions_go_up_a_minor_step_past_any_already_taken()
     {
         Assert.Equal("1.2.0", Improvement.NextVersion("1.1.0", ["1.0.0", "1.1.0"]));

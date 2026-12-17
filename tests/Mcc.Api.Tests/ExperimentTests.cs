@@ -190,6 +190,9 @@ public sealed class ExperimentTests : IAsyncLifetime
         Assert.Equal("rejected", (await rejected.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("state").GetString());
         var tool = await _client.GetFromJsonAsync<JsonElement>($"/api/tools/{Reviewer}", Ct);
         Assert.Contains(tool.GetProperty("versions").EnumerateArray(), v => v.GetProperty("version").GetString() == "1.5.0" && v.GetProperty("status").GetString() == "retired");
+
+        // A decided round can't be resumed; only a failed or gated one.
+        Assert.Equal(HttpStatusCode.Conflict, (await _client.PostAsync($"/api/experiments/{id}/resume", null, Ct)).StatusCode);
     }
 
     private async Task<JsonElement> WaitAsync(string url, Func<string?, bool> done)

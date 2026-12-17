@@ -153,6 +153,33 @@ public sealed class ExperimentRunner(
         return experiment;
     }
 
+    /// <summary>
+    /// Continues a round that failed after its candidate was saved (e.g. the API stopped, or its evaluation was
+    /// stopped to switch the Claude account), or re-scores a gated one after the cases grew: the candidate is scored
+    /// with the Settings page's current account, skipping runs already done, and gated again. The improver doesn't run again.
+    /// </summary>
+    public async Task<Experiment> ResumeAsync(Guid id, ClaudeAccount claude, CancellationToken ct)
+    {
+        var e = Get(id) ?? throw PublishException.NotFound("no such experiment");
+        if (e.State is not (ExperimentState.Failed or ExperimentState.Gated) || e.CandidateVersion is null)
+        {
+            throw PublishException.Conflict("only a failed or gated round whose candidate was saved can be resumed");
+        }
+
+        if (_experiments.Values.Any(x => x.Id != id && x.State is ExperimentState.Queued or ExperimentState.Improving or ExperimentState.Evaluating
+                && x.Suite == e.Suite && x.ToolId == e.ToolId))
+        {
+            throw PublishException.Conflict($"a round for {e.ToolId} on {e.Suite} is already going");
+        }
+
+        var credential = Adapter != Mcc.Adapters.ClaudeCode.ClaudeCodeAdapter.AdapterName
+            ? null
+            : await claude.GetCredentialAsync(ct) ?? throw Refused("experiments use the Claude account on the Settings page, and none is set");
+        var resumed = Update(id, x => x with { State = ExperimentState.Queued, Error = null, EvaluationId = null, Gate = null, Comparison = null });
+        await _queue.Writer.WriteAsync((id, credential), ct);
+        return resumed;
+    }
+
     /// <summary>Makes a candidate that passed the gate live (through the tool editor, which opens the PR when delivery is set up).</summary>
     public async Task<Experiment> PromoteAsync(Guid id, ToolEditor editor, CancellationToken ct)
     {
@@ -211,7 +238,7 @@ public sealed class ExperimentRunner(
         var suite = Suite.Load(Path.Combine(benchmark.Directory, "suites", $"{e.Suite}.yaml"));
         var cases = suite.LoadCases();
 
-        if (e.Kind == ExperimentKind.Improver)
+        if (e.Kind == ExperimentKind.Improver && e.CandidateVersion is null)
         {
             e = Update(id, x => x with { State = ExperimentState.Improving });
             e = await ImproveAsync(e, suite, cases, credential, ct);
@@ -277,7 +304,15 @@ public sealed class ExperimentRunner(
         try
         {
             var examples = await Improvement.ExamplesAsync(suite, cases, e.ToolId, e.BaseVersion, Reports.Seed + e.Round, Path.Combine(work, "cases"), ct);
-            var prompt = Improvement.Prompt(oldSkill, examples);
+            // Earlier rounds from the same live version that weren't accepted: the improver builds on them (ADR-0010 revisions).
+            var previous = _experiments.Values
+                .Where(x => x.Id != e.Id && x.Suite == e.Suite && x.Model == e.Model && x.ToolId == e.ToolId && x.BaseVersion == e.BaseVersion
+                    && x.Kind == ExperimentKind.Improver && x.State is ExperimentState.Gated or ExperimentState.Rejected
+                    && x.NewSkill is not null && x.Comparison is not null && x.CandidateVersion is not null && x.Improver is not null)
+                .OrderBy(x => x.Round)
+                .Select(x => new PreviousAttempt(x.Round, x.CandidateVersion!, x.NewSkill!, [.. x.Improver!.Changes.Select(c => (c.What, c.Why))], x.Comparison!))
+                .ToList();
+            var prompt = Improvement.Prompt(oldSkill, examples, previous);
             Directory.CreateDirectory(Path.GetDirectoryName(PromptPath(e))!);
             await File.WriteAllTextAsync(PromptPath(e), prompt, ct);
 

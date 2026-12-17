@@ -86,13 +86,16 @@ def plantable(repo: Path, host: HostCommit, language: str, defect_types: tuple[s
     return found
 
 
-def build_repository(suite: Suite, entry: SuiteRepository, repo: Path) -> RepositoryResult:
-    """The cases for one repository of the suite (groups not yet assigned)."""
-    hosts = sorted(find_hosts(repo, entry.commit, entry.language, suite.hosts), key=lambda h: h.sha)
-    order = random.Random(f"{suite.seed}:{entry.repo}")
+def build_repository(suite: Suite, entry: SuiteRepository, repo: Path, *, seed: int | None = None, target: int | None = None,
+                     exclude: frozenset[str] = frozenset()) -> RepositoryResult:
+    """The cases for one repository of the suite (groups not yet assigned). The extension passes its own seed and
+    target, and the host commits the first build used, so its cases never share a commit with earlier ones."""
+    seed = suite.seed if seed is None else seed
+    hosts = sorted((h for h in find_hosts(repo, entry.commit, entry.language, suite.hosts) if h.sha not in exclude), key=lambda h: h.sha)
+    order = random.Random(f"{seed}:{entry.repo}")
     order.shuffle(hosts)
 
-    target = suite.per_repository + suite.calibration_per_repository
+    target = suite.per_repository + suite.calibration_per_repository if target is None else target
     cap = max(1, int(suite.max_share_per_type * target))
     counts: Counter[str] = Counter()
     candidates: Counter[str] = Counter()
@@ -102,7 +105,7 @@ def build_repository(suite: Suite, entry: SuiteRepository, repo: Path) -> Reposi
         if len(cases) >= target:
             break
         tried += 1
-        rng = random.Random(f"{suite.seed}:{entry.repo}:{host.sha}")
+        rng = random.Random(f"{seed}:{entry.repo}:{host.sha}")
         mutants = plantable(repo, host, entry.language, suite.defect_types, rng)
         candidates.update(m.edit.operator for m in mutants)
         by_type: dict[str, list[Mutant]] = defaultdict(list)
@@ -113,7 +116,7 @@ def build_repository(suite: Suite, entry: SuiteRepository, repo: Path) -> Reposi
         types.sort(key=lambda t: counts[t])  # stable: the rarest types so far first, ties in random order
         for defect in types[: min(suite.per_host, target - len(cases))]:
             mutant = rng.choice(by_type[defect])
-            cases.append(_case(suite, entry, host, mutant))
+            cases.append(_case(suite, entry, host, mutant, seed))
             counts[defect] += 1
 
     return RepositoryResult(entry.repo, entry.commit, len(hosts), tried, cases, dict(candidates))
@@ -164,6 +167,23 @@ def build_suite(suite: Suite, suite_path: Path, repos_dir: Path, out_dir: Path, 
         results.append(result)
         all_cases.extend(result.cases)
 
+    first_hash = content_hash(all_cases)
+
+    # The extension: more cases appended from host commits the first build didn't use, in their own groups.
+    extension_results = []
+    if suite.extension is not None:
+        used = frozenset(c.host_commit for c in all_cases)
+        entries = {r.repo: r for r in (*suite.repositories, *suite.extension.repositories)}
+        for repo_name, count in suite.extension.cases:
+            entry = entries[repo_name]
+            repo = ensure_repository(entry, repos_dir, clone)
+            result = build_repository(suite, entry, repo, seed=suite.extension.seed, target=count, exclude=used)
+            assign_groups(result.cases, 0, suite.extension.heldout)
+            for case in result.cases:
+                check_applies(repo, case)
+            extension_results.append(result)
+            all_cases.extend(result.cases)
+
     created = datetime.now(timezone.utc).isoformat(timespec="seconds")
     for case in all_cases:
         case.created_at = created
@@ -178,6 +198,7 @@ def build_suite(suite: Suite, suite_path: Path, repos_dir: Path, out_dir: Path, 
         "created_at": created,
         "cases_file": cases_path.name,
         "content_sha256": content_hash(all_cases),
+        "first_build_content_sha256": first_hash,
         "total": len(all_cases),
         "by_split": dict(sorted(Counter(c.split for c in all_cases).items())),
         "repositories": [
@@ -194,6 +215,23 @@ def build_suite(suite: Suite, suite_path: Path, repos_dir: Path, out_dir: Path, 
             }
             for r in results
         ],
+        "extension": None if suite.extension is None else {
+            "seed": suite.extension.seed,
+            "heldout": suite.extension.heldout,
+            "repositories": [
+                {
+                    "repo": r.repo,
+                    "commit": r.commit,
+                    "hosts_found": r.hosts_found,
+                    "hosts_tried": r.hosts_tried,
+                    "host_commits_used": len({c.host_commit for c in r.cases}),
+                    "cases": len(r.cases),
+                    "by_split": dict(sorted(Counter(c.split for c in r.cases).items())),
+                    "by_type": dict(sorted(Counter(c.defect_type for c in r.cases).items())),
+                }
+                for r in extension_results
+            ],
+        },
     }
     (out_dir / f"{suite.name}.manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
     return manifest
@@ -235,7 +273,7 @@ def check_applies(repo: Path, case: Case) -> None:
                                f"{result.stderr.decode('utf-8', 'replace').strip()}")
 
 
-def _case(suite: Suite, entry: SuiteRepository, host: HostCommit, mutant: Mutant) -> Case:
+def _case(suite: Suite, entry: SuiteRepository, host: HostCommit, mutant: Mutant, seed: int) -> Case:
     start, end = mutant.lines
     edit = mutant.edit
     return Case(
@@ -252,7 +290,7 @@ def _case(suite: Suite, entry: SuiteRepository, host: HostCommit, mutant: Mutant
         expected_category=SEEDED_DEFECTS[edit.operator],
         patch=unified_patch(mutant.file, mutant.original, mutant.mutated),
         description=edit.description,
-        generator={"name": "mcc_bench.embed", "version": __version__, "seed": str(suite.seed), "suite": suite.name},
+        generator={"name": "mcc_bench.embed", "version": __version__, "seed": str(seed), "suite": suite.name},
     )
 
 

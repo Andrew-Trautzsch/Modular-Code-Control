@@ -265,3 +265,53 @@ def test_groups_are_filled_to_exact_proportions():
     assert counts["heldout"] == 14 and counts["dev"] == 22  # 40% of the remaining 36, rounded to whole commits
     for group in {c.split_group for c in cases}:
         assert len({c.split for c in cases if c.split_group == group}) == 1
+
+
+STOCK = """export function restock(items, minimum) {
+  const low = [];
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    if (item.count < minimum) {
+      low.push(item);
+    }
+  }
+  if (low.length === 0) {
+    return null;
+  }
+  return low;
+}
+"""
+
+
+def test_an_extension_appends_cases_from_unused_commits_without_touching_the_first_build(history, tmp_path):
+    repo, shas = history
+    head = repo.commit("add restocking", {"src/stock.js": STOCK}, "2025-04-01T12:00:00")
+    plain_path = write_suite(tmp_path, head, per_repository=2, per_host=2, share=1.0)
+    first = build_suite(load_suite(plain_path), plain_path, repo.path.parent, tmp_path / "plain", clone=False)
+
+    extended_path = tmp_path / "extended.yaml"
+    extended_path.write_text(plain_path.read_text(encoding="utf-8") +
+                             "extension:\n  seed: 11\n  heldout: 0.0\n  cases:\n    acme/widgets: 2\n", encoding="utf-8")
+    manifest = build_suite(load_suite(extended_path), extended_path, repo.path.parent, tmp_path / "extended", clone=False)
+
+    assert manifest["first_build_content_sha256"] == first["content_sha256"]
+    cases, problems = read_cases(tmp_path / "extended" / "tiny.jsonl")
+    assert problems == [] and manifest["total"] == 4
+    first_hosts = {c.host_commit for c in cases[:2]}
+    added = cases[2:]
+    assert {c.host_commit for c in added}.isdisjoint(first_hosts)
+    assert all(c.split == "dev" and c.generator["seed"] == "11" for c in added)
+    assert manifest["extension"]["repositories"][0]["cases"] == 2
+
+
+@pytest.mark.parametrize(("extension", "problem"), [
+    ("extension:\n  seed: 1\n  heldout: 0.3\n  cases:\n    acme/gadgets: 3\n", "isn't in repositories"),
+    ("extension:\n  seed: 1\n  heldout: 0.3\n  cases:\n    acme/widgets: 0\n", "positive whole number"),
+    ("extension:\n  seed: 1\n  heldout: 0.3\n", "must map repositories"),
+])
+def test_extension_problems_are_reported(tmp_path, extension, problem):
+    path = write_suite(tmp_path, "a" * 40)
+    path.write_text(path.read_text(encoding="utf-8") + extension, encoding="utf-8")
+
+    with pytest.raises(SuiteError, match=problem):
+        load_suite(path)

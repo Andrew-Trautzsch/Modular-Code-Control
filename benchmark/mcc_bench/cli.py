@@ -133,6 +133,15 @@ def _build(args) -> int:
         print("    by type: " + ", ".join(f"{k} {v}" for k, v in r["by_type"].items()))
         if r["cases"] < suite.per_repository + suite.calibration_per_repository:
             print("    fewer than asked: the host commits ran out of places to plant the bug types allowed")
+    if manifest.get("extension"):
+        print(f"\nFirst build's content hash {manifest['first_build_content_sha256'][:16]}... (unchanged means the earlier cases are untouched)")
+        asked = dict(suite.extension.cases)
+        for r in manifest["extension"]["repositories"]:
+            print(f"\nAdded for {r['repo']} @ {r['commit'][:8]}: {r['cases']} cases from {r['host_commits_used']} new commits "
+                  f"({r['hosts_tried']} of {r['hosts_found']} unused host commits tried) {r['by_split']}")
+            print("    by type: " + ", ".join(f"{k} {v}" for k, v in r["by_type"].items()))
+            if r["cases"] < asked.get(r["repo"], 0):
+                print(f"    fewer than asked ({asked[r['repo']]}): the unused host commits ran out")
     return 0
 
 

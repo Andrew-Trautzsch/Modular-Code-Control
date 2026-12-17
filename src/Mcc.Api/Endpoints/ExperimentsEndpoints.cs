@@ -45,6 +45,11 @@ public static class ExperimentsEndpoints
             .Produces<ApiProblem>(StatusCodes.Status404NotFound)
             .Produces<ApiProblem>(StatusCodes.Status409Conflict);
 
+        api.MapPost("/experiments/{id:guid}/resume", (Guid id, ExperimentRunner runner, ClaudeAccount claude, CancellationToken ct) =>
+                Run(() => runner.ResumeAsync(id, claude, ct)))
+            .WithSummary("Continue a failed round whose candidate was saved: score it with the current Claude account (skipping runs already done) and gate it")
+            .Returns<Experiment>(StatusCodes.Status400BadRequest, StatusCodes.Status404NotFound, StatusCodes.Status409Conflict);
+
         api.MapPost("/experiments/{id:guid}/promote", (Guid id, ExperimentRunner runner, ToolEditor editor, CancellationToken ct) =>
                 Run(() => runner.PromoteAsync(id, editor, ct)))
             .WithSummary("Make a candidate that passed the gate live")

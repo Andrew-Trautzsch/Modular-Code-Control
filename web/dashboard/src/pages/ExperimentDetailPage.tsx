@@ -106,10 +106,13 @@ function ImproverCard({ e }: { e: Experiment }) {
 
 function Decision({ e }: { e: Experiment }) {
   const decide = useDecideExperiment(e.id);
-  const [asking, setAsking] = useState<"promote" | "reject" | null>(null);
+  const [asking, setAsking] = useState<"promote" | "reject" | "resume" | null>(null);
   const canPromote = e.state === "gated" && e.gate?.passed;
   const canReject = e.state === "gated" || (e.state === "failed" && !!e.candidate_version_id);
-  if (!canPromote && !canReject) {
+  // A failed round continues; a gated one is scored again (e.g. after cases were added), skipping runs already done.
+  const canResume = (e.state === "failed" || e.state === "gated") && !!e.candidate_version;
+  const resumeLabel = e.state === "gated" ? "Re-score" : "Resume";
+  if (!canPromote && !canReject && !canResume) {
     return null;
   }
 
@@ -119,12 +122,19 @@ function Decision({ e }: { e: Experiment }) {
         <Text size="sm">
           {canPromote
             ? `${e.candidate_version} passed the gate. Promote it to make it the live version, or reject it.`
-            : `${e.candidate_version ?? "The candidate"} can't be promoted${e.gate ? ": it failed the gate" : ""}. Reject it to retire the candidate.`}
+            : canResume && e.state === "failed"
+              ? `${e.candidate_version} was saved before the round stopped. Resume to score it with the Settings page's current Claude account (runs already done are kept), or reject it.`
+              : `${e.candidate_version ?? "The candidate"} can't be promoted${e.gate ? ": it failed the gate" : ""}. Reject it to retire the candidate.`}
         </Text>
         <Group gap="xs">
           {canReject && (
             <Button variant="default" color="red" onClick={() => setAsking("reject")}>
               Reject
+            </Button>
+          )}
+          {canResume && (
+            <Button variant="light" onClick={() => setAsking("resume")}>
+              {resumeLabel}
             </Button>
           )}
           {canPromote && <Button onClick={() => setAsking("promote")}>Promote {e.candidate_version}</Button>}
@@ -136,12 +146,18 @@ function Decision({ e }: { e: Experiment }) {
           {decide.error instanceof ApiRequestError && decide.error.problems.map((p) => <div key={p.message}>{p.message}</div>)}
         </Alert>
       )}
-      <Modal opened={asking !== null} onClose={() => setAsking(null)} title={asking === "promote" ? `Promote ${e.tool_id} ${e.candidate_version}?` : "Reject this round?"}>
+      <Modal
+        opened={asking !== null}
+        onClose={() => setAsking(null)}
+        title={asking === "promote" ? `Promote ${e.tool_id} ${e.candidate_version}?` : asking === "resume" ? `${resumeLabel} this round?` : "Reject this round?"}
+      >
         <Stack gap="sm">
           <Text size="sm">
             {asking === "promote"
               ? `It becomes the live version of ${e.tool_id}, replacing ${e.base_version}. If GitHub delivery is set up, this first opens a pull request on GitHub updating the tool's folder.`
-              : `${e.candidate_version ?? "The candidate"} is retired. The round stays in the history.`}
+              : asking === "resume"
+                ? `${e.candidate_version} is scored on the practice cases with the Settings page's Claude account (this spends its plan), skipping runs already done, and then gated again. The improver doesn't run again.`
+                : `${e.candidate_version ?? "The candidate"} is retired. The round stays in the history.`}
           </Text>
           <Group justify="flex-end">
             <Button variant="default" onClick={() => setAsking(null)}>
@@ -152,7 +168,7 @@ function Decision({ e }: { e: Experiment }) {
               loading={decide.isPending}
               onClick={() => decide.mutate(asking!, { onSettled: () => setAsking(null) })}
             >
-              {asking === "promote" ? "Promote" : "Reject"}
+              {asking === "promote" ? "Promote" : asking === "resume" ? resumeLabel : "Reject"}
             </Button>
           </Group>
         </Stack>

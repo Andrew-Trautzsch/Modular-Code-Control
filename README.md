@@ -102,7 +102,7 @@ What's there so far:
 - **Experiments** (milestone 7): the improvement loop, one round at a time.
   - **Start a round** for a tool: the improver (`tools/tool-improver`, on Sonnet) is shown up to 10 bugs the live version missed and 10 false alarms it raised on the practice cases (never the final exam), and proposes new instructions with a reason for each change. Or pick **a candidate you made** to put through the gate instead. It asks first, since it spends the Claude plan: one improver run, then the candidate on the practice cases.
   - **The proposal** is saved as a candidate version (the next minor version), scored on the practice cases, and compared with the live version by **the gate**: nothing clearly worse, and at least 5 points more caught or 0.10 fewer false alarms per case.
-  - **A round's page** shows what the improver changed and why, what it was shown, the instructions side by side, and the gate's comparison. **Promote** (only after the gate passed; opens a PR when GitHub delivery is set up) or **Reject** (retires the candidate). Every round is kept in `benchmark/data/experiments/`.
+  - **A round's page** shows what the improver changed and why, what it was shown, the instructions side by side, and the gate's comparison. A round that stopped after its candidate was saved can be **resumed** (with the Settings page's current Claude account). **Promote** (only after the gate passed; opens a PR when GitHub delivery is set up) or **Reject** (retires the candidate). Every round is kept in `benchmark/data/experiments/`.
 
 ### Accounts (Settings page)
 
@@ -152,6 +152,7 @@ dotnet run --project src/Mcc.Api       # http://localhost:5191, applies migratio
 | `GET /api/experiments`, `GET /api/experiments/{id}` | The improvement loop's rounds: what the improver proposed, the candidate, the gate's result and comparison, and the decision. |
 | `GET /api/experiments/{id}/prompt` | What the improver was shown. |
 | `POST /api/experiments` | Start a round (`{ suite, tool_id, candidate_version? }`): the improver proposes a candidate, or the given candidate is gated. Spends the Settings page's Claude plan. 202; 400 if it can't run (e.g. the live version has no dev results); 409 if a round for that tool is going. |
+| `POST /api/experiments/{id}/resume` | Continue a failed round whose candidate was saved (e.g. after the API stopped, or to switch Claude accounts): score it with the current account, skipping runs already done, and gate it. |
 | `POST /api/experiments/{id}/promote`, `/reject` | Make a candidate that passed the gate live (a PR first when delivery is set up; 409 otherwise), or retire it. |
 | `GET /api/runs/{id}` | One run with its tool runs, skipped tools, findings, and outputs, plus the pipeline version it used (matched by `instance_hash`) and the watch that started it, if one did (`watch`). For pipelines v2 runs also its `task`, its `changes` (workspace, files, diff), and for each tool run its car (`stage`), step, relation, session id, abilities, output format, answer (`output`), denied tools, and changed files; null for older runs. |
 | `GET /api/instances` | Every instance, most recently active first, with its run count and latest run |

@@ -53,6 +53,8 @@ To run a case: check out `base_commit` (the host commit's parent), apply the hos
 
 **Scoring** happens in the dashboard (Evaluations page; `src/Mcc.Evaluation` in the .NET solution). It reads the suite file and `data/cases/<suite>.jsonl`, builds each case from the clones in `data/repos/`, and writes every run to `data/results/<suite>/<model>/<tool>@<version>/runs.jsonl` (per pinned model, so runs on different models never mix).
 
+**Growing a suite** without disturbing results: an `extension:` section in the suite file appends cases (per repository, from host commits the first build didn't use, in their own groups, with their own seed and held-out share; it can add repositories). The first build is unchanged, and `mcc_bench build` prints its content hash to show it.
+
 **Reports** go to `reports/<suite>/<model>/` and are committed: `mcc eval report` rebuilds them from the results (report cards with 95% intervals, an index), and `mcc eval compare <tool>@<A> <tool>@<B>` adds a paired comparison. They hold only numbers and case IDs. The dashboard's Analytics page shows the same numbers.
 
 ## Planting bugs (seeded cases)

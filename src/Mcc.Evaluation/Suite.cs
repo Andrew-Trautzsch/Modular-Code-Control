@@ -127,12 +127,16 @@ public sealed record Suite
             }
         }
 
+        // The suite's repositories, and those only its extension uses (cases appended later, ADR-0010 revisions).
         var repositories = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        if (root.Children.TryGetValue(new YamlScalarNode("repositories"), out var list) && list is YamlSequenceNode sequence)
+        foreach (var parent in new[] { root, Map(root, "extension") }.OfType<YamlMappingNode>())
         {
-            foreach (var entry in sequence.Children.OfType<YamlMappingNode>())
+            if (parent.Children.TryGetValue(new YamlScalarNode("repositories"), out var list) && list is YamlSequenceNode sequence)
             {
-                repositories[Scalar(entry, "repo")!] = Scalar(entry, "commit")!;
+                foreach (var entry in sequence.Children.OfType<YamlMappingNode>())
+                {
+                    repositories[Scalar(entry, "repo")!] = Scalar(entry, "commit")!;
+                }
             }
         }
 

@@ -4,53 +4,53 @@
   "group": "heldout",
   "a": "plain-review@1.0.0",
   "b": "correctness-review@1.1.0",
-  "paired_cases": 30,
+  "paired_cases": 46,
   "metrics": [
     {
       "metric": "catch_rate",
       "higher_is_better": true,
-      "a": 0.75,
-      "b": 0.8166666666666667,
+      "a": 0.7717391304347826,
+      "b": 0.7934782608695652,
       "difference": {
-        "value": 0.06666666666666665,
-        "low": -0.05,
-        "high": 0.2
+        "value": 0.021739130434782594,
+        "low": -0.07608695652173914,
+        "high": 0.11956521739130435
       },
       "verdict": "no_clear_difference"
     },
     {
       "metric": "false_alarms_per_case",
       "higher_is_better": false,
-      "a": 0.43333333333333335,
-      "b": 0.1,
+      "a": 0.4673913043478261,
+      "b": 0.11956521739130435,
       "difference": {
-        "value": -0.33333333333333337,
-        "low": -0.5333333333333333,
-        "high": -0.15
+        "value": -0.34782608695652173,
+        "low": -0.4891304347826087,
+        "high": -0.20652173913043478
       },
       "verdict": "better"
     },
     {
       "metric": "precision",
       "higher_is_better": true,
-      "a": 0.6388888888888888,
-      "b": 0.8928571428571429,
+      "a": 0.6614173228346457,
+      "b": 0.8735632183908046,
       "difference": {
-        "value": 0.25396825396825407,
-        "low": 0.11997625508819544,
-        "high": 0.39028658814262324
+        "value": 0.21214589555615893,
+        "low": 0.12234083552775941,
+        "high": 0.30572204592123664
       },
       "verdict": "better"
     },
     {
       "metric": "category_match_rate",
       "higher_is_better": true,
-      "a": 0.13333333333333333,
-      "b": 0.7333333333333333,
+      "a": 0.13043478260869565,
+      "b": 0.6956521739130435,
       "difference": {
-        "value": 0.6,
-        "low": 0.43333333333333335,
-        "high": 0.7666666666666667
+        "value": 0.5652173913043478,
+        "low": 0.41304347826086957,
+        "high": 0.717391304347826
       },
       "verdict": "better"
     }
@@ -147,6 +147,15 @@
       "caught_b": 0.5,
       "false_alarms_a": 1,
       "false_alarms_b": 1
+    },
+    {
+      "case_id": "seeded-6a3f4610a0f938af",
+      "repo": "lingui/js-lingui",
+      "defect_type": "dropped-await",
+      "caught_a": 1,
+      "caught_b": 0,
+      "false_alarms_a": 0,
+      "false_alarms_b": 0
     }
   ],
   "fewer_false_alarms": [
@@ -248,6 +257,87 @@
       "caught_b": 1,
       "false_alarms_a": 1,
       "false_alarms_b": 0
+    },
+    {
+      "case_id": "seeded-b79dde85c959fe6c",
+      "repo": "lingui/js-lingui",
+      "defect_type": "swapped-variables",
+      "caught_a": 1,
+      "caught_b": 1,
+      "false_alarms_a": 1,
+      "false_alarms_b": 0
+    },
+    {
+      "case_id": "seeded-7b48d00579a7e3ca",
+      "repo": "lingui/js-lingui",
+      "defect_type": "swapped-variables",
+      "caught_a": 1,
+      "caught_b": 1,
+      "false_alarms_a": 0.5,
+      "false_alarms_b": 0
+    },
+    {
+      "case_id": "seeded-c8632beb459a229f",
+      "repo": "JSQLParser/JSqlParser",
+      "defect_type": "removed-null-check",
+      "caught_a": 0.5,
+      "caught_b": 0.5,
+      "false_alarms_a": 1,
+      "false_alarms_b": 0.5
+    },
+    {
+      "case_id": "seeded-4cb62cbee906c9ba",
+      "repo": "JSQLParser/JSqlParser",
+      "defect_type": "inverted-condition",
+      "caught_a": 1,
+      "caught_b": 1,
+      "false_alarms_a": 0.5,
+      "false_alarms_b": 0
+    },
+    {
+      "case_id": "seeded-37d9d31b5b3b544d",
+      "repo": "JSQLParser/JSqlParser",
+      "defect_type": "off-by-one",
+      "caught_a": 0,
+      "caught_b": 0,
+      "false_alarms_a": 0.5,
+      "false_alarms_b": 0
+    },
+    {
+      "case_id": "seeded-592f6480a1031d7d",
+      "repo": "MapsterMapper/Mapster",
+      "defect_type": "inverted-condition",
+      "caught_a": 1,
+      "caught_b": 1,
+      "false_alarms_a": 1,
+      "false_alarms_b": 0
+    },
+    {
+      "case_id": "seeded-2d9b97015305a1cc",
+      "repo": "MapsterMapper/Mapster",
+      "defect_type": "swallowed-error",
+      "caught_a": 1,
+      "caught_b": 1,
+      "false_alarms_a": 0.5,
+      "false_alarms_b": 0
+    },
+    {
+      "case_id": "seeded-dfd294439289d905",
+      "repo": "MapsterMapper/Mapster",
+      "defect_type": "swapped-variables",
+      "caught_a": 1,
+      "caught_b": 1,
+      "false_alarms_a": 1,
+      "false_alarms_b": 0
+    },
+    {
+      "case_id": "seeded-b43991d361af04f0",
+      "repo": "MapsterMapper/Mapster",
+      "defect_type": "swapped-variables",
+      "caught_a": 1,
+      "caught_b": 1,
+      "false_alarms_a": 1,
+      "false_alarms_b": 0.5
     }
   ],
   "more_false_alarms": [

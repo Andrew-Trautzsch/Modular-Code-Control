@@ -60,6 +60,15 @@ class HostRules:
 
 
 @dataclass(frozen=True)
+class Extension:
+    """Cases appended after the first build (ADR-0010 revisions): the first build's cases and groups stay as they are."""
+    seed: int
+    heldout: float
+    cases: tuple[tuple[str, int], ...]  # (repo, how many to add), in order
+    repositories: tuple[SuiteRepository, ...] = ()  # repositories only the extension uses
+
+
+@dataclass(frozen=True)
 class Suite:
     name: str
     description: str
@@ -76,6 +85,7 @@ class Suite:
     judge: dict = field(default_factory=dict)
     evaluation: dict = field(default_factory=dict)
     needs: dict = field(default_factory=dict)
+    extension: Extension | None = None
 
 
 def load_suite(path: str | Path) -> Suite:
@@ -149,6 +159,34 @@ def load_suite(path: str | Path) -> Suite:
     if unknown or not defect_types:
         problems.append(f"cases.defect_types must list bug types from: {', '.join(SEEDED_DEFECTS)}")
 
+    extension = None
+    raw_extension = data.get("extension")
+    if raw_extension is not None:
+        ext_repos = []
+        for i, entry in enumerate(raw_extension.get("repositories") or []):
+            where = f"extension.repositories[{i}]."
+            repo, language, commit = (need(entry, k, where) for k in ("repo", "language", "commit"))
+            if repo is None or not _REPO.match(str(repo)) or language not in _LANGUAGE_NAMES or not isinstance(commit, str) or not _FULL_SHA.match(commit):
+                problems.append(f"{where} needs repo (owner/name), a known language, and a quoted 40-character commit")
+            else:
+                ext_repos.append(SuiteRepository(str(repo), str(language), str(commit)))
+        known = {r.repo for r in repositories} | {r.repo for r in ext_repos}
+        added = raw_extension.get("cases") or {}
+        if not isinstance(added, dict) or not added:
+            problems.append("extension.cases must map repositories to how many cases to add")
+            added = {}
+        for repo, count in added.items():
+            if repo not in known:
+                problems.append(f"extension.cases: {repo} isn't in repositories or extension.repositories")
+            if not isinstance(count, int) or isinstance(count, bool) or count < 1:
+                problems.append(f"extension.cases.{repo} must be a positive whole number")
+        extension = Extension(
+            seed=number(raw_extension, "seed", "extension."),
+            heldout=number(raw_extension, "heldout", "extension.", kind=float, low=0, high=1),
+            cases=tuple((str(k), int(v)) for k, v in added.items() if isinstance(v, int)),
+            repositories=tuple(ext_repos),
+        )
+
     suite = Suite(
         name=str(name or ""),
         description=str(data.get("description") or "").strip(),
@@ -164,6 +202,7 @@ def load_suite(path: str | Path) -> Suite:
         judge=data.get("judge") or {},
         evaluation=data.get("evaluation") or {},
         needs=data.get("needs") or {},
+        extension=extension,
     )
     if split.get("group_by", "host_commit") != "host_commit":
         problems.append("split.group_by must be host_commit")

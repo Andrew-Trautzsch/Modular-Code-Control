@@ -522,15 +522,17 @@ export function useStartExperiment() {
   });
 }
 
-/** Promote (makes the candidate live; may open a PR) or reject (retires it). */
+/** Promote (makes the candidate live; may open a PR), reject (retires it), or resume (scores a failed round's candidate again). */
 export function useDecideExperiment(id: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (decision: "promote" | "reject") =>
+    mutationFn: (decision: "promote" | "reject" | "resume") =>
       unwrap(
         decision === "promote"
           ? api.POST("/api/experiments/{id}/promote", { params: { path: { id } } })
-          : api.POST("/api/experiments/{id}/reject", { params: { path: { id } } }),
+          : decision === "reject"
+            ? api.POST("/api/experiments/{id}/reject", { params: { path: { id } } })
+            : api.POST("/api/experiments/{id}/resume", { params: { path: { id } } }),
       ),
     onSuccess: () => {
       client.invalidateQueries({ queryKey: ["experiments"] });

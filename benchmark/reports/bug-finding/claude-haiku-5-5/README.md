@@ -5,6 +5,9 @@ Rebuilt from `benchmark/data/results/` with `mcc eval report`. Numbers and case 
 | Tool version | Group | Cases | Runs | Catch rate | False alarms per case | Precision | Failed runs | Cost per case |
 |---|---|---|---|---|---|---|---|---|
 | [correctness-review@1.1.0](correctness-review@1.1.0.md) | calibration | 11 | 11 | 72.7% (45.5%–100.0%) | 0.45 (0.09–0.91) | 61.5% (40.0%–88.9%) | 0 | $0.0085 |
-| [correctness-review@1.1.0](correctness-review@1.1.0.md) | dev | 39 | 78 | 75.6% (62.8%–87.2%) | 0.15 (0.06–0.26) | 83.1% (72.0%–93.0%) | 0 | $0.0141 |
-| [correctness-review@1.1.0](correctness-review@1.1.0.md) | heldout | 30 | 60 | 81.7% (70.0%–91.7%) | 0.10 (0.02–0.20) | 89.3% (79.4%–98.1%) | 0 | $0.0170 |
-| [plain-review@1.0.0](plain-review@1.0.0.md) | heldout | 30 | 60 | 75.0% (61.7%–88.3%) | 0.43 (0.25–0.63) | 63.9% (51.9%–76.7%) | 0 | $0.0169 |
+| [correctness-review@1.1.0](correctness-review@1.1.0.md) | dev | 79 | 158 | 79.1% (70.9%–86.7%) | 0.16 (0.10–0.24) | 83.3% (76.7%–89.7%) | 0 | $0.0140 |
+| [correctness-review@1.1.0](correctness-review@1.1.0.md) | heldout | 46 | 92 | 79.3% (68.5%–89.1%) | 0.12 (0.04–0.21) | 87.4% (79.1%–95.1%) | 0 | $0.0149 |
+| [correctness-review@1.2.0](correctness-review@1.2.0.md) | dev | 79 | 158 | 79.1% (70.3%–87.3%) | 0.09 (0.05–0.15) | 89.9% (84.3%–94.7%) | 0 | $0.0134 |
+| [correctness-review@1.3.0](correctness-review@1.3.0.md) | dev | 79 | 158 | 79.1% (70.3%–87.3%) | 0.13 (0.06–0.20) | 86.8% (79.3%–93.3%) | 0 | $0.0140 |
+| [correctness-review@1.4.0](correctness-review@1.4.0.md) | dev | 79 | 158 | 79.1% (70.3%–87.3%) | 0.15 (0.09–0.22) | 84.7% (78.2%–90.6%) | 0 | $0.0118 |
+| [plain-review@1.0.0](plain-review@1.0.0.md) | heldout | 46 | 92 | 77.2% (66.3%–87.0%) | 0.47 (0.33–0.62) | 66.1% (57.5%–74.6%) | 0 | $0.0146 |

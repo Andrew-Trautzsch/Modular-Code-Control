@@ -1,0 +1,2334 @@
+[
+  {
+    "suite": "bug-finding",
+    "model": "claude-haiku-5-5",
+    "tool_id": "correctness-review",
+    "version": "1.4.0",
+    "content_hash": "03cbbb80c8ce84b02cf37ea26045b4d807ef158f1abeadc4fb399da64fcdd60a",
+    "ignored_runs": 0,
+    "group": "dev",
+    "cases": 79,
+    "runs": 158,
+    "failed_runs": 0,
+    "clean_runs": 56,
+    "catch_rate": {
+      "value": 0.7911392405063291,
+      "low": 0.7025316455696202,
+      "high": 0.8734177215189873
+    },
+    "false_alarms_per_case": {
+      "value": 0.1518987341772152,
+      "low": 0.08860759493670886,
+      "high": 0.22151898734177214
+    },
+    "precision": {
+      "value": 0.8471337579617835,
+      "low": 0.7818129571577848,
+      "high": 0.9060402684563759
+    },
+    "category_match_rate": {
+      "value": 0.6708860759493671,
+      "low": 0.569620253164557,
+      "high": 0.7721518987341772
+    },
+    "failed_run_rate": 0,
+    "input_tokens": 11546320,
+    "output_tokens": 852459,
+    "cost_usd": 0.931697,
+    "cost_per_case": 0.011794,
+    "cost_per_bug_caught": 0.007454,
+    "average_seconds": 19.731892523364486,
+    "repeat_variation": {
+      "cases": 79,
+      "agreement": 0.9367088607594937,
+      "catch_rate_difference": {
+        "value": -0.012658227848101266,
+        "low": -0.0759493670886076,
+        "high": 0.0379746835443038
+      },
+      "false_alarms_difference": {
+        "value": 0.0759493670886076,
+        "low": -0.02531645569620253,
+        "high": 0.17721518987341772
+      }
+    },
+    "by_repository": [
+      {
+        "key": "JSQLParser/JSqlParser",
+        "cases": 30,
+        "catch_rate": 0.7,
+        "false_alarms_per_case": 0.21666666666666667
+      },
+      {
+        "key": "MapsterMapper/Mapster",
+        "cases": 15,
+        "catch_rate": 0.8666666666666667,
+        "false_alarms_per_case": 0.23333333333333334
+      },
+      {
+        "key": "Shane32/QRCoder",
+        "cases": 11,
+        "catch_rate": 0.8636363636363636,
+        "false_alarms_per_case": 0
+      },
+      {
+        "key": "lingui/js-lingui",
+        "cases": 23,
+        "catch_rate": 0.8260869565217391,
+        "false_alarms_per_case": 0.08695652173913043
+      }
+    ],
+    "by_defect_type": [
+      {
+        "key": "dropped-await",
+        "cases": 3,
+        "catch_rate": 1,
+        "false_alarms_per_case": 0.16666666666666666
+      },
+      {
+        "key": "inverted-condition",
+        "cases": 22,
+        "catch_rate": 0.8863636363636364,
+        "false_alarms_per_case": 0.06818181818181818
+      },
+      {
+        "key": "off-by-one",
+        "cases": 14,
+        "catch_rate": 0.6785714285714286,
+        "false_alarms_per_case": 0.10714285714285714
+      },
+      {
+        "key": "removed-null-check",
+        "cases": 18,
+        "catch_rate": 0.6111111111111112,
+        "false_alarms_per_case": 0.3611111111111111
+      },
+      {
+        "key": "swallowed-error",
+        "cases": 2,
+        "catch_rate": 1,
+        "false_alarms_per_case": 0.5
+      },
+      {
+        "key": "swapped-variables",
+        "cases": 20,
+        "catch_rate": 0.875,
+        "false_alarms_per_case": 0.05
+      }
+    ],
+    "case_scores": [
+      {
+        "case_id": "seeded-6e1925e7941f34de",
+        "split": "dev",
+        "repo": "lingui/js-lingui",
+        "defect_type": "swapped-variables",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 0,
+        "false_alarms": 0.5,
+        "already_there": 0,
+        "category_matched": false,
+        "caught_findings": 0,
+        "false_alarm_findings": 1,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": false,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": false,
+            "false_alarms": 1
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-31b897c0eaf483c4",
+        "split": "dev",
+        "repo": "lingui/js-lingui",
+        "defect_type": "inverted-condition",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0.5,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 4,
+        "false_alarm_findings": 1,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 1
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-94e31bf47b22681d",
+        "split": "dev",
+        "repo": "lingui/js-lingui",
+        "defect_type": "inverted-condition",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 0,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": false,
+        "caught_findings": 0,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": false,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": false,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-2285cd8db0a33472",
+        "split": "dev",
+        "repo": "lingui/js-lingui",
+        "defect_type": "off-by-one",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 0,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": false,
+        "caught_findings": 0,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": false,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": false,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-0ff10591c5be5d0e",
+        "split": "dev",
+        "repo": "lingui/js-lingui",
+        "defect_type": "inverted-condition",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-427ae50d2e1e5eb0",
+        "split": "dev",
+        "repo": "lingui/js-lingui",
+        "defect_type": "inverted-condition",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-eaf8f08fd287119d",
+        "split": "dev",
+        "repo": "lingui/js-lingui",
+        "defect_type": "removed-null-check",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-729157ae6103d740",
+        "split": "dev",
+        "repo": "lingui/js-lingui",
+        "defect_type": "swapped-variables",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-7ad7a89f7465c22c",
+        "split": "dev",
+        "repo": "lingui/js-lingui",
+        "defect_type": "removed-null-check",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 0,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": false,
+        "caught_findings": 0,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": false,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": false,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-0c0cb5076fd951fe",
+        "split": "dev",
+        "repo": "lingui/js-lingui",
+        "defect_type": "swapped-variables",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-0854e1e031f982d1",
+        "split": "dev",
+        "repo": "lingui/js-lingui",
+        "defect_type": "swapped-variables",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-19be62730671d457",
+        "split": "dev",
+        "repo": "lingui/js-lingui",
+        "defect_type": "swapped-variables",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-f0ac8419314de02f",
+        "split": "dev",
+        "repo": "lingui/js-lingui",
+        "defect_type": "dropped-await",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-dc463beb23b4a62c",
+        "split": "dev",
+        "repo": "Shane32/QRCoder",
+        "defect_type": "off-by-one",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-c95b069a50cb687e",
+        "split": "dev",
+        "repo": "Shane32/QRCoder",
+        "defect_type": "swapped-variables",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": false,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-629c66d794a6585f",
+        "split": "dev",
+        "repo": "Shane32/QRCoder",
+        "defect_type": "inverted-condition",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-642e120f3bf6badb",
+        "split": "dev",
+        "repo": "Shane32/QRCoder",
+        "defect_type": "swapped-variables",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-7f396f3b21bf4b7b",
+        "split": "dev",
+        "repo": "Shane32/QRCoder",
+        "defect_type": "inverted-condition",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-a132cf2d0bd10ad8",
+        "split": "dev",
+        "repo": "Shane32/QRCoder",
+        "defect_type": "off-by-one",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 0,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": false,
+        "caught_findings": 0,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": false,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": false,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-50283fb765fa3eda",
+        "split": "dev",
+        "repo": "Shane32/QRCoder",
+        "defect_type": "swapped-variables",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": false,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-c34892d3c5b32323",
+        "split": "dev",
+        "repo": "Shane32/QRCoder",
+        "defect_type": "off-by-one",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-60cbc2673da72848",
+        "split": "dev",
+        "repo": "Shane32/QRCoder",
+        "defect_type": "off-by-one",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 0.5,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 1,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": false,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-37e74030c25d6dcc",
+        "split": "dev",
+        "repo": "Shane32/QRCoder",
+        "defect_type": "removed-null-check",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-603d793cb4bae5de",
+        "split": "dev",
+        "repo": "Shane32/QRCoder",
+        "defect_type": "removed-null-check",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-2b3bf62625813c89",
+        "split": "dev",
+        "repo": "JSQLParser/JSqlParser",
+        "defect_type": "inverted-condition",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-b41c8cb273a004d5",
+        "split": "dev",
+        "repo": "JSQLParser/JSqlParser",
+        "defect_type": "inverted-condition",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-c3928b8ab9eec952",
+        "split": "dev",
+        "repo": "JSQLParser/JSqlParser",
+        "defect_type": "inverted-condition",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-4b9683233f038d78",
+        "split": "dev",
+        "repo": "JSQLParser/JSqlParser",
+        "defect_type": "off-by-one",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 1,
+        "already_there": 1,
+        "category_matched": false,
+        "caught_findings": 2,
+        "false_alarm_findings": 2,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 1
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 1
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-31ec1915c71b72da",
+        "split": "dev",
+        "repo": "JSQLParser/JSqlParser",
+        "defect_type": "swapped-variables",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 1,
+        "category_matched": true,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-0153f1f30bf1f550",
+        "split": "dev",
+        "repo": "JSQLParser/JSqlParser",
+        "defect_type": "inverted-condition",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-3ef9a961074178eb",
+        "split": "dev",
+        "repo": "JSQLParser/JSqlParser",
+        "defect_type": "inverted-condition",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-253ddff64f50c552",
+        "split": "dev",
+        "repo": "JSQLParser/JSqlParser",
+        "defect_type": "removed-null-check",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-e4aa7a73322f8f61",
+        "split": "dev",
+        "repo": "JSQLParser/JSqlParser",
+        "defect_type": "swapped-variables",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 0.5,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 1,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": false,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-89ed55f932630a6f",
+        "split": "dev",
+        "repo": "JSQLParser/JSqlParser",
+        "defect_type": "removed-null-check",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 0,
+        "false_alarms": 1,
+        "already_there": 0,
+        "category_matched": false,
+        "caught_findings": 0,
+        "false_alarm_findings": 2,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": false,
+            "false_alarms": 1
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": false,
+            "false_alarms": 1
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-07fb45e1fffbe0be",
+        "split": "dev",
+        "repo": "JSQLParser/JSqlParser",
+        "defect_type": "off-by-one",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0.5,
+        "already_there": 0.5,
+        "category_matched": false,
+        "caught_findings": 3,
+        "false_alarm_findings": 1,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 1
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-f3ba0aec797670b5",
+        "split": "dev",
+        "repo": "JSQLParser/JSqlParser",
+        "defect_type": "removed-null-check",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 0,
+        "false_alarms": 1.5,
+        "already_there": 0,
+        "category_matched": false,
+        "caught_findings": 0,
+        "false_alarm_findings": 3,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": false,
+            "false_alarms": 1
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": false,
+            "false_alarms": 2
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-baafb2a2fc94b8b9",
+        "split": "dev",
+        "repo": "JSQLParser/JSqlParser",
+        "defect_type": "off-by-one",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 0,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": false,
+        "caught_findings": 0,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": false,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": false,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-e0688473befeafd0",
+        "split": "dev",
+        "repo": "JSQLParser/JSqlParser",
+        "defect_type": "swapped-variables",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-54783dd121b3b8bf",
+        "split": "dev",
+        "repo": "JSQLParser/JSqlParser",
+        "defect_type": "swapped-variables",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 1,
+        "category_matched": false,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-3cb35eff32c6fd62",
+        "split": "dev",
+        "repo": "lingui/js-lingui",
+        "defect_type": "inverted-condition",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-81d802c2b939c392",
+        "split": "dev",
+        "repo": "lingui/js-lingui",
+        "defect_type": "removed-null-check",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-5edb2a172d9d826f",
+        "split": "dev",
+        "repo": "lingui/js-lingui",
+        "defect_type": "inverted-condition",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-77c0730bc098162d",
+        "split": "dev",
+        "repo": "lingui/js-lingui",
+        "defect_type": "removed-null-check",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-83bbc337cdc24b4e",
+        "split": "dev",
+        "repo": "lingui/js-lingui",
+        "defect_type": "inverted-condition",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-138cd7fdceaa7cbb",
+        "split": "dev",
+        "repo": "lingui/js-lingui",
+        "defect_type": "removed-null-check",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-098fadb8e6b69e52",
+        "split": "dev",
+        "repo": "lingui/js-lingui",
+        "defect_type": "dropped-await",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-e6cec0d9669928ed",
+        "split": "dev",
+        "repo": "lingui/js-lingui",
+        "defect_type": "swallowed-error",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0.5,
+        "already_there": 0.5,
+        "category_matched": true,
+        "caught_findings": 2,
+        "false_alarm_findings": 1,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 1
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-4b1003a3f4ef4b50",
+        "split": "dev",
+        "repo": "lingui/js-lingui",
+        "defect_type": "swapped-variables",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0.5,
+        "category_matched": true,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-4e3dc54eb88d4ae6",
+        "split": "dev",
+        "repo": "lingui/js-lingui",
+        "defect_type": "dropped-await",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0.5,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 3,
+        "false_alarm_findings": 1,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 1
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-f96d8867ef719e38",
+        "split": "dev",
+        "repo": "JSQLParser/JSqlParser",
+        "defect_type": "inverted-condition",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-449ed90e9b89ac0a",
+        "split": "dev",
+        "repo": "JSQLParser/JSqlParser",
+        "defect_type": "removed-null-check",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 0,
+        "false_alarms": 0.5,
+        "already_there": 0,
+        "category_matched": false,
+        "caught_findings": 0,
+        "false_alarm_findings": 1,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": false,
+            "false_alarms": 1
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": false,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-a6f39aa89d5336aa",
+        "split": "dev",
+        "repo": "JSQLParser/JSqlParser",
+        "defect_type": "swallowed-error",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0.5,
+        "already_there": 0,
+        "category_matched": false,
+        "caught_findings": 2,
+        "false_alarm_findings": 1,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 1
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-40ba2026063a92e6",
+        "split": "dev",
+        "repo": "JSQLParser/JSqlParser",
+        "defect_type": "swapped-variables",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0.5,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 2,
+        "false_alarm_findings": 1,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 1
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-276a604f57a8c776",
+        "split": "dev",
+        "repo": "JSQLParser/JSqlParser",
+        "defect_type": "off-by-one",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": false,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-cf7f2a95b4db3438",
+        "split": "dev",
+        "repo": "JSQLParser/JSqlParser",
+        "defect_type": "inverted-condition",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-cbb66deeea76a748",
+        "split": "dev",
+        "repo": "JSQLParser/JSqlParser",
+        "defect_type": "swapped-variables",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-22084ae91c8eb086",
+        "split": "dev",
+        "repo": "JSQLParser/JSqlParser",
+        "defect_type": "inverted-condition",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 0,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": false,
+        "caught_findings": 0,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": false,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": false,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-f5ead8fe1d0be0ec",
+        "split": "dev",
+        "repo": "JSQLParser/JSqlParser",
+        "defect_type": "off-by-one",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": false,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-967e018bd9381769",
+        "split": "dev",
+        "repo": "JSQLParser/JSqlParser",
+        "defect_type": "swapped-variables",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-c69f6f5f91b2c594",
+        "split": "dev",
+        "repo": "JSQLParser/JSqlParser",
+        "defect_type": "swapped-variables",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 0,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": false,
+        "caught_findings": 0,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": false,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": false,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-7183a581b0831965",
+        "split": "dev",
+        "repo": "JSQLParser/JSqlParser",
+        "defect_type": "removed-null-check",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 0.5,
+        "false_alarms": 0.5,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 1,
+        "false_alarm_findings": 1,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": false,
+            "false_alarms": 1
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-3986e317f34221dc",
+        "split": "dev",
+        "repo": "JSQLParser/JSqlParser",
+        "defect_type": "removed-null-check",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 0,
+        "false_alarms": 0.5,
+        "already_there": 0,
+        "category_matched": false,
+        "caught_findings": 0,
+        "false_alarm_findings": 1,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": false,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": false,
+            "false_alarms": 1
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-27a0c4db91dba7f7",
+        "split": "dev",
+        "repo": "JSQLParser/JSqlParser",
+        "defect_type": "off-by-one",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 0,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": false,
+        "caught_findings": 0,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": false,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": false,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-83c6c57736f7ee4c",
+        "split": "dev",
+        "repo": "JSQLParser/JSqlParser",
+        "defect_type": "off-by-one",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": false,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-4c900f21c698e5bf",
+        "split": "dev",
+        "repo": "MapsterMapper/Mapster",
+        "defect_type": "inverted-condition",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 0.5,
+        "false_alarms": 0.5,
+        "already_there": 1,
+        "category_matched": true,
+        "caught_findings": 1,
+        "false_alarm_findings": 1,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": false,
+            "false_alarms": 1
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-e23ec19cb346df9c",
+        "split": "dev",
+        "repo": "MapsterMapper/Mapster",
+        "defect_type": "removed-null-check",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 1,
+        "category_matched": false,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-fd0a72d5a8761feb",
+        "split": "dev",
+        "repo": "MapsterMapper/Mapster",
+        "defect_type": "swapped-variables",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 4,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-f3f3f4b0fa518408",
+        "split": "dev",
+        "repo": "MapsterMapper/Mapster",
+        "defect_type": "removed-null-check",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 0.5,
+        "false_alarms": 0.5,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 1,
+        "false_alarm_findings": 1,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": false,
+            "false_alarms": 1
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-4cf0347efe84db2a",
+        "split": "dev",
+        "repo": "MapsterMapper/Mapster",
+        "defect_type": "inverted-condition",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0.5,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 2,
+        "false_alarm_findings": 1,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 1
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-8c44e2ba261b3955",
+        "split": "dev",
+        "repo": "MapsterMapper/Mapster",
+        "defect_type": "inverted-condition",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 4,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-51f7b92d12c6a1a2",
+        "split": "dev",
+        "repo": "MapsterMapper/Mapster",
+        "defect_type": "swapped-variables",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-8a0c321c01658d5c",
+        "split": "dev",
+        "repo": "MapsterMapper/Mapster",
+        "defect_type": "inverted-condition",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0.5,
+        "category_matched": true,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-6be691365a393bc7",
+        "split": "dev",
+        "repo": "MapsterMapper/Mapster",
+        "defect_type": "swapped-variables",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0.5,
+        "category_matched": true,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-0b896b34c0a12d2a",
+        "split": "dev",
+        "repo": "MapsterMapper/Mapster",
+        "defect_type": "inverted-condition",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0.5,
+        "category_matched": true,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-aaa83c0235faf64b",
+        "split": "dev",
+        "repo": "MapsterMapper/Mapster",
+        "defect_type": "removed-null-check",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0.5,
+        "already_there": 0.5,
+        "category_matched": true,
+        "caught_findings": 2,
+        "false_alarm_findings": 1,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 1
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-79353f2264e4f13f",
+        "split": "dev",
+        "repo": "MapsterMapper/Mapster",
+        "defect_type": "removed-null-check",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 0,
+        "false_alarms": 1,
+        "already_there": 1,
+        "category_matched": false,
+        "caught_findings": 0,
+        "false_alarm_findings": 2,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": false,
+            "false_alarms": 1
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": false,
+            "false_alarms": 1
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-916fb8f202dc774f",
+        "split": "dev",
+        "repo": "MapsterMapper/Mapster",
+        "defect_type": "removed-null-check",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0.5,
+        "already_there": 0,
+        "category_matched": false,
+        "caught_findings": 2,
+        "false_alarm_findings": 1,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 1
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-cf5a4bc84081465a",
+        "split": "dev",
+        "repo": "MapsterMapper/Mapster",
+        "defect_type": "off-by-one",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": false,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      },
+      {
+        "case_id": "seeded-5329e99fcda8a347",
+        "split": "dev",
+        "repo": "MapsterMapper/Mapster",
+        "defect_type": "off-by-one",
+        "runs": 2,
+        "failed_runs": 0,
+        "caught_share": 1,
+        "false_alarms": 0,
+        "already_there": 0,
+        "category_matched": true,
+        "caught_findings": 2,
+        "false_alarm_findings": 0,
+        "repeats": [
+          {
+            "repeat": 1,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          },
+          {
+            "repeat": 2,
+            "failed": false,
+            "caught": true,
+            "false_alarms": 0
+          }
+        ]
+      }
+    ]
+  }
+]

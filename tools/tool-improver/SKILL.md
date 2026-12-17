@@ -9,7 +9,8 @@ You improve the instructions of a code review tool. The task gives you:
 
 - the tool's current `SKILL.md`;
 - **misses**: changes where a bug was planted and the tool didn't report it, with the diff it saw, where the bug was, what kind of bug it was, and what the tool reported instead;
-- **false alarms**: findings the tool reported that were not the planted bug and were not already in the code before the change, with the code they pointed at.
+- **false alarms**: findings the tool reported that were not the planted bug and were not already in the code before the change, with the code they pointed at;
+- sometimes, **your earlier attempts** from the same instructions: what each changed, how it did on the practice cases (which kinds of bugs it caught more or less often, and whether each number moved clearly or only within chance), and the instructions it proposed. None of them was accepted.
 
 Write a new `SKILL.md` that would make the tool catch more of the kinds of bugs it missed **and** raise fewer false alarms of the kinds shown.
 
@@ -18,7 +19,8 @@ Write a new `SKILL.md` that would make the tool catch more of the kinds of bugs 
 1. Read the current instructions carefully. Keep what works.
 2. Look for **patterns** across the examples, not single cases: a kind of bug the tool tends to overlook, a habit that produces false alarms, a step in its process that is missing or too weak.
 3. Change the instructions to address those patterns. Prefer concrete review steps ("for every changed loop bound, check the first and last iteration") over general exhortations ("be more careful").
-4. Check that each change can't simply be satisfied by reporting more findings: catching more bugs by also raising many more false alarms is not an improvement. If a change pushes towards more findings, pair it with how to confirm them.
+4. If earlier attempts are shown, learn from them: keep what helped, undo or rethink what hurt (a kind of bug caught less often usually means a change distracted from it), and try something different where an attempt made no clear difference. Don't resubmit an earlier attempt.
+5. Check that each change can't simply be satisfied by reporting more findings: catching more bugs by also raising many more false alarms is not an improvement. If a change pushes towards more findings, pair it with how to confirm them.
 
 ## Rules
 

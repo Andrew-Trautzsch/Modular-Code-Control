@@ -63,3 +63,18 @@ evaluation:
 gate:
   catch_rate_gain: 0.05             # 5 points
   false_alarm_drop: 0.10            # per case
+
+# More cases, appended after improvement round 1 (ADR-0010 revisions), to narrow the intervals. The first 80 cases and
+# their groups don't change (the first build is unchanged); these come only from host commits it didn't use, and form
+# their own groups: about 41 more dev and 15 more held-out, for about 80 and 45 in all.
+extension:
+  seed: 20261214
+  heldout: 0.27                     # of the added cases
+  repositories:                     # used only by the extension
+    - repo: MapsterMapper/Mapster
+      language: csharp
+      commit: "cbc1e5f04e6e003744b04f83d4705670a85e459b"
+  cases:                            # added per repository
+    lingui/js-lingui: 15
+    JSQLParser/JSqlParser: 21
+    MapsterMapper/Mapster: 25

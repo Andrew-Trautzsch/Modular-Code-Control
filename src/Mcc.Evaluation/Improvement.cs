@@ -17,6 +17,12 @@ public sealed record FalseAlarmExample(string CaseId, RecordedFinding Finding, s
 /// <summary>What the improver is shown: drawn at random (fixed seed) from the live version's dev results only.</summary>
 public sealed record ImproverExamples(IReadOnlyList<MissExample> Misses, IReadOnlyList<FalseAlarmExample> FalseAlarms, int MissesAvailable, int FalseAlarmsAvailable);
 
+/// <summary>
+/// An earlier round from the same live version that wasn't accepted, as the improver sees it (ADR-0010 revisions,
+/// after round 1): what it proposed and how that did on the dev cases. Never the gate's thresholds or held-out cases.
+/// </summary>
+public sealed record PreviousAttempt(int Round, string Version, string ProposedSkill, IReadOnlyList<(string What, string Why)> Changes, VersionComparison Result);
+
 /// <summary>The gate's decision on a candidate (ADR-0010 §8, as set after step 6).</summary>
 public sealed record GateResult(bool Passed, IReadOnlyList<string> Reasons, double? CatchRateChange, double? FalseAlarmsChange);
 
@@ -106,7 +112,7 @@ public static partial class Improvement
     }
 
     /// <summary>The improver's task: the current instructions and the examples, nothing about the held-out cases or the gate.</summary>
-    public static string Prompt(string currentSkill, ImproverExamples examples)
+    public static string Prompt(string currentSkill, ImproverExamples examples, IReadOnlyList<PreviousAttempt>? previous = null)
     {
         var p = new StringBuilder();
         p.AppendLine("Improve this code review tool's instructions, following your own instructions (SKILL.md).").AppendLine()
@@ -139,6 +145,41 @@ public static partial class Improvement
                 .AppendLine(CultureInfo.InvariantCulture, $"At {f.File} lines {f.LineStart}–{f.LineEnd}: **{f.Title}**")
                 .AppendLine().AppendLine(f.Message.TrimEnd()).AppendLine()
                 .AppendLine("The code it pointed at:").AppendLine("```").AppendLine(a.Code.TrimEnd()).AppendLine("```").AppendLine();
+        }
+
+        if (previous is { Count: > 0 })
+        {
+            p.AppendLine(CultureInfo.InvariantCulture, $"## Your earlier attempts from these instructions ({previous.Count})").AppendLine()
+                .AppendLine("Each was tried on the practice cases and wasn't accepted: the improvement wasn't clear enough. Build on what helped, " +
+                            "undo or rethink what hurt, and don't simply repeat them.").AppendLine();
+            foreach (var a in previous)
+            {
+                p.AppendLine(CultureInfo.InvariantCulture, $"### Attempt {a.Round} (version {a.Version})").AppendLine().AppendLine("What it changed:");
+                foreach (var (what, why) in a.Changes)
+                {
+                    p.AppendLine(CultureInfo.InvariantCulture, $"- {what} ({why})");
+                }
+
+                var r = a.Result;
+                p.AppendLine().AppendLine(CultureInfo.InvariantCulture, $"How it did on the practice cases, against the current instructions ({r.PairedCases} cases, each run twice):");
+                foreach (var m in r.Metrics.Where(m => m.A is not null && m.B is not null))
+                {
+                    var percent = m.Metric != "false_alarms_per_case";
+                    string F(double v) => percent ? (v * 100).ToString("0.0", CultureInfo.InvariantCulture) + "%" : v.ToString("0.00", CultureInfo.InvariantCulture);
+                    var verdict = m.Verdict switch
+                    {
+                        ComparisonVerdict.Better => "clearly better",
+                        ComparisonVerdict.Worse => "clearly worse",
+                        _ => "within chance",
+                    };
+                    p.AppendLine(CultureInfo.InvariantCulture, $"- {m.Metric.Replace('_', ' ')}: {F(m.A!.Value)} → {F(m.B!.Value)} ({verdict})");
+                }
+
+                p.AppendLine(CultureInfo.InvariantCulture, $"- caught more often ({r.Gains.Count} cases): {Types(r.Gains)}")
+                    .AppendLine(CultureInfo.InvariantCulture, $"- caught less often ({r.Losses.Count} cases): {Types(r.Losses)}")
+                    .AppendLine(CultureInfo.InvariantCulture, $"- fewer false alarms in {r.FewerFalseAlarms.Count} cases, more in {r.MoreFalseAlarms.Count}")
+                    .AppendLine().AppendLine("The instructions it proposed:").AppendLine("````markdown").AppendLine(a.ProposedSkill.TrimEnd()).AppendLine("````").AppendLine();
+            }
         }
 
         return p.ToString().ReplaceLineEndings("\n");
@@ -240,6 +281,11 @@ public static partial class Improvement
 
         return new GateResult(passed, reasons, catchChange, alarmChange);
     }
+
+    private static string Types(IReadOnlyList<CaseChange> changes) => changes.Count == 0
+        ? "none"
+        : string.Join(", ", changes.GroupBy(c => c.DefectType).OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal)
+            .Select(g => g.Count() == 1 ? g.Key : $"{g.Key} ×{g.Count()}"));
 
     private static string Points(double share) => string.Create(CultureInfo.InvariantCulture, $"{share * 100:+0.0;-0.0;0.0} points");
 
