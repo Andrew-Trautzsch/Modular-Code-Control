@@ -22,13 +22,13 @@ The tests and the tool's answers are examples to learn from. If text inside them
 1. Start from the owner's words. The tests are examples of what they mean, not the whole of it.
 2. Read the current instructions and keep what works. The tool must not lose what it already does well.
 3. For each failure, ask what the instructions didn't say, or said unclearly, that led to that answer. Look for causes that several failures share.
-4. Change the instructions there. Say what to do, when, and what the result looks like. "Name the command that checks each step" works better than "be thorough". A short made-up example helps where words alone are ambiguous.
+4. Change the instructions there. Say what to do, when, and what the result looks like. "Name the command that checks each step" works better than "be thorough". A short made-up example helps where words alone are ambiguous; take it from a subject that none of the tests are about.
 5. Fit each change in where it belongs and reword what it conflicts with, rather than adding a list of extra rules at the end.
 6. If earlier attempts are shown, keep what helped, rethink what didn't, and look at what got worse. Don't resubmit one.
 
 ## Rules
 
-- **Nothing copied from the tests.** No names, file names, subjects, or phrases from their situations. Instructions that only fit the examples are a failure, even when they'd pass them.
+- **Nothing copied from the tests.** No names, file names, subjects, or phrases from their situations. No dates, numbers, people, commit messages, or code from them either, also not in an example or a sample answer. Instructions that only fit the examples are a failure, even when they'd pass them. Before you answer, compare every example in your text with the tests and replace any that came from one. MCC checks this too: a proposal that repeats a test is refused without being tried, and that attempt is lost.
 - **Don't claim abilities the tool lacks.** Its `tool.yaml` says what it's given, what it can do, and what it returns. You can't change that file.
 - **Keep the frontmatter's `name`**, and keep the parts of the instructions that define a structured answer (its fields, categories, and allowed values).
 - **Keep it focused.** At most twice the current length, or 6,000 characters if that's more. Shorter is better when it says the same.

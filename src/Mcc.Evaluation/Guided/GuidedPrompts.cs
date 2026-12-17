@@ -194,7 +194,7 @@ public static class GuidedPrompts
     /// The practice tests: the ones the improver saw, so could copy from. A refusal is shown to it, so checking the
     /// final-check tests here would tell it what they contain.
     /// </param>
-    public static IReadOnlyList<string> CheckRules(string currentSkill, string proposed, GuidedRequest request, IEnumerable<GuidedTest> tests)
+    public static IReadOnlyList<string> CheckRules(string currentSkill, string proposed, GuidedRequest request, IReadOnlyCollection<GuidedTest> tests)
     {
         var problems = new List<string>();
         if (proposed.ReplaceLineEndings("\n").Trim() == currentSkill.ReplaceLineEndings("\n").Trim())
@@ -222,6 +222,7 @@ public static class GuidedPrompts
             problems.Add($"the new SKILL.md names '{copied}' from a test; it must give general guidance only");
         }
 
+        problems.AddRange(CopiedText.Find(proposed, known, tests));
         return problems;
     }
 

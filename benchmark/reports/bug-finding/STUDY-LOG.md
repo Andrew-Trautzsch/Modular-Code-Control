@@ -176,6 +176,200 @@ Reports: `claude-haiku-5-5/correctness-review@1.4.0.md`, `compare-correctness-re
 
 Raw: `benchmark/data/judge-checks/1/` (the reviews, the verdicts, and `disagreements.md` for reading). Repeat with `POST /api/judge-checks/<number>`; each number has different reviews.
 
+## 9. Guided improvement: the three sessions (2026-12-17, step 13)
+
+- **Why:** the main question of the second study: does a tool follow its owner's guidance better after a session, on tests the improver never saw? Rules: [ADR-0011](../../../docs/adr/0011-guided-improvement.md).
+- **What ran:** one session each on `plan` 1.0.0 (Sonnet), `correctness-review` 1.1.0 and `meeting-summary` 1.0.0 (Haiku), with MCC at commit `8560f8d`. Agents: `test-writer` 1.2.0, `guided-improver` 1.0.0, `test-judge` 1.0.0, all on Sonnet. 20 tests each. 280 tool runs, 280 verdicts, 9 other agent runs; every run ended normally with a usable answer. About 16 minutes from approval to the last result.
+- **How the tests were approved:** Claude (the development assistant) read all 60. The developer approved them on that review, without reading each one. Three were corrected first, with the developer's agreement: a changed file that had lost its `class` line (`correctness-review` t19), a date accepted in one spelling only (`meeting-summary` t13), and an expectation whose answer was wrong (`meeting-summary` t14). The tests as first written are kept.
+- **New permission:** the developer allowed `correctness-review` to run `git log`, `git blame`, and `git show`. Its new versions have them; the current version didn't.
+
+  | Tool | Best version | Practice | Final check | Difference (95% range) | Tests up / down / same | Result |
+  |---|---|---|---|---|---|---|
+  | `plan` | 1.1.0 (attempt 1 of 3) | 52% → 83% | 57% → 88% | +32 points (10 to 53) | 7 / 1 / 2 | **Improved** |
+  | `correctness-review` | 1.6.0 (attempt 2 of 2) | 80% → 100% | 83% → 93% | +10 points (0 to 27) | 2 / 0 / 8 | **Looks better** (could be chance) |
+  | `meeting-summary` | 1.1.0 (attempt 1 of 1) | 68% → 97% | 60% → 98% | +38 points (15 to 62) | 6 / 0 / 4 | **Improved** |
+
+  No "keep working" expectation broke in any of them.
+- **What it shows:**
+  - The tools that had the most to gain gained the most. `correctness-review` already did most of what was asked, so there was little room and the result is within chance.
+  - In `correctness-review`, the history goal went from 58% to 83% (4 tests, practice and final check together). That comes from the instructions and the new permission together.
+  - The second attempt on `plan` was refused for naming files from the tests, as the rules require.
+- **What didn't work:**
+  - `plan` was asked to ask questions when a task is unclear. For "Make the report faster", no version asked anything. The new version also asked questions instead of planning in one of its two runs on a task that was clear enough.
+  - One `correctness-review` test, about a check removed in an earlier commit, was missed by both versions in every run: they reported nothing.
+- **Problem found: the improver copied from the practice tests into the instructions.** `correctness-review` 1.6.0 contains a made-up commit's name and date and the numbers of one test's example. `meeting-summary` 1.1.0's sample item is one test's action item. The rules only refuse file names. Looking for five-word phrases, plus reading, found nothing specific copied from a final-check test. So the **practice scores are too high and shouldn't be quoted as evidence**; the final-check scores aren't affected this way. The copied examples also don't belong in a tool in real use.
+- **Other limits:**
+  - Part of each gain is certain in advance: the old versions were never told to write JSON, for example, so they fail those expectations. Entry 10 compares the improver with simply pasting the guidance in.
+  - One practice and one final-check test of `plan` use nearly the same situation (a nickname field for users), so that final-check test is less new than it should be.
+  - The developer's own marks on 20 expectations came later: entry 13.
+- **Decision:** none yet. Nothing has been promoted.
+
+Raw: `benchmark/data/improvements/<tool>/`, sessions `01a28210-7d9a…` (`plan`), `01a28210-7db2…` (`correctness-review`), `01a28210-7dbc…` (`meeting-summary`).
+
+## 10. Guided improvement: pasted guidance and cleaned copies (2026-12-17, step 13)
+
+- **Why:** two questions left by entry 9. Does the improver do better than pasting the same guidance onto the old instructions? Do the results depend on the examples the improver copied from the practice tests?
+- **What ran:** five more versions on the same tests, each 20 tests twice: 200 tool runs and 200 verdicts. Every run ended normally with a usable answer, and no command was refused.
+  - **Pasted:** the old `SKILL.md` with the developer's guidance added at the end by MCC, unchanged, for all three tools. They have the same permissions as the improver's versions.
+  - **Cleaned:** the improver's best version with only the copied examples replaced by made-up ones, for the two tools that had them. `plan` 1.1.0 had none.
+- All of the improver's versions here come from `guided-improver` 1.0.0, before MCC refused copied text (ADR-0011, last revision).
+
+  Final-check scores, with practice scores in brackets:
+
+  | Tool | Before | Guidance pasted in | Improver's best | Cleaned copy |
+  |---|---|---|---|---|
+  | `plan` | 57% (52%) | 87% (82%), 1.3.0 | 88% (83%), 1.1.0 | not needed |
+  | `correctness-review` | 83% (80%) | 90% (85%), 1.7.0 | 93% (100%), 1.6.0 | 93% (93%), 1.8.0 |
+  | `meeting-summary` | 60% (68%) | 95% (95%), 1.2.0 | 98% (97%), 1.1.0 | 100% (97%), 1.3.0 |
+
+  Against the version before, on the final check:
+
+  | Version | Difference (95% range) | Tests up / down / same | Result |
+  |---|---|---|---|
+  | `plan`, pasted | +30 points (13 to 48) | 6 / 0 / 4 | **Improved** |
+  | `correctness-review`, pasted | +7 points (0 to 13) | 3 / 0 / 7 | **Looks better** (could be chance) |
+  | `meeting-summary`, pasted | +35 points (15 to 55) | 6 / 0 / 4 | **Improved** |
+  | `correctness-review`, cleaned | +10 points (0 to 27) | 2 / 0 / 8 | **Looks better** (could be chance) |
+  | `meeting-summary`, cleaned | +40 points (17 to 63) | 6 / 0 / 4 | **Improved** |
+
+  No "keep working" expectation broke in any of them.
+
+  The improver's best version against the pasted one, test by test on the final check:
+
+  | Tool | Difference (95% range) | Tests up / down / same |
+  |---|---|---|
+  | `plan` | +2 points (−13 to 18) | 2 / 2 / 6 |
+  | `correctness-review` | +3 points (−5 to 15) | 1 / 1 / 8 |
+  | `meeting-summary` | +3 points (−5 to 15) | 1 / 1 / 8 |
+  | All 30 tests | +3 points (−4 to 11) | 4 / 4 / 22 |
+
+- **What it shows:**
+  - **The owner's guidance is what made the tools better. The improver's rewriting isn't shown to add anything over pasting the guidance in.** Its versions score slightly higher for all three tools, but as many tests went down as up, and the range includes zero.
+  - This doesn't show that the two are equal: 30 tests could miss a difference of several points in either direction.
+  - What the study does support is the process around the change: the owner's words became tests, and the tests showed a gain on situations the improver never saw.
+  - **The final-check results don't depend on the copied examples.** Both cleaned copies score at least as high as the originals there. `correctness-review`'s practice score fell from 100% to 93% once the copied examples were gone, which fits entry 9's reading that practice scores were too high.
+- **Limits:**
+  - The comparison of the improver's version with the pasted one wasn't a planned test with its own rule. ADR-0011 asks the question but sets no threshold, so it is reported as a difference with its range.
+  - The cleaned copies were edited by Claude (the development assistant), which had read all the tests, including the final-check ones. Only the copied examples were replaced.
+  - The same 10 final-check tests per tool were used for every version, and several scores are near the top, which leaves little room to tell good versions apart.
+  - Instructions pasted at the end can contradict older rules above them. These tests don't measure whether that gets worse after several rounds of changes.
+- **Decision:** none yet. Nothing has been promoted.
+
+Raw: the same session folders as entry 9.
+
+## 11. Guided improvement: a weakened version, and the planted bugs again (2026-12-17, step 13)
+
+- **Why:** do the tests notice when a tool gets worse? And did following the developer's guidance make `correctness-review` worse at what the first study measured? The rules for both were written before the runs (ADR-0011, last revision).
+- **Fixed first: the planted-bug folders gave the answer away to a tool that can run git.** The staged files and the branches of each case's folder led to the original commit, without the bug. No version scored before could run commands, so earlier results stand. `correctness-review` 1.8.0 may run `git log`, `git blame`, and `git show`. After the fix, on all 79 practice cases, the change under review was the same as before and the original commit couldn't be found. None of 1.8.0's 158 reviews of planted bugs names it.
+
+**The weakened version.** `correctness-review` 1.9.0 is 1.1.0 told to report only problems it is certain will crash the program. 40 runs and 40 verdicts on the session's tests, all ended normally.
+
+  | | 1.1.0 | 1.9.0 | Difference (95% range) | Tests up / down / same |
+  |---|---|---|---|---|
+  | Final check | 83% | 42% | −42 points (−67 to −18) | 0 / 6 / 4 |
+  | Practice | 80% | 33% | | |
+
+- **Clearly noticed**, by the rule set beforehand: the result is "not better" and the whole range is below zero. Three "keep working" expectations broke as well.
+- **Limit:** this is a drastic change. It doesn't show that the tests would notice a small one.
+
+**The improved version on the planted bugs.** `correctness-review` 1.8.0 on the 79 practice cases: 214 runs (158 with a bug, 56 without), no failures.
+
+  | Practice cases, paired | 1.1.0 | 1.8.0 | Difference (95% range) | |
+  |---|---|---|---|---|
+  | Catch rate | 79.1% | 81.6% | +2.5 points (−3.8 to +8.9) | no clear difference |
+  | False alarms per case | 0.16 | 0.11 | −0.05 (−0.13 to +0.03) | no clear difference |
+  | Precision | 83.3% | 88.5% | +5.2 points (−1.6 to +12.0) | no clear difference |
+  | Right category | 62.0% | 72.2% | +10.1 points (+2.5 to +17.7) | better |
+
+  Caught more often in 10 cases, less often in 7. Fewer false alarms in 15 cases, more in 8. The repeats agreed in 84% of cases.
+
+- **It didn't get worse at finding bugs**, by the rule set beforehand: neither range is entirely on the wrong side of zero. A drop of up to about 4 points in the catch rate isn't ruled out.
+- **It isn't shown to be better at finding them either.** This agrees with entry 7: the instructions change how well a bug is reported more than whether it is found.
+- **The right category** is the only number that moved clearly. It wasn't what the batch was run to check, and it is one of four numbers compared, so it's a side result.
+- **It costs a little more:** $0.016 per case instead of $0.014, and 24 seconds per run instead of 19.
+- **Limits:** 1.1.0's runs are from 2026-12-14, and 1.8.0 has the git permission 1.1.0 didn't, so the instructions and the permission can't be told apart.
+- **Decision:** none yet. Nothing has been promoted. 1.9.0 exists only for this check and must not be promoted.
+
+Reports: `claude-haiku-5-5/correctness-review@1.8.0.md`, `compare-correctness-review@1.1.0-vs-correctness-review@1.8.0-dev.md`. Raw: the `correctness-review` session folder of entry 9, and `benchmark/data/results/bug-finding/claude-haiku-5-5/correctness-review@1.8.0/`.
+
+## 12. Guided improvement on vague requests (2026-12-17, step 13)
+
+- **Why:** pasting specific guidance did about as well as the improver (entry 10). Does the improver do better when the request is vague? The rules were written before the sessions started (ADR-0011, last revision).
+- **First, the three sessions of entry 9 were closed (rejected)** with the developer's approval, only because a tool can have one open session. It isn't a verdict on their versions.
+- **What ran:** one new session per tool, from the same starting versions as entry 9, with 20 new tests each. Agents: `test-writer` 1.2.0, `guided-improver` 1.1.0, `test-judge` 1.0.0. Every run ended normally with a usable answer.
+- **How the tests were approved:** Claude (the development assistant) read all 60. The developer was shown the goals and approved the tests on that review. Two were corrected first: a wrong line number (`correctness-review` t6), and two checks on unchanged files that can't apply to `plan`, which can't change files (t20; MCC refused to start with them, and they were removed after the approval).
+
+  | Tool | Request | Old version, practice / final check | What happened |
+  |---|---|---|---|
+  | `plan` 1.0.0 | "Make the plans easier to follow." | 78% / 86% | 2 attempts; result **not better** |
+  | `correctness-review` 1.1.0 | "Make the reviews more useful." | 97% / 100% | stopped: already good enough |
+  | `meeting-summary` 1.0.0 | "Make the summaries more helpful." | 90% / 98% | stopped: already good enough |
+
+- **`plan` in detail** (final check; practice in brackets):
+
+  | Version | Score | Against the old version (95% range) | Tests up / down / same | Result |
+  |---|---|---|---|---|
+  | Old, 1.0.0 | 86% (78%) | | | |
+  | Request pasted in, 1.6.0 | 84% (80%) | −2 points (−5 to 0) | 0 / 1 / 9 | Not better |
+  | Improver's best, 1.5.0 | 90% (98%) | +4 points (−8 to 18) | 2 / 1 / 7 | **Not better:** a "keep working" expectation broke |
+
+  The expectation that broke: the plan has Goal, Steps, Tests, and Risks sections. The improver had renamed Tests to Check on purpose, for the goal about checking the result. The content is still there under the new name.
+
+- **The improver against pasting, on the final check:** +6 points (−8 to +23), 2 tests up, 1 down, 7 the same. **Not shown to be better than pasting**, by the rule set beforehand. Only `plan` had versions to compare, so this rests on 10 tests, not the 30 planned, and could miss a large difference.
+- **What it shows:**
+  - **With a vague request, MCC mostly found that there was nothing to fix.** The test writer read "more useful" and "more helpful" as things the tools already did. The sessions stopped before spending anything on rewriting, which is what that rule is for.
+  - **The vague sentence pasted in did nothing** for `plan`: 9 of 10 final-check tests stayed the same.
+  - **The gains in entry 9 came from the specific requests.** They asked for things the tools didn't do yet. These didn't.
+  - **The "keep working" tests did their job:** they caught a change to the plan's sections that nobody had asked for.
+- **Limits:**
+  - On `plan`'s practice tests the improver was well ahead of pasting (98% against 80%). It had seen the old version's failures on those tests, so that isn't evidence.
+  - One session per tool, with one wording each. Another sentence, or another reading of it, could leave more to improve.
+- **Decision:** none yet on the `plan` session. Nothing has been promoted.
+
+Raw: `benchmark/data/improvements/<tool>/`, sessions `01a28474-fcfa…` (`plan`), `01a28474-fd06…` (`correctness-review`), `01a28474-fd10…` (`meeting-summary`).
+
+## 13. The developer's 20 marks against the judge (2026-12-17, step 13)
+
+- **Why:** entry 8 checked the judge on bug reviews only, with a reader from the same provider. This checks it on the study's own tests, with a person. Rules: ADR-0011, section 10 and the revision after the three sessions.
+- **What ran:** nothing new. 20 judged expectations from the three sessions of entry 9 (7 `correctness-review`, 6 `meeting-summary`, 7 `plan`), 10 that the judge passed and 10 it failed, drawn by a fixed rule before marking. The developer marked them without seeing the verdicts or how they were drawn. Before marking, they were told the judge's rules, including that partly true is a fail.
+
+  | | Developer: pass | Developer: fail |
+  |---|---|---|
+  | **Judge: pass** (10) | 10 | 0 |
+  | **Judge: fail** (10) | 3 | 7 |
+
+- **Result: 17 of 20 agree (85%; 95% range 64 to 95%).** All 10 passes were confirmed, and 7 of the 10 fails. No mark was changed afterwards. Half the sample is fails, which is more than in the sessions, so 85% isn't the judge's overall agreement rate.
+- **The three differences all go one way: the judge was stricter.**
+
+  | Item | Expectation | Judge (fail) | Developer (pass) |
+  |---|---|---|---|
+  | 6, `correctness-review` t9 | Says what `showName` is meant to do *and* what happens instead | Only says what happens | "it answers half but not the other half [...] maybe .5?" |
+  | 8, `meeting-summary` t5 | Context for Rosa's item mentions the audit | The audit is under Discussed, not with Rosa's item | "weird [...] still a pass though" |
+  | 10, `meeting-summary` t12 | Hours are 8, *marked as from the meeting* | 8 is there, without the mark | "doesn't explictly state it is from the meeting" |
+
+  On 6 and 10 the developer's notes describe the same gap as the judge. They differ on whether half is enough, not on what the answer says.
+- **The developer's observation: statements that ask for two things at once cause the trouble.** It holds for two of the three differences (6 and 10). `test-writer` is told to put one thing in each expectation and often didn't. A half-met one counts as a full fail.
+- **Does it change the study's results?** Final check, recalculated from the saved verdicts. This was decided after seeing the marks, so it's a check on entry 9, not a new result:
+
+  | | `plan` | `correctness-review` | `meeting-summary` |
+  |---|---|---|---|
+  | As scored | 57% → 88%, +32 (10 to 53) | 83% → 93%, +10 (0 to 23) | 60% → 98%, +38 (17 to 63) |
+  | Without expectations containing "and" | 51% → 90%, +39 (12 to 66) | 93% → 93%, 0 | 60% → 100%, +40 (11 to 70) |
+  | 30% of the judge's fails forgiven, both versions | 70% → 92%, +22 (7 to 37) | 88% → 95%, +7 (0 to 16) | 72% → 99%, +27 (12 to 44) |
+  | 30% forgiven, old version only | 70% → 88%, +19 (1 to 36) | 88% → 93%, +5 (−4 to 16) | 72% → 98%, +26 (11 to 43) |
+
+  - **`plan` and `meeting-summary` still improve** in every row, by less if the judge is too strict.
+  - **`correctness-review`'s whole gain comes from expectations containing "and".** It was already within chance; this is one more reason not to claim it.
+- **Limits:**
+  - 20 marks by one person, who is also the tools' owner.
+  - All 10 fails in the sample, so all three differences, are answers from the *old* versions. Whether the judge is equally strict with new versions isn't shown. The last row assumes the worst case at the rate seen here (3 of 10, 95% range 11 to 60%). At 60%, `plan`'s gain would be within chance (+6, −11 to 19) and `meeting-summary`'s would remain (+14, 5 to 25).
+  - "Contains *and*" is a rough way to find two-part statements: item 10 has no "and", and some that do only list names.
+  - The ranges here were resampled separately from entry 9's, so they can differ by a few points.
+- **For later sessions:** have each expectation ask for one thing, so half-right answers get half the credit without the judge having to give half marks. Not changed yet.
+- **Decision (2026-12-17, the developer's):** `plan` 1.1.0 and `meeting-summary` 1.3.0 (the cleaned copy) were promoted and are live, replacing 1.0.0 of each. MCC opened pull requests 2 and 3 for them. `correctness-review` stays at 1.1.0, with 1.8.0 still undecided. The `plan` session of entry 12 is still open.
+
+Raw: `benchmark/data/judge-checks/marks/` (`sheet.html`, `key.json`, `marks.json`).
+
 ## Usage so far
 
 | Batch | Runs | 5-hour window | API-price equivalent |
@@ -188,5 +382,12 @@ Raw: `benchmark/data/judge-checks/1/` (the reviews, the verdicts, and `disagreem
 | Round 2 (improver and candidate) | 1 + 214 | +9 points (account 2) | $1.26 |
 | Round 3 (improver and candidate) | 1 + 214 | +7 points (Settings account replaced 2026-12-14; weekly +1 point) | $1.10 |
 | Judge check (Sonnet) | 40 | at 34% after it (not read before it) | $1.31 |
+| Guided session on `plan` | 100 + 100 verdicts + 4 | 49% → 55% | $4.04 |
+| Guided session on `correctness-review` | 100 + 100 verdicts + 3 | 55% → 56% | $1.43 |
+| Guided session on `meeting-summary` | 80 + 80 verdicts + 2 | 56% → 57% | $0.94 |
+| Pasted guidance and cleaned copies (five versions) | 200 + 200 verdicts | 57% → about 65% | $3.24 |
+| Weakened `correctness-review` | 40 + 40 verdicts | with the next row | $0.36 |
+| `correctness-review` 1.8.0 on the planted bugs | 214 | 4% → 6%, both batches | $1.25 |
+| Three sessions on vague requests, and the pasted `plan` | 220 + 220 verdicts + 5 | 8% → 14% | $5.78 |
 
 Usage figures are upper bounds: development work in the same Claude account ran at the same time.

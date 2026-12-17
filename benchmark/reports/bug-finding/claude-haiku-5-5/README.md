@@ -10,4 +10,5 @@ Rebuilt from `benchmark/data/results/` with `mcc eval report`. Numbers and case 
 | [correctness-review@1.2.0](correctness-review@1.2.0.md) | dev | 79 | 158 | 79.1% (70.3%–87.3%) | 0.09 (0.05–0.15) | 89.9% (84.3%–94.7%) | 0 | $0.0134 |
 | [correctness-review@1.3.0](correctness-review@1.3.0.md) | dev | 79 | 158 | 79.1% (70.3%–87.3%) | 0.13 (0.06–0.20) | 86.8% (79.3%–93.3%) | 0 | $0.0140 |
 | [correctness-review@1.4.0](correctness-review@1.4.0.md) | dev | 79 | 158 | 79.1% (70.3%–87.3%) | 0.15 (0.09–0.22) | 84.7% (78.2%–90.6%) | 0 | $0.0118 |
+| [correctness-review@1.8.0](correctness-review@1.8.0.md) | dev | 79 | 158 | 81.6% (74.1%–88.6%) | 0.11 (0.06–0.17) | 88.5% (83.5%–93.3%) | 0 | $0.0158 |
 | [plain-review@1.0.0](plain-review@1.0.0.md) | heldout | 46 | 92 | 77.2% (66.3%–87.0%) | 0.47 (0.33–0.62) | 66.1% (57.5%–74.6%) | 0 | $0.0146 |

@@ -182,6 +182,19 @@ public sealed class EvaluatorTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_reviewer_that_can_run_git_cannot_look_up_the_commit_without_the_bug()
+    {
+        var suite = LoadSuite();
+        var folder = await CaseWorkspace.CreateAsync(suite.ReposDirectory, suite.LoadCases()[0], CaseVariant.Bugged, Path.Combine(_root, "w1"), Ct);
+        var git = new GitClient(folder);
+
+        Assert.DoesNotContain(_host, await git.RunAsync(["log", "--all", "--reflog", "--format=%H"], Ct), StringComparison.Ordinal);
+        Assert.NotEqual(0, (await git.TryRunAsync(["rev-parse", "--verify", "--quiet", "ORIG_HEAD"], Ct)).ExitCode);
+        Assert.Contains("i <= items.length", await git.RunAsync(["show", ":src/cart.js"], Ct), StringComparison.Ordinal); // the staged copy has the bug too
+        Assert.Contains(_base, await git.RunAsync(["log", "--format=%H"], Ct), StringComparison.Ordinal); // the real history is still there
+    }
+
+    [Fact]
     public async Task Every_run_is_kept_raw_and_the_judge_tells_the_bug_from_older_problems()
     {
         var suite = LoadSuite();

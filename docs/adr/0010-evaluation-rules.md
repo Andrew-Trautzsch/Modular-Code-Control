@@ -284,3 +284,6 @@ Decided after improvement round 1, with the developer, before round 2 (no final-
 Decided after improvement round 3, with the developer (2026-12-17):
 - **The planted-bug study ends here.** All three rounds failed the gate and were rejected, so the final version is the starting one, `correctness-review` 1.1.0, whose final-exam score is already measured. No candidate is scored on the final-exam cases.
 - **The weakened version and the hand check move to ADR-0011.** The weakened version is scored on the guided tests (its step 13) instead of going through this gate, and the hand check becomes the check of the test judge, which reads every disagreement with the line rule by hand (its step 12).
+
+Changed before the guided `correctness-review` ran on these cases (2026-12-17, ADR-0011 §11):
+- **The commit without the bug can no longer be found from a case's folder.** The folder's branches, tags, reflog, and staged files led to the original commit, which shows the correct code. No version scored so far could run commands, so their results stand. The guided version may run `git log`, `git blame`, and `git show`, so it could have looked the answer up. The change under review and the history before it are the same as before.

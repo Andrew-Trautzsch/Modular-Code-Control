@@ -160,3 +160,28 @@ Each session is kept in `benchmark/data/improvements/<tool>/<id>/`: the guidance
 2026-12-17, with the developer, before any session was run:
 - **The session on `plan` counts as study data**, and all three sessions are started together. `plan` was going to be a rehearsal whose result wouldn't count, then be run again. The developer saw no reason to run it twice. If a session shows that something other than the tool is broken, section 11 still applies: it is repeated and the log says so. The rules can no longer be revised between the trial and the study.
 - **The guidance** for the three tools is the developer's, worded by Claude (the development assistant) from what they asked for, and shown to them before the sessions.
+
+2026-12-17, after the three sessions and before the developer marked anything:
+- **The developer's 20 marks are spread over all three sessions**, not only `plan`, since all three count now. They are drawn by a fixed rule, saved with the answer key before marking (`benchmark/data/judge-checks/marks/key.json`). Tests whose verdicts the developer had already been told about are left out.
+
+2026-12-17, with the developer, after the three sessions (study log, entry 9). **The three sessions keep their results and were not run again under this rule:**
+- **A proposal that copies from the practice tests is refused**, not only one that names their files. In the first sessions the improver was told not to copy and did so anyway: two of the three best versions had examples taken from practice tests. Code (`CopiedText`) now looks for five words in a row from a test's situation, or from an expectation when there is a number in them; quoted code; dates; and people's names. What is already in the current instructions or the owner's words is allowed. `guided-improver` 1.1.0 is told about the check.
+- **Tried on the six real proposals**, it refuses the three that had copied examples, for exactly those examples. Of the other three, `plan`'s attempts 1 and 3 pass, and attempt 2 is refused only for file names, as before. It was written with these six in view, so how often it refuses wrongly on new ones isn't known.
+- **It finds exact copies only.** A reworded example still gets through, so the final check stays the evidence, and practice scores aren't quoted as results.
+- **Cleaned copies are compared in the study:** `correctness-review` 1.8.0 and `meeting-summary` 1.3.0 are the best versions with only the copied examples replaced by made-up ones, scored on the same tests.
+
+2026-12-17, before the last two batches of section 11 were run:
+- **The weakened version** is the one ADR-0010 §10 describes: `correctness-review` 1.1.0 with its instructions cut down to only report problems it is certain will crash the program. Everything else is as in 1.1.0.
+- **What counts as noticing it:** the result against 1.1.0 is "not better", and the final-check score is lower. It is *clearly* noticed if the 95% range of the difference is entirely below zero. The practice score is reported too.
+- **The planted-bug cases are run with `correctness-review` 1.8.0**, the cleaned copy, not 1.6.0: it is the one that would be promoted, because its examples aren't copied from tests. It is compared with 1.1.0 on the 79 practice cases, with ADR-0010's numbers. "Worse at finding bugs" means a 95% range entirely on the wrong side of zero, for the catch rate or for false alarms per case.
+- **1.8.0 has a permission 1.1.0 didn't** (three git commands), so a difference comes from the instructions and the permission together. The case folders were changed first so git can't show the commit without the bug (ADR-0010, last revision).
+
+2026-12-17, with the developer, after entry 11 of the study log and before any of these sessions was started. **Three more sessions, on vague requests:**
+- **Why:** pasting the guidance did about as well as the improver (entry 10). That guidance was specific, so pasting it was already a good instruction. A vague request leaves more to work out.
+- **The requests**, one sentence each, worded by Claude (the development assistant) and approved by the developer: `plan`, "Make the plans easier to follow."; `correctness-review`, "Make the reviews more useful."; `meeting-summary`, "Make the summaries more helpful."
+- **Same start as the first sessions:** `plan` 1.0.0, `correctness-review` 1.1.0, `meeting-summary` 1.0.0, with new tests. The improver's method is unchanged; it is now `guided-improver` 1.1.0, with the check for copied text.
+- **The first three sessions are closed (rejected) to make room**, since a tool can have one open session. That isn't a verdict on their versions, which can still be promoted.
+- **The question:** does the improver's best version beat the request simply pasted in? Both are scored on the final-check tests, paired. **"Better than pasting" means the 95% range of the difference over all 30 final-check tests is entirely above zero.** Each tool's own difference is reported too, but doesn't decide it.
+- **If a session has no best version to compare** (the current version is already good enough, or no attempt could be scored), that is reported, and the comparison uses the tools that have one.
+- **What a win would mean:** the improver is also given the goals the test writer worked out from the request, and the tests come from those same goals. The pasted version gets only the sentence. So this compares MCC's whole process with pasting, not the rewriting alone.
+- All three sessions are reported, whatever they show.
