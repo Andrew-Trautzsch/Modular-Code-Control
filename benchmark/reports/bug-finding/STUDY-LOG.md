@@ -366,7 +366,7 @@ Raw: `benchmark/data/improvements/<tool>/`, sessions `01a28474-fcfa…` (`plan`)
   - "Contains *and*" is a rough way to find two-part statements: item 10 has no "and", and some that do only list names.
   - The ranges here were resampled separately from entry 9's, so they can differ by a few points.
 - **For later sessions:** have each expectation ask for one thing, so half-right answers get half the credit without the judge having to give half marks. Not changed yet.
-- **Decision (2026-12-17, the developer's):** `plan` 1.1.0 and `meeting-summary` 1.3.0 (the cleaned copy) were promoted and are live, replacing 1.0.0 of each. MCC opened pull requests 2 and 3 for them. `correctness-review` stays at 1.1.0, with 1.8.0 still undecided. The `plan` session of entry 12 is still open.
+- **Decision (2026-12-17, the developer's):** `plan` 1.1.0 and `meeting-summary` 1.3.0 (the cleaned copy) were promoted and are live, replacing 1.0.0 of each. `correctness-review` 1.8.0 (also a cleaned copy) was promoted too, replacing 1.1.0, although its gain isn't shown to be more than chance; it did no worse on the planted bugs (entry 11), and it now runs three git commands. MCC opened pull requests 2, 3, and 4 for them. The `plan` session of entry 12 was rejected.
 
 Raw: `benchmark/data/judge-checks/marks/` (`sheet.html`, `key.json`, `marks.json`).
 

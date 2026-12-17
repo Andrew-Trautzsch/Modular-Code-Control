@@ -21,6 +21,10 @@ public sealed class EvaluatorTests : IAsyncLifetime
 
     private static readonly string ToolsDir = Path.Combine(FindRepoRoot(), "tools");
 
+    /// <summary>The reviewer's version in the tools folder now, so promoting it doesn't break these tests.</summary>
+    private static readonly string Version = File.ReadLines(Path.Combine(ToolsDir, "correctness-review", "tool.yaml"))
+        .First(l => l.StartsWith("version:", StringComparison.Ordinal))["version:".Length..].Trim();
+
     private readonly string _root = Directory.CreateTempSubdirectory("mcc-eval-").FullName;
     private readonly ScriptedReviewer _reviewer = new();
     private string _host = "";
@@ -112,7 +116,7 @@ public sealed class EvaluatorTests : IAsyncLifetime
     public async Task The_judge_is_checked_on_saved_reviews_whose_answer_is_known()
     {
         var suite = LoadSuite();
-        var store = new ResultStore(suite.ResultsDirectory, "correctness-review", "1.1.0");
+        var store = new ResultStore(suite.ResultsDirectory, "correctness-review", Version);
         store.Append(Review("seeded-0000000000000001", "dev", 1, 3));
         store.Append(Review("seeded-0000000000000001", "dev", 2, 10));
         store.Append(Review("seeded-0000000000000001", "dev", 3, null)); // reported nothing: too easy
@@ -140,7 +144,7 @@ public sealed class EvaluatorTests : IAsyncLifetime
 
     private EvaluationRecord Review(string caseId, string split, int repeat, int? line) => new()
     {
-        Suite = "tiny", ToolId = "correctness-review", ToolVersion = "1.1.0", ToolContentHash = "h", Variant = CaseVariant.Bugged, CaseId = caseId,
+        Suite = "tiny", ToolId = "correctness-review", ToolVersion = Version, ToolContentHash = "h", Variant = CaseVariant.Bugged, CaseId = caseId,
         Repo = "acme/widgets", HostCommit = _host, Split = split, Repeat = repeat, RunId = Guid.NewGuid(), StartedAt = DateTimeOffset.UnixEpoch,
         DurationMs = 1, ExitStatus = ToolExitStatus.Ok, ValidOutput = true, MccVersion = "0", Output = "{}",
         Findings = line is { } n ? [new RecordedFinding("f", "src/cart.js", n, n, "high", "correctness.logic", 0.9, "t", "m")] : [],
@@ -198,13 +202,13 @@ public sealed class EvaluatorTests : IAsyncLifetime
     public async Task Every_run_is_kept_raw_and_the_judge_tells_the_bug_from_older_problems()
     {
         var suite = LoadSuite();
-        var plan = new EvaluationPlan(suite, "correctness-review", "1.1.0", ["dev", "heldout"]);
+        var plan = new EvaluationPlan(suite, "correctness-review", Version, ["dev", "heldout"]);
 
         var outcome = await NewEvaluator().RunAsync(plan, null, Ct);
 
         // One host commit: its clean run as often as its most-repeated case (held-out, 3), then each case's own repeats.
         Assert.True(outcome.Finished);
-        var store = new ResultStore(suite.ResultsDirectory, "correctness-review", "1.1.0");
+        var store = new ResultStore(suite.ResultsDirectory, "correctness-review", Version);
         var records = store.ReadAll();
         Assert.Equal(3 + 2 + 3, records.Count);
         Assert.Equal(3, records.Count(r => r.Variant == CaseVariant.Clean));
@@ -238,11 +242,11 @@ public sealed class EvaluatorTests : IAsyncLifetime
         var suite = LoadSuite();
         Assert.Equal(1, suite.CleanRepeats);
 
-        var outcome = await NewEvaluator().RunAsync(new EvaluationPlan(suite, "correctness-review", "1.1.0", ["dev", "heldout"]), null, Ct);
+        var outcome = await NewEvaluator().RunAsync(new EvaluationPlan(suite, "correctness-review", Version, ["dev", "heldout"]), null, Ct);
 
         // One clean run for the host commit, then each case's own repeats (dev 2, held-out 3).
         Assert.True(outcome.Finished);
-        var records = new ResultStore(suite.ResultsDirectory, "correctness-review", "1.1.0").ReadAll();
+        var records = new ResultStore(suite.ResultsDirectory, "correctness-review", Version).ReadAll();
         Assert.Equal(1 + 2 + 3, records.Count);
         Assert.Single(records, r => r.Variant == CaseVariant.Clean);
     }
@@ -251,7 +255,7 @@ public sealed class EvaluatorTests : IAsyncLifetime
     public async Task Running_again_skips_what_is_done_and_a_usage_limit_pauses_without_recording()
     {
         var suite = LoadSuite();
-        var plan = new EvaluationPlan(suite, "correctness-review", "1.1.0", ["dev"]);
+        var plan = new EvaluationPlan(suite, "correctness-review", Version, ["dev"]);
 
         _reviewer.RefuseAfter = 2; // the third call is refused by the plan
         var paused = await NewEvaluator().RunAsync(plan, null, Ct);
@@ -259,7 +263,7 @@ public sealed class EvaluatorTests : IAsyncLifetime
         Assert.False(paused.Finished);
         Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1797210000), paused.PausedUntil);
         Assert.Contains("usage limit", paused.Reason, StringComparison.Ordinal);
-        var store = new ResultStore(suite.ResultsDirectory, "correctness-review", "1.1.0");
+        var store = new ResultStore(suite.ResultsDirectory, "correctness-review", Version);
         Assert.Equal(2, store.ReadAll().Count); // the refused run wasn't kept
 
         _reviewer.RefuseAfter = int.MaxValue;
@@ -277,9 +281,9 @@ public sealed class EvaluatorTests : IAsyncLifetime
     {
         var suite = LoadSuite();
         _reviewer.MissBugged = true;
-        await NewEvaluator().RunAsync(new EvaluationPlan(suite, "correctness-review", "1.1.0", ["dev", "heldout"]), null, Ct);
+        await NewEvaluator().RunAsync(new EvaluationPlan(suite, "correctness-review", Version, ["dev", "heldout"]), null, Ct);
 
-        var examples = await Improvement.ExamplesAsync(suite, suite.LoadCases(), "correctness-review", "1.1.0", 7, Path.Combine(_root, "examples"), Ct);
+        var examples = await Improvement.ExamplesAsync(suite, suite.LoadCases(), "correctness-review", Version, 7, Path.Combine(_root, "examples"), Ct);
 
         // Only the dev case: the held-out one is never shown.
         var miss = Assert.Single(examples.Misses);
@@ -297,11 +301,11 @@ public sealed class EvaluatorTests : IAsyncLifetime
         var suite = LoadSuite();
         _reviewer.DelayMs = 150;
 
-        var outcome = await NewEvaluator().RunAsync(new EvaluationPlan(suite, "correctness-review", "1.1.0", ["dev", "heldout"], Concurrency: 4), null, Ct);
+        var outcome = await NewEvaluator().RunAsync(new EvaluationPlan(suite, "correctness-review", Version, ["dev", "heldout"], Concurrency: 4), null, Ct);
 
         Assert.True(outcome.Finished);
         Assert.True(_reviewer.MaxInFlight >= 2, $"at most {_reviewer.MaxInFlight} ran at once");
-        var records = new ResultStore(suite.ResultsDirectory, "correctness-review", "1.1.0").ReadAll();
+        var records = new ResultStore(suite.ResultsDirectory, "correctness-review", Version).ReadAll();
         Assert.Equal(3 + 2 + 3, records.Count);
         Assert.Equal(records.Count, records.Select(r => r.Key).Distinct().Count());
         Assert.Equal((8, 0), (outcome.Progress.Done, outcome.Progress.Failed));
@@ -313,10 +317,10 @@ public sealed class EvaluatorTests : IAsyncLifetime
         var suite = LoadSuite();
         _reviewer.ServiceErrors = 2;
 
-        var outcome = await NewEvaluator().RunAsync(new EvaluationPlan(suite, "correctness-review", "1.1.0", ["dev"]), null, Ct);
+        var outcome = await NewEvaluator().RunAsync(new EvaluationPlan(suite, "correctness-review", Version, ["dev"]), null, Ct);
 
         Assert.True(outcome.Finished);
-        var records = new ResultStore(suite.ResultsDirectory, "correctness-review", "1.1.0").ReadAll();
+        var records = new ResultStore(suite.ResultsDirectory, "correctness-review", Version).ReadAll();
         Assert.Equal(4, records.Count);
         Assert.All(records, r => Assert.True(r.Succeeded));
         Assert.Equal(6, _reviewer.Requests.Count); // two attempts failed and were tried again
@@ -328,19 +332,19 @@ public sealed class EvaluatorTests : IAsyncLifetime
         var suite = LoadSuite();
         _reviewer.ServiceErrors = 1000;
 
-        var outcome = await NewEvaluator().RunAsync(new EvaluationPlan(suite, "correctness-review", "1.1.0", ["dev"], Concurrency: 2), null, Ct);
+        var outcome = await NewEvaluator().RunAsync(new EvaluationPlan(suite, "correctness-review", Version, ["dev"], Concurrency: 2), null, Ct);
 
         Assert.False(outcome.Finished);
         Assert.NotNull(outcome.PausedUntil);
         Assert.Contains("4 run(s) kept failing with Claude service errors", outcome.Reason, StringComparison.Ordinal);
-        Assert.Empty(new ResultStore(suite.ResultsDirectory, "correctness-review", "1.1.0").ReadAll());
+        Assert.Empty(new ResultStore(suite.ResultsDirectory, "correctness-review", Version).ReadAll());
     }
 
     [Fact]
     public async Task It_pauses_when_the_plan_is_fuller_than_the_threshold()
     {
         var suite = LoadSuite();
-        var plan = new EvaluationPlan(suite, "correctness-review", "1.1.0", ["dev"], PauseAtFiveHour: 0.4);
+        var plan = new EvaluationPlan(suite, "correctness-review", Version, ["dev"], PauseAtFiveHour: 0.4);
 
         var outcome = await NewEvaluator().RunAsync(plan, null, Ct);
 
@@ -355,9 +359,9 @@ public sealed class EvaluatorTests : IAsyncLifetime
         var suite = LoadSuite();
         _reviewer.TimeOutBugged = true;
 
-        await NewEvaluator().RunAsync(new EvaluationPlan(suite, "correctness-review", "1.1.0", ["dev"]), null, Ct);
+        await NewEvaluator().RunAsync(new EvaluationPlan(suite, "correctness-review", Version, ["dev"]), null, Ct);
 
-        var summary = Scoring.Summarize(suite.LoadCases(), new ResultStore(suite.ResultsDirectory, "correctness-review", "1.1.0").ReadAll(), 3);
+        var summary = Scoring.Summarize(suite.LoadCases(), new ResultStore(suite.ResultsDirectory, "correctness-review", Version).ReadAll(), 3);
         Assert.Equal(0.0, summary.CatchRate);
         Assert.Equal(0.0, summary.FalseAlarmsPerCase);
         Assert.Equal(2, summary.FailedRuns);

@@ -15,6 +15,10 @@ public sealed class GuidedEngineTests : IDisposable
 
     private static readonly RunLimits Limits = new();
 
+    /// <summary>The version in the tools folder now, so promoting a tool doesn't break these tests.</summary>
+    private static string Current(string tool) => File.ReadLines(Path.Combine(ToolsDir, tool, "tool.yaml"))
+        .First(l => l.StartsWith("version:", StringComparison.Ordinal))["version:".Length..].Trim();
+
     private static readonly ToolReference Judge = new("test-judge", "1.0.0");
 
     private readonly string _root = Directory.CreateTempSubdirectory("mcc-guided-").FullName;
@@ -48,13 +52,13 @@ public sealed class GuidedEngineTests : IDisposable
     [Fact]
     public async Task Each_test_runs_twice_and_every_answer_is_checked_and_judged_once()
     {
-        var outcome = await Engine().ScoreAsync(Plan("plan", "1.0.0", Test("t1"), Test("t2", task: "Undo is easy here.")), Store, null, Ct);
+        var outcome = await Engine().ScoreAsync(Plan("plan", Current("plan"), Test("t1"), Test("t2", task: "Undo is easy here.")), Store, null, Ct);
 
         Assert.True(outcome.Finished);
         Assert.Equal((8, 8), (outcome.Progress.Total, outcome.Progress.Done)); // 4 answers and 4 verdicts
         Assert.Equal((4, 4), (Store.Answers().Count, Store.Verdicts().Count));
         var hash = Store.Answers()[0].ToolContentHash;
-        var scores = GuidedScoring.Score([Test("t1"), Test("t2")], "1.0.0", hash, Store.Verdicts(), []);
+        var scores = GuidedScoring.Score([Test("t1"), Test("t2")], Current("plan"), hash, Store.Verdicts(), []);
         Assert.Equal([("t1", 0.5), ("t2", 1.0)], scores.Select(s => (s.TestId, s.Score)));
         var verdict = Store.Verdicts().First(v => v.TestId == "t1");
         Assert.Equal([("e1", false, false), ("e2", true, true)], verdict.Results.Select(r => (r.Id, r.Passed, r.ByCode)));
@@ -67,7 +71,7 @@ public sealed class GuidedEngineTests : IDisposable
 
         // Again: nothing left to do.
         var calls = _agents.Calls.Count;
-        Assert.True((await Engine().ScoreAsync(Plan("plan", "1.0.0", Test("t1"), Test("t2")), Store, null, Ct)).Finished);
+        Assert.True((await Engine().ScoreAsync(Plan("plan", Current("plan"), Test("t1"), Test("t2")), Store, null, Ct)).Finished);
         Assert.Equal(calls, _agents.Calls.Count);
     }
 
@@ -107,7 +111,7 @@ public sealed class GuidedEngineTests : IDisposable
             ChangedFiles = [new TestFile("src/a.js", "let a = 2;\n"), new TestFile("src/new.js", "let b;\n"), new TestFile("old.js", "", Deleted: true)],
         };
 
-        Assert.True((await Engine().ScoreAsync(Plan("correctness-review", "1.1.0", test), Store, null, Ct)).Finished);
+        Assert.True((await Engine().ScoreAsync(Plan("correctness-review", Current("correctness-review"), test), Store, null, Ct)).Finished);
 
         var input = _agents.Calls.First(c => c.Tool == "correctness-review").Input;
         foreach (var line in new[] { "-let a = 1;", "+let a = 2;", "+let b;", "-let old;" })
@@ -128,7 +132,7 @@ public sealed class GuidedEngineTests : IDisposable
             ],
         };
 
-        await Engine().ScoreAsync(Plan("implement", "1.0.0", test), Store, null, Ct);
+        await Engine().ScoreAsync(Plan("implement", Current("implement"), test), Store, null, Ct);
 
         var answer = Store.Answers()[0];
         Assert.Equal(["src/a.js"], answer.ChangedFiles);
@@ -142,7 +146,7 @@ public sealed class GuidedEngineTests : IDisposable
     {
         _agents.FailTool = true;
 
-        Assert.True((await Engine().ScoreAsync(Plan("plan", "1.0.0", Test("t1")), Store, null, Ct)).Finished);
+        Assert.True((await Engine().ScoreAsync(Plan("plan", Current("plan"), Test("t1")), Store, null, Ct)).Finished);
 
         Assert.All(Store.Verdicts(), v => Assert.All(v.Results, r => Assert.False(r.Passed)));
         Assert.Contains("timed out", Store.Verdicts()[0].Results[0].Reason, StringComparison.Ordinal);
@@ -153,11 +157,11 @@ public sealed class GuidedEngineTests : IDisposable
     public async Task A_judge_that_skips_an_expectation_is_asked_again_and_never_guessed()
     {
         _agents.BadVerdicts = 1;
-        await Engine().ScoreAsync(Plan("plan", "1.0.0", Test("t1")), Store, null, Ct);
+        await Engine().ScoreAsync(Plan("plan", Current("plan"), Test("t1")), Store, null, Ct);
         Assert.Equal([1, 2], Store.Verdicts().Select(v => v.JudgeRunIds.Count).Order());
 
         _agents.BadVerdicts = int.MaxValue;
-        var ex = await Assert.ThrowsAsync<EvaluationException>(() => Engine().ScoreAsync(Plan("plan", "1.0.0", Test("t2")), Store, null, Ct));
+        var ex = await Assert.ThrowsAsync<EvaluationException>(() => Engine().ScoreAsync(Plan("plan", Current("plan"), Test("t2")), Store, null, Ct));
         Assert.Contains("no usable verdict on test t2 in 3 tries", ex.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(Store.Verdicts(), v => v.TestId == "t2");
     }
@@ -166,14 +170,14 @@ public sealed class GuidedEngineTests : IDisposable
     public async Task A_usage_limit_pauses_and_running_again_continues_where_it_stopped()
     {
         _agents.RefuseAfter = 3; // two answers and one verdict get through
-        var paused = await Engine().ScoreAsync(Plan("plan", "1.0.0", Test("t1")), Store, null, Ct);
+        var paused = await Engine().ScoreAsync(Plan("plan", Current("plan"), Test("t1")), Store, null, Ct);
 
         Assert.False(paused.Finished);
         Assert.NotNull(paused.PausedUntil);
         Assert.Equal((2, 1), (Store.Answers().Count, Store.Verdicts().Count));
 
         _agents.RefuseAfter = int.MaxValue;
-        var finished = await Engine().ScoreAsync(Plan("plan", "1.0.0", Test("t1")), Store, null, Ct);
+        var finished = await Engine().ScoreAsync(Plan("plan", Current("plan"), Test("t1")), Store, null, Ct);
 
         Assert.True(finished.Finished);
         Assert.Equal((4, 3), (finished.Progress.Done, finished.Progress.Skipped));
@@ -185,9 +189,9 @@ public sealed class GuidedEngineTests : IDisposable
     {
         var tests = GuidedTestRulesTests.FullSet().Tests.Select(t => t with { Task = $"Secret of {t.Id}.", Title = $"Title of {t.Id}." }).ToList();
         var groups = GuidedTestRules.Groups(tests, Guid.NewGuid());
-        await Engine().ScoreAsync(Plan("plan", "1.0.0", [.. tests]) with { Limits = new RunLimits(Concurrency: 4) }, Store, null, Ct);
+        await Engine().ScoreAsync(Plan("plan", Current("plan"), [.. tests]) with { Limits = new RunLimits(Concurrency: 4) }, Store, null, Ct);
 
-        var outcomes = GuidedEngine.PracticeOutcomes(tests, groups, "1.0.0", Store.Answers()[0].ToolContentHash, Store.Answers(), Store.Verdicts());
+        var outcomes = GuidedEngine.PracticeOutcomes(tests, groups, Current("plan"), Store.Answers()[0].ToolContentHash, Store.Answers(), Store.Verdicts());
         var prompt = GuidedPrompts.Improver(new GuidedRequest("Undo."), [], "id: plan\n", "# Plan\n", outcomes, []);
 
         Assert.Equal(10, outcomes.Count);

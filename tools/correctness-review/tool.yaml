@@ -1,7 +1,8 @@
 id: correctness-review
-version: 1.1.0
+version: 1.8.0
 description: Reviews a change for bugs that make code behave incorrectly, such as logic errors, off-by-one mistakes, missing null checks, and mishandled errors.
-abilities: [read]
+abilities: [read, run]
+commands: ["git log", "git blame", "git show"]
 inputs:
   - change
 applies_to:
